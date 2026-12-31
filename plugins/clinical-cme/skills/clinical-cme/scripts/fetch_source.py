@@ -4,6 +4,7 @@ and #595, ADR 0038). Python 3.8+, standard library only.
 
     python3 fetch_source.py <https address> [--out FILE] [--max-chars N]
     python3 fetch_source.py pmid:<digits> | doi:<10.n/...> | pmc:PMC<digits> | title:<words>
+    python3 fetch_source.py <any of these> --find '<words>' [--find ...] [--section N] [--keep FOLDER]
 
 A paper is named by a short form, and the reader builds the addresses (each is judged and read
 as any other address, all within the one deadline):
@@ -34,6 +35,23 @@ the waits at once. Helpers started together are spread by the random part of the
 
 A `doi:` is taken from PubMed only when the record's own `DOI:` line is that DOI, whole; a DOI
 whose addresses the gate would not read whole is `refused: doi form`.
+
+The section a helper needs, not the whole page (issue #927; `page_sections.py`, beside this
+file, says what is printed and why):
+
+- `--find '<words>'` prints the page's headings, numbered, and each section that holds all the
+  words, whole, with its tables and footnotes, at most 24,000 characters in all (`--max-chars`
+  sets another, 8,000 at least). At the end stands what is not printed: each section by its
+  number, the lines that read like a limit on use, quoted in short, and the signs whose note was
+  not found. Words that are not found are said to be `NOT FOUND`, which is no word on the page's
+  content;
+- `--section N` prints a section by its number (`7`, `7-9`, `7,12`);
+- `--keep FOLDER` keeps the page there (a file under the rules of `--out`, its name telling
+  nothing; the folder is made when only it is missing), and each later look with the same address
+  and folder is answered from it for 12 hours, with no request. The whole page too, with neither
+  option above. An address the gate refuses is refused, kept or not.
+
+Without them the reader prints the whole page.
 
 Why the shell: in the Claude app a `WebFetch` of a new site asks the learner in every
 conversation, and no approval there lasts. The shell's network is set once, account-wide
@@ -79,7 +97,9 @@ The first line printed is always the outcome, then the page's text:
 
     read: <final host> <content type> <characters>[ (first N bytes)][ (cut at N)][ (to a file)]
     read: <final host> application/pdf <characters> (N pages[, not all read])[ (first ...
-    not written: <why>         `--out` names a file the reader does not write (exit 2)
+    read: ... (kept)           the page was kept by an earlier look: nothing was requested
+    read: ... (printed N)      with `--find` or `--section`: the characters printed after this line
+    not written: <why>         `--out` or `--keep` names a file the reader does not write (exit 2)
     refused: <host>            the gate's list does not hold the host, or the gate does not
                                read the address (then its reason code, as `refused: scheme`)
                                (exit 3); `refused: <form> form` for a short form that
@@ -116,6 +136,8 @@ for this one (#662). An older file that cannot be emptied is `not written` (exit
 """
 
 import argparse
+import contextlib
+import hashlib
 import html
 import html.parser
 import http.client
@@ -290,7 +312,14 @@ _CELL_ENDS = frozenset(["td", "th", "tr", "table", "caption"])
 # Unicode keeps for a program's own use. A raised part, a lowered part, the end of either; the
 # edge of a link or a part of a formula; the brackets round a part of a formula; a link's start.
 _SUP, _SUB, _END, _EDGE, _OPEN, _SHUT, _LINK = "\ufdd0\ufdd1\ufdd2\ufdd3\ufdd4\ufdd5\ufdd6"
-_SIGNS = re.compile("[\ufdd0-\ufdd6]")
+# Signs of a page read for its sections (`_Marked`), never in the text of any other reading: where
+# a heading begins (its number after it) and ends, a link to a place of the page or a raised sign,
+# where a named place begins and ends, a table laid out in rows (its start, then the end of its
+# head), and what is struck out; then the sixteen digits of their numbers.
+MARKS = "".join(chr(code) for code in range(0xFDD7, 0xFDF0))
+HEAD, HEAD_END, REF, PLACE, PLACE_END, TABLE, TABLE_END, STRUCK, STRUCK_END = MARKS[:9]
+DIGITS = MARKS[9:]
+_SIGNS = re.compile("[\ufdd0-\ufdef]")
 _EDGES = _EDGE + _LINK
 _FRACTION = re.compile(  # 1<sup>1</sup>/<sub>2</sub>, never after a letter or a bracket: a power
     r"(\d|(?<![\w)\]%s]))[%s]*%s[\s%s]*(\d{1,3})[\s%s]*%s"
@@ -349,6 +378,15 @@ def load_gate(path=None):
         here = os.path.dirname(os.path.abspath(__file__))
         path = os.path.normpath(os.path.join(here, "..", "..", "..", "hooks", "fetch_gate.py"))
     return load_file(path, "cme_fetch_gate")
+
+
+def load_sections():
+    """The finder of a page's sections from beside this file (`page_sections.py`), loaded only
+    when sections are asked for or a page is kept."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    module = load_file(os.path.join(here, "page_sections.py"), "cme_page_sections")
+    module.T = types.SimpleNamespace(**globals())
+    return module
 
 
 def load_pdf():
@@ -461,9 +499,51 @@ def settled(text):
     not one number (a note's number and a dose, a base and what stands lower), and characters
     that show nothing (a soft hyphen) gone."""
     if _SIGNS.search(text):
-        text = _FRACTION.sub(lambda m: "%s%s/%s%s" % (m[1] and m[1] + " ", m[2], m[3], _EDGE), text)
-        text = _BETWEEN.sub(" ", _ONE_SIGN.sub(_EDGE + r"\1" + _EDGE, text))
+        for pattern, change in _SETTLED:
+            text = pattern.sub(change, text)
     return text.translate(_PLAIN)
+
+
+_SETTLED = (
+    (_FRACTION, lambda m: "%s%s/%s%s" % (m[1] and m[1] + " ", m[2], m[3], _EDGE)),
+    (_ONE_SIGN, lambda m: _EDGE + m[1] + _EDGE),
+    (_BETWEEN, lambda m: " "),
+)
+_PLAIN_ONE = re.compile("[%s]" % re.escape("".join(chr(code) for code in _PLAIN)))
+
+
+def settled_round_marks(text):
+    """`settled`, for a text that holds the signs of `_Marked`: they are taken out, the text is
+    settled as it would be without them, and each is put back in its place (one that stood inside
+    what was changed, after it). So no sign can come between two figures, nor part one number."""
+    parts = re.split("([%s]+)" % MARKS, text)
+    text, at, places = "".join(parts[::2]), 0, []
+    for words, signs in zip(parts[::2], parts[1::2]):
+        at += len(words)
+        places.append([at, signs])
+    steps = _SETTLED if _SIGNS.search(text) else ()
+    for pattern, change in steps + ((_PLAIN_ONE, lambda m: _PLAIN[ord(m[0])] or ""),):
+        out, last, size, place = [], 0, 0, 0
+        for found in pattern.finditer(text):
+            while place < len(places) and places[place][0] <= found.start():
+                places[place][0] += size - last
+                place += 1
+            new = change(found)
+            out += [text[last : found.start()], new]
+            size += found.start() - last + len(new)
+            last = found.end()
+            while place < len(places) and places[place][0] < last:
+                places[place][0] = size
+                place += 1
+        for later in places[place:]:
+            later[0] += size - last
+        out.append(text[last:])
+        text = "".join(out)
+    out, last = [], 0
+    for at, signs in places:
+        out += [text[last:at], signs]
+        last = at
+    return "".join(out) + text[last:]
 
 
 def spans(attrs, name):
@@ -478,8 +558,9 @@ class _Struck:
     """An element struck out by its style, and what is open inside it: so that the mark ends
     where the element does, its end tag written or not."""
 
-    def __init__(self, tag, in_cell):
+    def __init__(self, tag, in_cell, goes_on=False):
         self.tag, self.inner, self.count = tag, [], {}
+        self.goes_on = goes_on or tag in _GO_ON
         self.in_cell = in_cell and tag not in ("table", "tr", "thead", "tbody", "tfoot")
 
     def begins(self, tag):
@@ -504,7 +585,7 @@ class _Struck:
                     return None
         if tag == self.tag:
             return "own"
-        if self.tag in _GO_ON:
+        if self.goes_on:
             around = tag in _CELL_ENDS
         elif tag == "p":  # a stray one ends no block
             around = self.tag not in _BLOCK
@@ -519,6 +600,7 @@ class _Table:
     def __init__(self, start):
         self.start, self.rows, self.cell, self.group = start, [], None, 0
         self.plain = False  # not to be laid out: it holds a table, or a cell of no known column
+        self.heads, self.data = set(), set()  # the groups of a head; the rows with a cell of data
         self.names = {}  # the columns that the other tables of journals name: name -> place
 
     def row(self):
@@ -603,7 +685,7 @@ class _Text(html.parser.HTMLParser):
             if link:
                 self.parts.append(_LINK)
         elif tag in _STRUCK:
-            self.parts.append("[struck out: ")
+            self.strike()
         elif tag == "img":
             self.image(" ".join((dict(attrs).get("alt") or "").split()))
         elif tag == "inline-graphic":
@@ -622,7 +704,7 @@ class _Text(html.parser.HTMLParser):
             self.formula(tag, attrs)
         if struck:
             self.struck.append(_Struck(tag, bool(self.tables)))
-            self.parts.append("[struck out: ")
+            self.strike()
 
     def image(self, alt):
         """An image: the sign it stands for; in a table, where a tick may be the whole of a
@@ -674,8 +756,8 @@ class _Text(html.parser.HTMLParser):
             for start, end, *_rest in cells:
                 lines = "".join(self.parts[start:end]).split("\n")
                 lines = [line for line in (" ".join(line.split()) for line in lines) if line]
-                text = "; ".join(lines)
-                if len(text) > CELL_LONG:
+                text = self.in_cell(lines)
+                if self.shown_length(text) > CELL_LONG:
                     return None
                 text = text.replace(" | ", " \u00a6 ")
                 row.append(text if _SIGNS.sub("", text).strip() else EMPTY)
@@ -710,6 +792,9 @@ class _Text(html.parser.HTMLParser):
             if any(text != EMPTY for text in row):
                 out.append("\n" + " | ".join(line) + "\n")
         return out + self.parts[at:]
+
+    in_cell = staticmethod("; ".join)  # the lines of a cell as one
+    shown_length = staticmethod(len)
 
     def room(self):
         """True while the page may still be given a cell for one that another stretches over."""
@@ -770,6 +855,12 @@ class _Text(html.parser.HTMLParser):
 
     def end_struck(self):
         self.struck.pop()
+        self.unstrike()
+
+    def strike(self):
+        self.parts.append("[struck out: ")
+
+    def unstrike(self):
         self.parts.append("]")
 
     def handle_endtag(self, tag):
@@ -803,7 +894,7 @@ class _Text(html.parser.HTMLParser):
             if self.links and self.links.pop():
                 self.edge(_LINK, _EDGE)
         elif tag in _STRUCK:
-            self.parts.append("]")
+            self.unstrike()
         elif tag == "alternatives":
             self.either = None
         elif tag == "tex-math":
@@ -833,6 +924,347 @@ class _Text(html.parser.HTMLParser):
             self.title.append(data)
         elif not self.skip and self.mute is None:  # a line of the file is no line of a cell
             self.parts.append(data.replace("\n", " ") if self.tables else data)
+
+
+class Page(str):
+    """A page's text, with what it was made from (`body` and its `kind`), so that its sections can
+    be told apart when they are asked for (`page_sections.py`)."""
+
+    body, kind = "", "plain"
+
+
+def page_text(text, body, kind):
+    page = Page(text)
+    page.body, page.kind = body, kind
+    return page
+
+
+# The parts of a journal's XML that hold sections, and those that are sections with a name of
+# their own where the page gives none.
+_SECTIONS = frozenset(["sec", "section", "app", "abstract", "trans-abstract", "ref-list"])
+_SECTIONS |= frozenset(["fn-group", "glossary", "ack", "floats-group"])
+_NAMED = {
+    "abstract": "Abstract",
+    "trans-abstract": "Abstract",
+    "body": "Article text",
+    "ref-list": "References",
+    "fn-group": "Notes",
+    "glossary": "Abbreviations",
+    "ack": "Acknowledgements",
+    "floats-group": "Tables and figures",
+}
+_FLOATS = frozenset(["table-wrap", "fig", "boxed-text"])
+_NESTED = _SECTIONS | _FLOATS | frozenset(["front", "body", "caption", "list", "def-list", "ref"])
+_NESTED |= frozenset(["disp-quote", "verse-group"])
+_HEADING = re.compile(r"h([1-6])\Z")
+# What holds a heading and its text: the page goes on after it where it was before. The second list
+# is only named, since a page's columns and frames are written with them too.
+_HOLDS = frozenset(["aside", "section", "article", "figure", "details", "dialog", "nav"])
+_HOLDS |= frozenset(["blockquote"])
+_MAY_HOLD = frozenset(["div", "li", "td", "dd", "ul", "ol", "table", "main", "header", "form"])
+_MAY_HOLD |= frozenset(["fieldset", "center"])
+_BESIDE = _HOLDS - frozenset(["section", "article"])  # no part of the page's order of headings
+# A named place without a name: a list, an item of one, a new line in the same paragraph.
+LIST, ITEM, BREAK = 1, 2, 3
+_PARTS = {"ul": LIST, "ol": LIST, "dl": LIST, "list": LIST, "def-list": LIST, "br": BREAK}
+_PARTS.update({"break": BREAK, "li": ITEM, "dd": ITEM, "list-item": ITEM, "fn": ITEM})
+_SIGN = (
+    r"(?:\d{1,3}|[A-Za-z]|[ivx]{2,4}|[*\u2020\u2021\u00a7\u00b6#|\u2016\u2217\u0394\u25ca]{1,3})"
+)
+_LINK_SIGN = re.compile(
+    r"[(\[]?%s(?:[,;]%s){0,5}[)\]]?\Z" % (_SIGN, _SIGN)
+)  # a link that is no more
+RAISED = 60  # characters of a raised part that are kept to look for its note
+_HEAD_MARK = re.compile("%s[%s]{4}|%s" % (HEAD, DIGITS, HEAD_END))
+
+
+class _Marked(_Text):
+    """`_Text` with signs that say where a heading, a table and a named place stand and what a
+    link points to. Without them its text is `_Text`'s own: that reading is not changed."""
+
+    def __init__(self, kind="html"):
+        super().__init__(kind)
+        self.xml = kind == "xml"
+        self.heads, self.refs, self.places = [], [], []  # what the signs' numbers stand for
+        self.open_places, self.inside, self.heading = [], [], None
+        self.strikes, self.open_strikes, self.deleted = [], [], []  # what is struck out
+        self.holders, self.held, self.now = [], {}, None  # open boxes; the heading in force
+        # open raised parts [where it begins, places, the links in it] and links [where it begins,
+        # places, whether to a reference, whether within the page, whether a raised part in it was given]
+        self.raised, self.around = [], []
+
+    def put(self, sign, kept, value):
+        """The sign with the number of `value` in `kept`; False where nothing is shown."""
+        number = len(kept)
+        if self.skip or self.head or number > 0xFFFF:
+            return False
+        kept.append(value)
+        self.parts.append(sign + self.digits(number))
+        return True
+
+    @staticmethod
+    def digits(number):
+        return "".join(DIGITS[number >> step & 15] for step in (12, 8, 4, 0))
+
+    def handle_starttag(self, tag, attrs):
+        name, given = tag.rpartition(":")[2], dict(attrs)
+        while self.open_places and self.open_places[-1][0].begins(name):
+            self.end_place()
+        while self.deleted and self.deleted[-1][0].begins(name):
+            self.end_deleted()
+        if name == "a" or name == "xref":
+            self.link(name, given)
+        super().handle_starttag(tag, attrs)
+        if name in _STRUCK:
+            strike = self.open_strikes[-1]
+            element = _Struck(name, bool(self.tables), goes_on=name != "del")
+            self.deleted.append((element, strike))
+        elif self.deleted and name not in _VOID:
+            self.deleted[-1][0].open(name)
+        if name == "sup":
+            targets = list(self.around[-1][1]) if self.around else []
+            self.raised.append([len(self.parts), targets, []])
+        elif self.tables and name in ("td", "entry", "thead"):
+            table = self.tables[-1]
+            if name == "thead":
+                table.heads.add(table.group)
+            else:
+                table.data.add(len(table.rows) - 1)
+        if name in (_SECTIONS if self.xml else _HOLDS | _MAY_HOLD):
+            self.holders.append([name, len(self.heads), self.now])
+            self.held[name] = self.held.get(name, 0) + 1
+        level = self.level_in_xml(name) if self.xml else self.level(name, given)
+        if level and self.put(HEAD, self.heads, level + [self.beside()]):
+            self.now = len(self.heads) - 1
+            self.heading = name if level[1] is None and name not in _FLOATS else None
+        place, first = given.get("id") or (name == "a" and given.get("name")), len(self.places)
+        item = bool(self.held.get("li")) or "ref" in self.inside
+        for value in ([place, item] if place else None, _PARTS.get(name)):
+            if value:
+                self.put(PLACE, self.places, value)
+        begun = range(first, len(self.places))
+        if name in _VOID or name == "break":
+            self.parts += [PLACE_END + self.digits(number) for number in begun]
+        elif begun:
+            self.open_places.append((_Struck(name, bool(self.tables)), begun))
+        elif self.open_places:
+            self.open_places[-1][0].open(name)
+
+    def beside(self):
+        """The heading that a box (an aside, a figure) stands under, for a heading inside it."""
+        for name, _heads, now in reversed(self.holders[-50:]):
+            if name in _BESIDE:
+                return now
+        return None
+
+    def link(self, name, given):
+        """A link begins: a sign for each place it names. One to a list of references is told
+        apart."""
+        cited = name == "xref" and given.get("ref-type") == "bibr"
+        targets = self.targets(name, given)
+        for target in targets:
+            self.put(REF, self.refs, ["cite", target] if cited else target)
+        here = "#" in (given.get("href") or "#")  # a sign when nothing else says so
+        self.around.append([len(self.parts), targets, cited, here, False])
+
+    def end_link(self):
+        """A link ends: one that is a sign alone (`*`) has its note where it leads."""
+        start, targets, cited, here, given = self.around.pop()
+        text = " ".join(self.bare(self.parts[start:]).split())
+        sign = "" if cited else text
+        if self.raised and self.raised[-1][0] <= start:
+            self.raised[-1][2].append((start, len(self.parts), sign, targets))
+        elif _LINK_SIGN.match(text) and not given:
+            self.put(REF, self.refs, ["sup", sign if here else "", targets, text])
+
+    def end_raised(self):
+        """A raised part ends, for the notes it may point to: what it says (`a`, `a,b`, `(1)`), but
+        for the links in it, which are given each for itself; the places it links to; and all it
+        shows, by which it is found in its line."""
+        start, targets, links = self.raised.pop()
+        shown, rest, at = " ".join(self.bare(self.parts[start:]).split()), "", start
+        for first, last, text, places in links:
+            rest += self.bare(self.parts[at:first]) + " "
+            at = last
+            if text:
+                self.put(REF, self.refs, ["sup", text[:RAISED], places, ""])
+        rest = " ".join((rest + self.bare(self.parts[at:])).split())
+        if self.around and self.around[-1][0] < start:
+            self.around[-1][4] = True
+        if shown:
+            self.put(REF, self.refs, ["sup", rest[:RAISED], targets, "^" + shown[:RAISED]])
+
+    @staticmethod
+    def bare(parts):
+        return _SIGNS.sub("", re.sub("[%s][%s]{4}" % (MARKS[:9], DIGITS), "", "".join(parts)))
+
+    def strike(self):
+        super().strike()
+        held = self.put(STRUCK, self.strikes, True)
+        self.open_strikes.append(len(self.strikes) - 1 if held else None)
+
+    def unstrike(self):
+        super().unstrike()
+        if self.open_strikes:
+            self.end_strike(self.open_strikes.pop())
+
+    def end_strike(self, number):
+        if number is not None:
+            self.parts.append(STRUCK_END + self.digits(number))
+
+    def end_deleted(self):
+        """What a `<del>` stood in has ended, without its end tag: it ends here, unless that tag
+        still comes, since the text says `]` only then."""
+        self.end_strike(self.deleted.pop()[1])
+
+    def end_holder(self, name):
+        """A box ends: where a heading began in it, what follows is no part of that heading's
+        section but goes on with the one before the box."""
+        if not self.held.get(name):
+            return
+        while True:
+            last, heads, now = self.holders.pop()
+            self.held[last] -= 1
+            if last == name:
+                break
+        sure = self.xml or name in _HOLDS
+        if len(self.heads) > heads and self.put(HEAD, self.heads, ["back", now, sure]) and sure:
+            self.now = now
+
+    @staticmethod
+    def targets(name, given):
+        """The places of the page that a link names."""
+        if name == "xref":
+            return (given.get("rid") or "").split()
+        target = (given.get("href") or "").partition("#")[2]
+        return [urllib.parse.unquote(target)] if target else []
+
+    @staticmethod
+    def level(name, given):
+        """[level, None] of an HTML element that is a heading, else None."""
+        found = _HEADING.match(name)
+        if found:
+            return [int(found[1]), None]
+        if (given.get("role") or "").strip().lower() == "heading":
+            value = (given.get("aria-level") or "").strip()
+            return [int(value) if re.match(r"[1-9]\Z", value) else 2, None]
+        return None
+
+    def level_in_xml(self, name):
+        """[level, the name of a part that has none of its own] where a section of XML begins."""
+        around = self.inside[-1] if self.inside else ""
+        floats = "floats-group" in self.inside
+        if name in _NESTED and len(self.inside) < 200:
+            self.inside.append(name)
+        depth = sum(1 for part in self.inside if part in _SECTIONS)
+        if name == "title":
+            return [1 + max(1, depth), None] if around in _SECTIONS else None
+        if name == "article-title":
+            return [1, None] if around == "front" else None
+        if name in _NAMED:
+            return [1 + max(1, depth), _NAMED[name]]
+        return [2 + depth, None] if floats and name in _FLOATS else None
+
+    def end_place(self):
+        self.parts += [PLACE_END + self.digits(n) for n in self.open_places.pop()[1]]
+
+    def handle_endtag(self, tag):
+        name = tag.rpartition(":")[2]
+        if name == self.heading:
+            self.parts.append(HEAD_END)
+            self.heading = None
+        if self.xml and name in self.inside:
+            while self.inside.pop() != name:
+                pass
+        if name == "sup" and self.raised:
+            self.end_raised()
+        elif (name == "a" or name == "xref") and self.around:
+            self.end_link()
+        while self.deleted:
+            ended = self.deleted[-1][0].ends(name)
+            if ended == "own":
+                self.deleted.pop()  # its `]` and its sign come from `unstrike`
+            elif ended:
+                self.end_deleted()
+            if ended != "around":
+                break
+        if name == "table":  # its rows are written at its end: a place in it ends after them
+            super().handle_endtag(tag)
+        while self.open_places:
+            ended = self.open_places[-1][0].ends(name)
+            if ended:
+                self.end_place()
+            if ended != "around":
+                break
+        if name != "table":
+            super().handle_endtag(tag)
+        self.end_holder(name)
+
+    def laid_out(self, table):
+        """A table in rows is one thing: a heading in a cell of it begins no section. A sign
+        stands after the last row of its head: those of a `thead`, or the first with `th` alone."""
+        laid = super().laid_out(table)
+        if laid is None:
+            return None
+        head = 0
+        for number, (group, cells) in enumerate(table.rows):
+            if group not in table.heads and number in table.data:
+                break
+            shown = [self.bare(self.parts[start:end]).strip() for start, end, *_rest in cells]
+            head += any(shown)
+        out, rows = ["\n" + TABLE], 0
+        for part in laid:
+            out.append(_HEAD_MARK.sub("", part))
+            if (
+                part[:1] == "\n" and part.strip()
+            ):  # a row: no other part holds a line's end and words
+                rows += 1
+                if rows == head:
+                    out.append(TABLE)
+        return out + [TABLE_END + "\n"]
+
+    @staticmethod
+    def shown_length(text):
+        return len(text.translate(_UNMARKED))
+
+    def in_cell(self, lines):
+        """The lines of a cell as one; a line that is signs alone is no line of it."""
+        text, any_shown = "", False
+        for line in lines:
+            shown = bool(line.translate(_UNMARKED).strip())
+            text += "; " + line if shown and any_shown else line
+            any_shown = any_shown or shown
+        return text
+
+    def edge(self, start, end):
+        at = len(self.parts)
+        while at and self.parts[at - 1] and self.parts[at - 1][0] in MARKS:
+            at -= 1
+        if at and self.parts[at - 1] == start:
+            del self.parts[at - 1]
+        else:
+            self.parts.append(end)
+
+    def image(self, alt):
+        super().image(alt.translate(_UNMARKED))
+
+    def handle_data(self, data):
+        super().handle_data(data.translate(_UNMARKED))
+
+
+_UNMARKED = {ord(c): None for c in MARKS}
+
+
+def marked(page, end=None):
+    """(text with its signs, headings, links and raised signs, named places) of an HTML or XML
+    page."""
+    parser = _Marked(page.kind)
+    body = cdata_as_text(page.body) if page.kind == "xml" else page.body
+    for at in range(0, len(body), CHUNK):
+        in_time(end)
+        parser.feed(body[at : at + CHUNK])
+    parser.close()
+    return settled_round_marks("".join(parser.parts)), parser.heads, parser.refs, parser.places
 
 
 def family(content_type, body=""):
@@ -1030,7 +1462,8 @@ def _read(url, gate, hosts, opener, end, pace, seen=None):
         if seen is not None:
             seen.append(raw)
         if is_pdf(raw):
-            return read_pdf(raw, host, end)
+            code, line, text = read_pdf(raw, host, end)
+            return code, line, page_text(text, "", "pdf")
         content_type = headers.get("Content-Type", "") if headers is not None else ""
         body = decode(raw[:MAX_BYTES], content_type)
         kind = None if binary(raw, body) else family(content_type, body)
@@ -1045,7 +1478,7 @@ def _read(url, gate, hosts, opener, end, pace, seen=None):
         line = "read: %s %s %d" % (host, label or "unknown", len(text))
         if len(raw) > MAX_BYTES:
             line += " (first %d bytes)" % MAX_BYTES
-        return EXIT_READ, line, text
+        return EXIT_READ, line, page_text(text, body, kind)
     return EXIT_NOT_REACHED, "not reached: %s too many redirects" % host, ""
 
 
@@ -1339,6 +1772,87 @@ def write_out(path, text, folder=None):
             fh.write(text + "\n")
 
 
+# A page kept (`--keep`) is asked for again after this many hours: a check reads today's page.
+KEPT_HOURS = 12
+KEPT_FORM = 3  # the form of the kept file: another one is not read
+KEPT_BYTES = 64 * 1024 * 1024
+KEPT_LINE = re.compile(r"read: [a-z0-9.-]+ [ -~]{1,200}\Z")
+FINDS, FIND_CHARS = 6, 120  # how many `--find` one run takes, and how long each
+
+
+def kept_name(asked):
+    """The name of the file that keeps a page: made of what was asked for, telling nothing of it."""
+    return "page-%s.json" % hashlib.sha256(asked.encode("utf-8", "replace")).hexdigest()[:32]
+
+
+def keep_check(folder, asked, gate, env):
+    """(why pages are not kept in `folder` or None, the page's path, the folder opened or None):
+    the rules of `--out`, and the folder is made when only it is missing."""
+    path = os.path.join(folder, kept_name(asked))
+    try:
+        why = out_refusal(path, gate, env)
+        if not why and not os.path.lexists(folder):
+            os.mkdir(folder, 0o700)
+    except OSError:
+        why = "the folder of --out does not exist or was changed meanwhile"
+    opened = None
+    if not why:
+        why, opened = out_check(path, gate, env)
+    return why and why.replace("--out", "--keep"), path, opened
+
+
+def kept_sum(kept):
+    """What tells a kept page as it was written from a damaged one."""
+    parts = json.dumps([kept[key] for key in ("line", "text", "page")], sort_keys=True)
+    return hashlib.sha256(parts.encode("ascii")).hexdigest()
+
+
+def read_kept(asked, path, folder, now):
+    """The page kept at `path`, {"line", "text", "page"}, or None: none there, not as it was
+    written, of another form or address, or older than KEPT_HOURS."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        if folder is None:
+            fd = os.open(os.path.abspath(path), flags)
+        else:
+            fd = os.open(os.path.basename(path), flags, dir_fd=folder)
+        with os.fdopen(fd, "rb") as fh:
+            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                return None
+            kept = json.loads(fh.read(KEPT_BYTES).decode("utf-8"))
+        if kept["form"] != KEPT_FORM or kept["asked"] != asked:
+            return None
+        if not 0 <= now - kept["at"] < KEPT_HOURS * 3600 or not KEPT_LINE.match(kept["line"]):
+            return None
+        return kept if kept["sum"] == kept_sum(kept) else None
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return None
+
+
+def may_be_asked(asked, gate, hosts):
+    """True for what this reader would request: a kept page is shown only for such an address."""
+    form = short_form(asked)
+    return gate.judge(asked, hosts)[0] if form is None else form[1] is not None
+
+
+def find_words(value):
+    """The words of one `--find`."""
+    if len(value) > FIND_CHARS or not re.search(r"\w", value):
+        raise argparse.ArgumentTypeError("words, at most %d characters" % FIND_CHARS)
+    return value
+
+
+def section_numbers(value):
+    """The sections of one `--section`, from 0: `7`, `7-9` or `7,12`."""
+    out = []
+    for part in value.split(","):
+        found = re.match(r"\s*([1-9][0-9]{0,4})(?:-([1-9][0-9]{0,4}))?\s*\Z", part)
+        if not found or int(found[2] or found[1]) - int(found[1]) not in range(100):
+            raise argparse.ArgumentTypeError("section numbers, as 7 or 7-9 or 7,12")
+        out += range(int(found[1]) - 1, int(found[2] or found[1]))
+    return out
+
+
 def main(argv, stdout, env, opener=get):
     forms = __doc__[__doc__.index("A paper is named") : __doc__.index("Why the shell")]
     parser = argparse.ArgumentParser(
@@ -1351,9 +1865,35 @@ def main(argv, stdout, env, opener=get):
         "url", help="an https address, or pmid:, doi:, pmc: or title: and its value"
     )
     parser.add_argument("--out", help="write the text to this file; print only the outcome")
-    parser.add_argument("--max-chars", type=int, default=MAX_CHARS)
+    parser.add_argument("--max-chars", type=int, help="print at most this many characters")
+    parser.add_argument(
+        "--find",
+        action="append",
+        type=find_words,
+        default=[],
+        metavar="WORDS",
+        help="print the page's headings and each section that holds all these words, whole; may "
+        "be given up to %d times" % FINDS,
+    )
+    parser.add_argument(
+        "--section",
+        action="append",
+        type=section_numbers,
+        default=[],
+        metavar="N",
+        help="print the section of this number in the headings (7, 7-9 or 7,12)",
+    )
+    parser.add_argument(
+        "--keep",
+        metavar="FOLDER",
+        help="keep the page there for %d hours: another look at it asks no website" % KEPT_HOURS,
+    )
     try:
         args = parser.parse_args(argv)
+        if len(args.find) > FINDS:
+            parser.error("--find at most %d times" % FINDS)
+        if args.out and (args.find or args.section):
+            parser.error("--out writes the whole page: give it without --find and --section")
     except SystemExit:
         return EXIT_USAGE
     try:
@@ -1363,8 +1903,15 @@ def main(argv, stdout, env, opener=get):
         stdout.write("no gate: the reader works only inside the clinical-cme plugin\n")
         return EXIT_NO_GATE
     why, folder = out_check(args.out, gate, env) if args.out else (None, None)
+    shelf = None
+    if args.keep and not why:
+        why, path, opened = keep_check(args.keep, args.url, gate, env)
+        shelf = (path, opened)
     if why:
         stdout.write("not written: %s\n" % why)
+        for fd in (folder, shelf and shelf[1]):
+            if fd is not None:
+                os.close(fd)
         return EXIT_USAGE
     try:
         if args.out:  # an older page never stands for this one, whatever the outcome (#662)
@@ -1373,25 +1920,56 @@ def main(argv, stdout, env, opener=get):
             except OSError:
                 stdout.write("not written: --out could not be emptied\n")
                 return EXIT_USAGE
-        return _main(args, stdout, gate, hosts, opener, folder)
+        return _main(args, stdout, gate, hosts, opener, folder, shelf)
     finally:
-        if folder is not None:
-            os.close(folder)
+        for fd in (folder, shelf and shelf[1]):
+            if fd is not None:
+                os.close(fd)
 
 
-def _main(args, stdout, gate, hosts, opener, folder):
+def page_of(args, gate, hosts, opener, shelf):
+    """(exit code, outcome line, text, the page's sections or None): from the kept page when there
+    is one, else asked for, and then kept."""
+    if shelf and may_be_asked(args.url, gate, hosts):
+        kept = read_kept(args.url, shelf[0], shelf[1], time.time())
+        # the host the page came from in the end is judged again, as it was when it was asked
+        if kept and gate.judge("https://%s/" % host_in(kept["line"]), hosts)[0]:
+            return EXIT_READ, kept["line"] + " (kept)", kept["text"], kept["page"]
+    code, line, text = find(args.url, gate, hosts, opener)
+    if code != EXIT_READ or not (shelf or args.find or args.section):
+        return code, line, text, None
+    sections = load_sections()
+    done = beside_clock(lambda end: (EXIT_READ, line, sections.model(text, end)), host_in(line))
+    page = done[2] or sections.from_text(str(text))  # too slow to tell apart: passages
+    if shelf:
+        kept = {"form": KEPT_FORM, "asked": args.url, "at": int(time.time()), "line": line}
+        kept = dict(kept, text=text, page=page)
+        with contextlib.suppress(OSError):  # not kept: the next look asks for it again
+            write_out(shelf[0], json.dumps(dict(kept, sum=kept_sum(kept))), shelf[1])
+    return code, line, text, page
+
+
+def _main(args, stdout, gate, hosts, opener, folder, shelf=None):
     try:
-        code, line, text = find(args.url, gate, hosts, opener)
+        code, line, text, page = page_of(args, gate, hosts, opener, shelf)
+        if code == EXIT_READ and (args.find or args.section):
+            sections = load_sections()
+            limit = sections.LIMIT if args.max_chars is None else args.max_chars
+            part = " bytes)" in line or "not all read" in line
+            asked = [number for numbers in args.section for number in numbers]
+            text = sections.look(page, args.find, asked, max(limit, sections.LEAST), part)
+            stdout.write("%s (printed %d)\n%s\n" % (line, len(text), text))
+            return code
     except Exception as error:  # the first line is always an outcome, never a traceback
         host = gate.host_of(args.url)[0] or "-"
         code, text = EXIT_NOT_REACHED, ""
         line = "not reached: %s fault %s" % (host, re.sub(r"\W", "", type(error).__name__)[:40])
-    if code == EXIT_READ and len(text) > max(0, args.max_chars):
-        text = text[: max(0, args.max_chars)]
+    most = MAX_CHARS if args.max_chars is None else max(0, args.max_chars)
+    if code == EXIT_READ and len(text) > most:
+        text = text[:most]
         line += " (cut at %d)" % len(text)
     if code == EXIT_READ and args.out:
         line += " (to a file)"  # the network log: nothing of the page was printed (#921)
-    if code == EXIT_READ and args.out:
         try:
             write_out(args.out, text, folder)
         except OSError:
