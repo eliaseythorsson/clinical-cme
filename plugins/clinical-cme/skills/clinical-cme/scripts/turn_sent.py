@@ -442,9 +442,8 @@ def final_sent(E, work, args, message):
     path, doc = os.path.join(work, E.FEEDBACK_FILE), E.read_times(work)
     have = E.read_text(path) if os.path.isfile(path) else ""
     e, kept = pieces_open(E, work, doc, "feedback"), doc.get("in_doubt") or {"as": []}
-    if set(claim) & set(
-        kept["as"]
-    ):  # settled now, or replaced; another piece's stays, and is named
+    # settled now, or replaced; one given as another piece stays, and is named
+    if set(claim) & set(kept["as"]):
         del doc["in_doubt"]
         if not message:  # `--sure`, of the text in doubt
             message, args.at = kept["text"], args.at or kept["at"]

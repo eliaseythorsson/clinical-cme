@@ -487,6 +487,16 @@ def test_a_whole_feedback_sent_and_never_filed_is_filed_as_one_message(t, chatti
     assert "pieces" not in stamp(t)
 
 
+def test_the_whole_sent_after_a_piece_and_never_filed_adds_only_the_rest(t, chatting):
+    drafted(t)
+    pieces = [text for _, text in written(t)]
+    send(t, STEPS, pieces[0])
+    chatting.stop("08:34", "\n\n".join(pieces))
+    out = t.turn()
+    assert out["phase"] == "saving" and "never filed" in out["next"]["fix"][0]
+    assert read(t, "feedback.md") == "\n\n".join(pieces) + "\n" and stamp(t)["pieces"] == 2
+
+
 def test_each_piece_is_filed_from_its_copy_the_last_known_by_its_prompt(t, chatting):
     """The closing parts are written live: only the reflection prompt tells what they are."""
     drafted(t)

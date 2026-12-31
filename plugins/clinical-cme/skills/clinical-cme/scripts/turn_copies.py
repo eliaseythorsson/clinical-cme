@@ -398,8 +398,8 @@ def mend(E, args, ph, entries):
     if not awaits(E, args.work, ph) or T.dispute_pending(E, args.work):
         return None
     out = [e for e in entries if e["kind"] != "learner"]
-    names, left = T.SENT.final_left(E, args.work) if ph["phase"] == T.FEEDBACK else ([], [])
-    test = known(E, args.work, ph["phase"], names) if left == names else None
+    names = T.SENT.final_left(E, args.work)[0] if ph["phase"] == T.FEEDBACK else []
+    test = known(E, args.work, ph["phase"], names)
     found = [e for e in out if test and e["text"] and test(e["text"])]
     if names and not found:
         line = unfiled(out)
