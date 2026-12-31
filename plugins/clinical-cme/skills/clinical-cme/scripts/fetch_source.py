@@ -41,8 +41,10 @@ file, says what is printed and why):
 
 - `--find '<words>'` prints the page's headings, numbered, and each section that holds all the
   words, whole, with its tables and footnotes, at most 24,000 characters in all (`--max-chars`
-  sets another limit). What belongs to it and is not printed is named by its number. Words that
-  are not found are said to be `NOT FOUND`, which is no word on the page's content;
+  sets another, 8,000 at least). At the end stands what is not printed: each section by its
+  number, the lines that read like a limit on use, quoted in short, and the signs whose note was
+  not found. Words that are not found are said to be `NOT FOUND`, which is no word on the page's
+  content;
 - `--section N` prints a section by its number (`7`, `7-9`, `7,12`);
 - `--keep FOLDER` keeps the page there (a file under the rules of `--out`, its name telling
   nothing; the folder is made when only it is missing), and each later look with the same address
@@ -962,7 +964,17 @@ _HOLDS |= frozenset(["blockquote"])
 _MAY_HOLD = frozenset(["div", "li", "td", "dd", "ul", "ol", "table", "main", "header", "form"])
 _MAY_HOLD |= frozenset(["fieldset", "center"])
 _BESIDE = _HOLDS - frozenset(["section", "article"])  # no part of the page's order of headings
-_POWER_OF = re.compile(r"(?:10|(?:^|[^A-Za-z])(?:[cdkmn\u00b5\u03bc]?m|s|sec|min|h|hr|[Ll]))\s*\Z")
+# A named place without a name: a list, an item of one, a new line in the same paragraph.
+LIST, ITEM, BREAK = 1, 2, 3
+_PARTS = {"ul": LIST, "ol": LIST, "dl": LIST, "list": LIST, "def-list": LIST, "br": BREAK}
+_PARTS.update({"break": BREAK, "li": ITEM, "dd": ITEM, "list-item": ITEM, "fn": ITEM})
+_SIGN = (
+    r"(?:\d{1,3}|[A-Za-z]|[ivx]{2,4}|[*\u2020\u2021\u00a7\u00b6#|\u2016\u2217\u0394\u25ca]{1,3})"
+)
+_LINK_SIGN = re.compile(
+    r"[(\[]?%s(?:[,;]%s){0,5}[)\]]?\Z" % (_SIGN, _SIGN)
+)  # a link that is no more
+RAISED = 60  # characters of a raised part that are kept to look for its note
 _HEAD_MARK = re.compile("%s[%s]{4}|%s" % (HEAD, DIGITS, HEAD_END))
 
 
@@ -977,7 +989,9 @@ class _Marked(_Text):
         self.open_places, self.inside, self.heading = [], [], None
         self.strikes, self.open_strikes, self.deleted = [], [], []  # what is struck out
         self.holders, self.held, self.now = [], {}, None  # open boxes; the heading in force
-        self.raised, self.around = [], []  # open raised parts and links: where each begins, points
+        # open raised parts [where it begins, places, the links in it] and links [where it begins,
+        # places, whether to a reference, whether within the page, whether a raised part in it was given]
+        self.raised, self.around = [], []
 
     def put(self, sign, kept, value):
         """The sign with the number of `value` in `kept`; False where nothing is shown."""
@@ -1008,7 +1022,8 @@ class _Marked(_Text):
         elif self.deleted and name not in _VOID:
             self.deleted[-1][0].open(name)
         if name == "sup":
-            self.raised.append([len(self.parts), list(self.around[-1][1]) if self.around else []])
+            targets = list(self.around[-1][1]) if self.around else []
+            self.raised.append([len(self.parts), targets, []])
         elif self.tables and name in ("td", "entry", "thead"):
             table = self.tables[-1]
             if name == "thead":
@@ -1022,14 +1037,17 @@ class _Marked(_Text):
         if level and self.put(HEAD, self.heads, level + [self.beside()]):
             self.now = len(self.heads) - 1
             self.heading = name if level[1] is None and name not in _FLOATS else None
-        place = given.get("id") or (name == "a" and given.get("name"))
-        if place and self.put(PLACE, self.places, place):
-            number = len(self.places) - 1
-            if name in _VOID:
-                self.parts.append(PLACE_END + self.digits(number))
-            else:
-                self.open_places.append((_Struck(name, bool(self.tables)), number))
-        elif self.open_places and name not in _VOID:
+        place, first = given.get("id") or (name == "a" and given.get("name")), len(self.places)
+        item = bool(self.held.get("li")) or "ref" in self.inside
+        for value in ([place, item] if place else None, _PARTS.get(name)):
+            if value:
+                self.put(PLACE, self.places, value)
+        begun = range(first, len(self.places))
+        if name in _VOID or name == "break":
+            self.parts += [PLACE_END + self.digits(number) for number in begun]
+        elif begun:
+            self.open_places.append((_Struck(name, bool(self.tables)), begun))
+        elif self.open_places:
             self.open_places[-1][0].open(name)
 
     def beside(self):
@@ -1046,25 +1064,35 @@ class _Marked(_Text):
         targets = self.targets(name, given)
         for target in targets:
             self.put(REF, self.refs, ["cite", target] if cited else target)
-        self.around.append([len(self.parts), targets])
+        here = "#" in (given.get("href") or "#")  # a sign when nothing else says so
+        self.around.append([len(self.parts), targets, cited, here, False])
 
     def end_link(self):
         """A link ends: one that is a sign alone (`*`) has its note where it leads."""
-        start, targets = self.around.pop()
-        text = self.bare(self.parts[start:]).strip() if targets else ""
-        if 0 < len(text) <= 5:
-            self.put(REF, self.refs, ["sup", text, targets, False])
+        start, targets, cited, here, given = self.around.pop()
+        text = " ".join(self.bare(self.parts[start:]).split())
+        sign = "" if cited else text
+        if self.raised and self.raised[-1][0] <= start:
+            self.raised[-1][2].append((start, len(self.parts), sign, targets))
+        elif _LINK_SIGN.match(text) and not given:
+            self.put(REF, self.refs, ["sup", sign if here else "", targets, text])
 
     def end_raised(self):
-        """A raised part ends: what it says (`a`, `a,b`, `(1)`), the places it links to, and
-        whether it may be a power (`m^2`), for the notes it may point to."""
-        start, targets = self.raised.pop()
-        text = " ".join(self.bare(self.parts[start:]).split())
-        if 0 < len(text) <= 20:
-            power = text.isdigit() and _POWER_OF.search(
-                self.bare(self.parts[max(0, start - 8) : start])
-            )
-            self.put(REF, self.refs, ["sup", text, targets, bool(power)])
+        """A raised part ends, for the notes it may point to: what it says (`a`, `a,b`, `(1)`), but
+        for the links in it, which are given each for itself; the places it links to; and all it
+        shows, by which it is found in its line."""
+        start, targets, links = self.raised.pop()
+        shown, rest, at = " ".join(self.bare(self.parts[start:]).split()), "", start
+        for first, last, text, places in links:
+            rest += self.bare(self.parts[at:first]) + " "
+            at = last
+            if text:
+                self.put(REF, self.refs, ["sup", text[:RAISED], places, ""])
+        rest = " ".join((rest + self.bare(self.parts[at:])).split())
+        if self.around and self.around[-1][0] < start:
+            self.around[-1][4] = True
+        if shown:
+            self.put(REF, self.refs, ["sup", rest[:RAISED], targets, "^" + shown[:RAISED]])
 
     @staticmethod
     def bare(parts):
@@ -1138,7 +1166,7 @@ class _Marked(_Text):
         return [2 + depth, None] if floats and name in _FLOATS else None
 
     def end_place(self):
-        self.parts.append(PLACE_END + self.digits(self.open_places.pop()[1]))
+        self.parts += [PLACE_END + self.digits(n) for n in self.open_places.pop()[1]]
 
     def handle_endtag(self, tag):
         name = tag.rpartition(":")[2]
@@ -1746,7 +1774,7 @@ def write_out(path, text, folder=None):
 
 # A page kept (`--keep`) is asked for again after this many hours: a check reads today's page.
 KEPT_HOURS = 12
-KEPT_FORM = 2  # the form of the kept file: another one is not read
+KEPT_FORM = 3  # the form of the kept file: another one is not read
 KEPT_BYTES = 64 * 1024 * 1024
 KEPT_LINE = re.compile(r"read: [a-z0-9.-]+ [ -~]{1,200}\Z")
 FINDS, FIND_CHARS = 6, 120  # how many `--find` one run takes, and how long each

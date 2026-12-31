@@ -3970,18 +3970,18 @@ SECTION_INVERSIONS = [
     ),
     (
         "sections: linked notes are left out",
-        "            out.notes[(start, end)] = 1",
+        "            out.notes[(start, end) if table or listed else self.whole_note(start, end, most)] = 1",
         "            pass",
     ),
     (
         "sections: notes told by a sign are left out",
-        "            out.notes.setdefault((line, end), len(lines))",
+        "            out.notes.setdefault(span, several if several > 1 or sure else 0)",
         "            pass",
     ),
     (
         "sections: several notes of one sign are one",
-        "            out.notes.setdefault((line, end), len(lines))",
-        "            out.notes.setdefault((lines[0], lines[0]), len(lines))",
+        "        for line, sure in away:\n",
+        "        for line, sure in away[:1]:\n",
     ),
     (
         "sections: several notes are not said to be",
@@ -3990,23 +3990,23 @@ SECTION_INVERSIONS = [
     ),
     (
         "sections: many notes of one sign are not named",
-        "            out.others.update((self.at[line], True) for line in lines)\n            return",
+        "            out.others.update((self.at[line], True) for line, _sure in away)\n            return",
         "            return",
     ),
     (
         "sections: a sign without a note is not said to be",
-        "            elif not power:\n",
-        "            elif False:\n",
+        "            (out.doubt if own else out.unsigned)[sign] = where\n",
+        "            out.doubt.update({sign: where} if own else {})\n",
     ),
     (
         "sections: a power is a sign without a note",
-        "            elif not power:\n",
-        "            else:\n",
+        "        return sorted(sign for sign in out if not is_power(shape(sign[1]), *sign[2:]))",
+        "        return sorted(out)",
     ),
     (
         "sections: two letters are one sign",
-        "        if not lines and len(sign) == 2 and sign.isalpha():",
-        "        if False:",
+        "        if apart and any(",
+        "        if False and any(",
     ),
     (
         "sections: a range of signs is its ends",
@@ -4015,17 +4015,17 @@ SECTION_INVERSIONS = [
     ),
     (
         "sections: notes in one line are the first alone",
-        "                if found[1] or found[5]:",
-        "                if False:",
+        '            if lead.style in ("^", "*"):  # `^a Not',
+        "            if False:  # `^a Not",
     ),
     (
         "sections: a note that holds its sign alone is its words",
-        "        while not heading and end < unit.last and end - start < 3:",
+        "        while end < last and end - start < 3:",
         "        while False:",
     ),
     (
         "sections: references are followed",
-        "        if _CITED.match(place) or self.is_references(start):",
+        "        if listed and (heading or _PAPER.search(text)):",
         "        if False:",
     ),
     (
@@ -4145,7 +4145,7 @@ SECTION_INVERSIONS = [
     ),
     (
         "sections: a heading struck out is not said to be",
-        '        struck = "(struck out) " if unit.title and self.open_at[unit.first] else ""',
+        '        struck = "(struck out) " if title and self.open_at[self.units[at].first] else ""',
         '        struck = ""',
     ),
     (
@@ -4223,6 +4223,261 @@ SECTION_INVERSIONS = [
         ' or ["[page %d shows no text]" % number]',
         "",
     ),
+    (
+        "sections: a line of the section's own list is its note",
+        "        if at and any(sure and line > max(at) for line, sure in own):",
+        "        if at and own:",
+    ),
+    (
+        "sections: one of a list with a star before each is a note",
+        "                lead.sure = False  # one of a list",
+        "                lead.sure = True  # one of a list",
+    ),
+    (
+        "sections: a row of a table that begins with a sign is its note",
+        "            if lead.row or self.is_references(number):",
+        "            if self.is_references(number):",
+    ),
+    (
+        "sections: a line before the sign is its note",
+        "any(sure and line > max(at) for",
+        "any(sure for",
+    ),
+    (
+        "sections: a note that is not sure is not said to be",
+        "        if several > 1 or not away[0][1]:",
+        "        if False:",
+    ),
+    (
+        "sections: a line of a list is surely the note",
+        '            "a note" if several else "perhaps a note",',
+        '            "a note",',
+    ),
+    (
+        "sections: a number taken for a reference is not said to be",
+        "                out.maybe[sign] = True\n",
+        "                pass\n",
+    ),
+    (
+        "sections: a link taken for a reference is not said to be",
+        "            out.maybe.update((sign, True) for sign in signs)\n",
+        "",
+    ),
+    (
+        "sections: a limit among the references is one of them",
+        " and dated and not _LIMIT.search(plain(text)):",
+        " and dated:",
+    ),
+    (
+        "sections: a paragraph among the references is one of them",
+        "        if listed and item and dated",
+        "        if listed and dated",
+    ),
+    (
+        "sections: any figure after a unit is a power",
+        '    if text in ("2", "3") and _SQUARED.search(before):',
+        "    if text.isdigit() and _SQUARED.search(before):",
+    ),
+    (
+        "sections: a figure after hours is a power",
+        "[cdkmn\\u00b5\\u03bc]?m|s|sec|[rRI",
+        "[cdkmn\\u00b5\\u03bc]?m|s|sec|h|[rRI",
+    ),
+    (
+        "sections: any figure after 10 is a power",
+        "    return bool(_TIMES.search(before) or _COUNTED.match(after))",
+        "    return True",
+    ),
+    (
+        "sections: a charge is a sign without a note",
+        "        return bool(_CHEMICAL.search(before))",
+        "        return False",
+    ),
+    (
+        "sections: a raised letter of Unicode is none",
+        "    return text if text.isascii() else _HIGH_RUN.sub(high, text)",
+        "    return text",
+    ),
+    (
+        "sections: another form of a star is none",
+        "    text = _SAME_ONE.sub(lambda found: _SAME[found[0]], text)\n",
+        "",
+    ),
+    (
+        "sections: a sign that is not known is dropped",
+        '(?![0-9a-zA-Z])|[^\\s^|\\0]{1,12})" % (_ITEM, _ITEM)',
+        '(?![0-9a-zA-Z]))" % (_ITEM, _ITEM)',
+    ),
+    (
+        "sections: words that are raised are many signs",
+        "        return [text[:20]]",
+        "        pass",
+    ),
+    (
+        "sections: a linked sign settles the same sign without a link",
+        "                before, after = text[:at], text[at + len(shown) :]\n                text = before",
+        '                before, after = text[:at], text[at + len(shown) :].replace(shown, "")\n                text = before',
+    ),
+    (
+        "sections: the sign of a heading above is not followed",
+        "        for head in heads:",
+        "        for head in ():",
+    ),
+    (
+        "sections: a section's note is that of the heading above",
+        "        points = self.sections.points(spans)\n        for head in heads:",
+        "        points = self.sections.points(spans + heads)\n        for head in ():",
+    ),
+    (
+        "sections: a heading that is cut is not said to be",
+        '(title[:most].rstrip() + "..." if len(title) > most else title)',
+        "title[:most]",
+    ),
+    (
+        "sections: a heading above that is cut is not named",
+        "            if len(sections.units[up].title) > NAME:",
+        "            if False:",
+    ),
+    (
+        "sections: headings further above are not said to be there",
+        '["..."] * (len(path) > 5)',
+        "[]",
+    ),
+    (
+        "sections: a note ends where a list in it begins",
+        "            if end + 1 in self.list_end:",
+        "            if False:",
+    ),
+    (
+        "sections: a note ends with its line",
+        "            elif end + 1 in self.breaks or",
+        "            elif",
+    ),
+    (
+        "sections: a note in an item of a list is its first line",
+        "        end = max(end, min(self.item_end.get(start, end), last))\n",
+        "",
+    ),
+    (
+        "sections: the next note is a part of this one",
+        "            if new and lead and self.follows(lead, new):",
+        "            if False:",
+    ),
+    (
+        "sections: a list in a note is the next note",
+        "            if new and lead and self.follows(lead, new):",
+        "            if new:",
+    ),
+    (
+        "sections: a note in broken lines is its first",
+        "self.wrapped and end - start < 4",
+        "False",
+    ),
+    (
+        "sections: a note that is cut is not said to be",
+        "        if (first, last) in sections.cut_notes:",
+        "        if False:",
+    ),
+    (
+        "sections: the section of a note is not named",
+        "        self.others[at] = True  # what else its section says\n",
+        "",
+    ),
+    (
+        "sections: two frames in a row break the chain",
+        "for unit in self.before_it(outer)]",
+        "for unit in [outer]]",
+    ),
+    (
+        "sections: a box after a frame breaks the chain",
+        "        for unit in self.before_it(outer)[1:]:",
+        "        for unit in ():",
+    ),
+    (
+        "sections: the other sections are not named",
+        '; the rest is section " + numbers(rest, most) if rest else ""',
+        '" if rest else ""',
+    ),
+    (
+        "sections: headings not listed are not named",
+        ' are not listed here: section %s]"\n',
+        ' are not listed here%.0s]"\n',
+    ),
+    (
+        "sections: limits elsewhere are not quoted",
+        "        end.insert(0, limits.text(min(quotes, limit - used)))",
+        "        pass",
+    ),
+    (
+        "sections: a kidney is no limit",
+        "limit, about = _LIMIT.search(low), _ABOUT.search(low)",
+        "limit, about = _LIMIT.search(low), None",
+    ),
+    (
+        "sections: what stands under Contraindications is no limit",
+        "        if not (limit or about) and topic is None or not",
+        "        if not (limit or about) or not",
+    ),
+    (
+        "sections: a heading that is a limit is not quoted",
+        "            text, topic = unit.title, None\n",
+        "            return None\n",
+    ),
+    (
+        "sections: limits on another drug are quoted first",
+        "            order = (-self.shared(line), weak,",
+        "            order = (0, weak,",
+    ),
+    (
+        "sections: limits there is no room for are not named",
+        '        if rest:\n            out.append(\n                "[The room',
+        '        if False:\n            out.append(\n                "[The room',
+    ),
+    (
+        "sections: a struck limit is one in force",
+        '            struck = "(struck out) " if self.sections.open_at[line] else ""',
+        '            struck = ""',
+    ),
+    (
+        "sections: a cut limit does not say how many more there are",
+        '    return out + (" (%d more in this line)" % more if more else "")',
+        "    return out",
+    ),
+    (
+        "sections: a quoted line is not said to be cut",
+        '    out += " ..." * (last < len(parts) - 1 and not out.endswith("..."))\n',
+        "",
+    ),
+    (
+        "sections: a limit among the references is not quoted",
+        "        if sections.is_references(line) and (",
+        "        if sections.is_references(line) or (",
+    ),
+    (
+        "sections: references are quoted as limits",
+        "        if sections.is_references(line) and (",
+        "        if False and (",
+    ),
+    (
+        "sections: a limit does not say whose it is",
+        "        path = (sections.above[at] + [at])[-2:]",
+        "        path = [at]",
+    ),
+    (
+        "sections: a sentence in broken lines is quoted to the line's end",
+        '                text += " " + more\n',
+        "                break\n",
+    ),
+    (
+        "sections: a line is quoted as often as it stands there",
+        "            if (title, text) in seen:",
+        "            if False:",
+    ),
+    (
+        "sections: a page printed whole does not say which sign has no note",
+        "        printed.unsigned = {",
+        "        printed.others = {",
+    ),
 ]
 KEPT_INVERSIONS = [
     (
@@ -4237,8 +4492,8 @@ KEPT_INVERSIONS = [
     ),
     (
         "sections: a link that is a sign alone is looked up as a sign too",
-        "        if 0 < len(text) <= 5:",
-        "        if False:",
+        "        elif _LINK_SIGN.match(text) and not given:",
+        "        elif False:",
     ),
     (
         "sections: a box ends nowhere",
@@ -4314,6 +4569,31 @@ KEPT_INVERSIONS = [
         "sections: --out and --find together",
         "        if args.out and (args.find or args.section):",
         "        if False:",
+    ),
+    (
+        "sections: any link is a sign",
+        '            self.put(REF, self.refs, ["sup", sign if here else "", targets, text])',
+        '            self.put(REF, self.refs, ["sup", sign, targets, text])',
+    ),
+    (
+        "sections: a link in a raised part is a sign without a link",
+        "            self.raised[-1][2].append((start, len(self.parts), sign, targets))",
+        "            pass",
+    ),
+    (
+        "sections: a raised part in a link is two signs",
+        "            self.around[-1][4] = True",
+        "            pass",
+    ),
+    (
+        "sections: lists and new lines are not marked",
+        "_PARTS.get(name)):",
+        "None):",
+    ),
+    (
+        "sections: an item of a list of references is none",
+        '        item = bool(self.held.get("li")) or',
+        "        item = False or",
     ),
 ]
 

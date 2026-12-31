@@ -18,8 +18,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   the app does not give is left blank. You see it with your statistics once the round is played; nothing in it says
   what the round is about, and noting it adds no wait. Rounds you already have stay as they are.
 - **The helpers read the section of a page they need, not the whole page** (#927). They see the page's headings and,
-  whole, each section that holds their words, with its tables, its footnotes and the notes it points to, and are told
-  what was left out. The helper that checks the round still opens every source itself, searches with words of its own,
+  whole, each section that holds their words, with its tables, its footnotes and the notes it points to. They are told
+  every section that was left out, are shown in short the lines elsewhere that read like a limit on use (a maximum,
+  kidney disease, pregnancy), and are told of each footnote sign whose note is not certain. The helper that checks the round still opens every source itself, searches with words of its own,
   reads on where a figure's limits may stand, and may not call something missing after one search.
 - **Your statistics say what you waited for** (#922): the start, the questions' feedback, Stage 2 of the case and the
   final feedback each have a figure, for every round and as a median. The time between two messages of one answer
