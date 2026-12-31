@@ -158,6 +158,20 @@ def test_a_reply_headed_by_a_question_with_a_block_of_it_is_never_its_feedback(
     assert out["phase"] == "saving" and read(t, "feedback.md") == joined(x for _, x in pieces)
 
 
+def test_the_same_reply_typed_without_copies_is_kept_apart_too(tmp_path):
+    """Run by habit with the command `next` printed for the piece: named, and in no log."""
+    t = round_of(tmp_path, "no_case")
+    drafted(t, marked)
+    names, pieces = pieces_of(t, "no_case"), written(t)
+    send(t, *pieces[0])
+    out = send(t, names[1], quoting(t, names[1]))
+    assert out["next"]["counted"] == [] and "does not read as %s." % names[1] in str(out["next"])
+    assert t.turn()["next"]["then"] == PIECE + names[1]
+    for piece in pieces[1:]:
+        out = send(t, *piece)
+    assert out["phase"] == "saving" and read(t, "feedback.md") == joined(x for _, x in pieces)
+
+
 def test_a_reply_is_not_taken_from_its_copy_with_as_sent_either(t, chatting):  # noqa: F811
     long_rule(t)
     pieces = texts(t)
@@ -471,6 +485,22 @@ def test_closing_parts_without_the_prompt_do_not_end_the_feedback_by_themselves(
         out = sure(t, CLOSING) if way == "sure" else send(t, CLOSING, live)
     assert out["phase"] == "saving" and out["next"]["counted"] == [CLOSING]
     assert read(t, "feedback.md") == joined(pieces[:2] + [live])
+
+
+def test_a_prompt_in_other_words_from_its_copy_ends_the_round_on_the_examiners_word(t, chatting):  # noqa: F811
+    """Nothing typed again, and the time is when it went out."""
+    drafted(t)
+    pieces = texts(t)
+    chatting.sent(pieces[0], "08:32")
+    send(t, STEPS, pieces[0])
+    send(t, POINTS, pieces[1])
+    live = "**Remember**\n\nOne rule.\n\n**Til umhugsunar**\n\nHve vel? (1 til 5)"
+    chatting.sent(live, "08:36")
+    out = t.turn("--sent", "--piece", CLOSING, "--as-sent")
+    assert out["phase"] == "feedback" and out["next"]["counted"] == []
+    assert sure(t, CLOSING)["phase"] == "saving"
+    assert read(t, "feedback.md") == joined(pieces[:2] + [live])
+    assert stamp(t)["complete_at"].startswith("2026-11-01T08:36:")
 
 
 @pytest.mark.parametrize(
