@@ -24,8 +24,8 @@ treatment or a step that a round asks for (optional, without evidence, not neede
 for). One `--demand` an action, in the words of the rubric or the answer: `CARD-02a: repeat the test
 before discharge`; with `--item N` the item's own sub-topic is meant. At most five come, the best
 first; `limits` says on what, in which words and how near the case. Read each for this patient: none
-decides by itself. None found is no support for the action, and does not say that nothing speaks
-against it: the search goes by words and can miss one.
+decides by itself. None found, or a thing named under `nothing_for`, is no support for the action, and
+does not say that nothing speaks against it: the search goes by words and can miss one.
 
 ## The author: side problems
 

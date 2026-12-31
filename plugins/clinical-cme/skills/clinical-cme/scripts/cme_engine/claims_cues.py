@@ -101,7 +101,13 @@ _STOPPED = (
     r"(?:withhold|withheld|stop|stopped|interrupt|interrupted|discontinue|discontinued|deny|denied"
     r"|ignored?|overlook(?:ed)?|disregard(?:ed)?|omit(?:ted)?|refused?|miss(?:ed)?|forget|forgotten"
     r"|neglect(?:ed)?|deter|preclude|prohibit(?:ed)?|contra-?indicat\w*|excluded from|barrier|bar"
-    r"|barred|deferred?|discourage[ds]?|restrict\w*|harm\w*|inferior)"
+    r"|barred|deferred?|discourage[ds]?|restrict\w*|harm\w*|inferior|withdraw|withdrawn"
+    r"|held(?! up| as| in)|paused?|tapered|suspend(?:ed)?)"
+)
+# an instruction, not a result (`did not reduce deaths`), and no lower limit (`not reduced below 120`)
+_CUT_BACK = (
+    r"(?:(?<=should not)|(?<=must not)|(?<=need not)|(?<=shouldn't)|(?<=mustn't))"
+    r"(?: be)?(?: \w+ly)? (?:reduced?|cut|halved)\b(?! (?:below|under|to|by|too|more|faster)\b)"
 )
 _STOPPING = r"(?:withh|stop|delay|avoid|interrupt|refus|den[yi]|discontinu|postpon|exclud|omit)\w*"
 _PROOF = r"(?:evidence|data|studies|study|trials?|proof|support|experience|information|research)"
@@ -186,6 +192,7 @@ CUES = (
         _between(4) + r"(?:eligible|candidates?|qualif(?:y|ies)|suited) for\b",
     ),
     ("NOT STOPPED", 3, EITHER, 12, _CUE_NOT, _between(3) + _STOPPED + r"\b"),
+    ("NOT CUT BACK", 3, BEFORE, 12, _CUE_NOT, _CUT_BACK),
     (
         "must not delay",
         3,
@@ -279,6 +286,8 @@ CUES = (
     ("no benefit from", 3, AFTER, 12, "no", _between(4) + _ROLE),
     ("no benefit from", 3, AFTER, 12, "no", _between(4) + _WORTH + r"\b" + _FROM),
     ("no benefit", 3, BEFORE, 12, "no", _between(4) + _WORTH + r"\b"),
+    # how a test is read, not whether it is needed
+    ("no threshold", 1, AFTER, 8, "no", r"\b[^.;,()]{0,60}?\b(?:thresholds?|cut-?offs?)\b"),
     (
         "no such",
         3,

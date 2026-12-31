@@ -324,6 +324,9 @@ def test_the_labels_the_search_knows_by_name_are_in_the_shipped_list():
         cme.LIMIT_BARE,
         cme._NO_CLASS,
         cme._CONDITIONS_TOO,
+        cme._NO_TREATMENT,
+        cme._MEASURED_AS,
+        cme._MADE_GOOD,
         cme._MORE_NAMES,
         cme._GENERAL_VERBS.values(),
     )
@@ -670,6 +673,15 @@ def test_what_says_most_comes_first(w):
     assert limits(w, "measure torvin", *rows) == ["most", "some", "weak"]
 
 
+def test_that_no_threshold_is_known_says_less_than_that_a_test_is_not_needed(w):
+    rows = [
+        say("cut", "In velkaritis no torvin thresholds are established.", point=OWN),
+        say("not", "Torvin is not needed in velkaritis.", point=OWN),
+        say("some", "Torvin is reserved for a velkaritis that relapses.", point=OWN),
+    ]
+    assert limits(w, "measure torvin", *rows) == ["not", "some", "cut"]
+
+
 def test_a_demand_to_stop_is_limited_by_what_speaks_against_stopping(w):
     rows = [
         say("keep", "Dranol should not be stopped before an operation.", point=OWN),
@@ -753,6 +765,203 @@ def test_no_drug_limits_a_drug_and_no_test(w):
     assert given(ask(w, "Give dranol", shipped=True)) == ["o1"]
     demands = ("Order a dranolgram", "Order a lung ultrasound", "Measure the dranol")
     assert [one["claims"] for one in ask(w, *demands, shipped=True)["searches"]] == [[]] * 3
+
+
+STOPS = """
+{} should not be withdrawn before an operation.
+{} should not be paused for a scan.
+{} should not be held back in the old.
+{} need not be held for a scan.
+{} should not be suspended in velkaritis.
+{} should not be reduced in the old.
+{} must not be halved in velkaritis.
+""".strip().split("\n")
+
+
+@pytest.mark.parametrize("text", STOPS)
+def test_what_says_not_to_withdraw_or_cut_a_thing_limits_stopping_it(w, text):
+    put(w, [say("k", text.format("Dranol"), point=OWN)], dict(SUBJECTS, dranol={}))
+    out = ask(w, "Give dranol", "Stop dranol")
+    assert (given(out, 0), given(out, 1)) == ([], ["k"])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Dranol did not reduce the number of deaths.",
+        "Deaths were not reduced by dranol, and dranol is not useful.",
+        "Dranol should not be reduced below a trough of 3.",
+        "Dranol is not held as useful in the old and is not recommended.",
+    ],
+)
+def test_a_result_or_a_lower_limit_is_no_word_against_stopping(w, text):
+    put(w, [say("k", text, point=OWN)], dict(SUBJECTS, dranol={}))
+    out = ask(w, "Give dranol", "Stop dranol")
+    assert (given(out, 0), given(out, 1)) == (["k"], [])
+
+
+def test_no_drug_limits_what_the_list_has_as_a_treatment_and_no_test_referral_or_measure(w):
+    """By the subject list, not by how a word ends: ferritin and MRCP end as a drug might."""
+    rows = [
+        ("o1", "RENAL-07a", "No drug has been shown to help in rhabdomyolysis."),
+        ("o2", "RENAL-07a", "Rhabdomyolysis: no treatment has been shown to help."),
+    ]
+    none = (
+        "Ferritin",
+        "MRCP",
+        "Daily weight",
+        "Discuss with the heart team",
+        "Refer to nephrology",
+    )
+    none += ("Mammography", "The potassium", "Contact the zorvex board", "Coronary CT angiography")
+    for demand in none:
+        assert found(w, demand, *rows, sub="RENAL-07a") == ({}, 0), demand
+    some = ("Furosemide", "Colchicine", "Haemodialysis", "Give potassium", "Zorvex 40 mg daily")
+    some += ("The treatment: zorvex", "Start zorvex")
+    for demand in some:
+        assert set(found(w, demand, *rows, sub="RENAL-07a")[0]) == {"o1", "o2"}, demand
+
+
+def test_no_drug_limits_a_plain_word_only_when_it_is_all_the_demand_asks_for(w):
+    rows = [
+        ("o1", "RENAL-07a", "No drug has been shown to help in rhabdomyolysis."),
+        ("o2", "RENAL-07a", "Zorvex is given by mouth."),  # the bank knows it, the list does not
+    ]
+    assert found(w, "Give zorvex", *rows, sub="RENAL-07a")[0]
+    assert found(w, "Give zorvex and measure ferritin", *rows, sub="RENAL-07a") == ({}, 0)
+
+
+def test_a_condition_filed_under_a_substance_is_not_the_substance(w):
+    """Hypokalaemia stands under potassium in the list, heparin-induced thrombocytopenia under heparin."""
+    rows = [
+        ("low", "RENAL-07a", "Hypokalaemia is not a reason for a scan and is not useful."),
+        ("hit", "RENAL-07a", "Heparin-induced thrombocytopenia is not useful to look for."),
+        ("k", "RENAL-07a", "Potassium is not recommended on a warm day."),
+        ("h", "RENAL-07a", "Enoxaparin is not recommended on a warm day."),
+    ]
+    assert set(found(w, "Give potassium", *rows, sub="RENAL-07a")[0]) == {"k"}
+    assert "hit" not in found(w, "Give heparin", *rows, sub="RENAL-07a")[0]
+    assert "h" in found(w, "Give heparin", *rows, sub="RENAL-07a")[0]
+
+
+def test_a_second_action_of_the_line_is_no_circumstance_of_the_first(w):
+    """What holds both is no nearer the case than the item's own claims on one of them."""
+    subjects = dict(SUBJECTS, dranol={"broader": ["test"]}, test={})
+    rows = [say("a%d" % i, "Torvin is not needed on day %d." % i, point=OWN) for i in range(3)]
+    rows += [
+        say("b%d" % i, "Torvin and dranol are not needed at %d in velkaritis." % i, point="ID-01a")
+        for i in range(3)
+    ]
+    rows += [say("f%03d" % i, "Rest is good on day %d." % i, point="GI-01a") for i in range(200)]
+    put(w, rows, subjects)
+    out = ask(w, "Measure torvin", "Measure torvin and dranol", "Measure torvin, dranol")
+    for n in range(3):
+        assert given(out, n)[0] == "a0", n
+        assert {"a0", "a1"} <= set(given(out, n)), n
+    # said as a circumstance it still tells which use is meant
+    rows = [
+        say("own", "Torvin is not needed at night.", point="ID-01a"),
+        say("use", "Torvin is not needed in those given dranol.", point="ID-01b"),
+    ]
+    put(w, rows, subjects)
+    assert given(ask(w, "Measure torvin before dranol")) == ["use", "own"]
+
+
+def test_where_the_topic_names_no_condition_what_is_filed_there_is_on_its_patients(w):
+    """Palliative care, transfusion, fluids: 'imaging' alone is general, and is bound to the item."""
+    rows = [
+        ("own", "GEN-08b", "Imaging is not needed."),
+        ("else", "GEN-09a", "Imaging is not needed on a cold day."),
+    ]
+    assert found(w, "Imaging", *rows, sub="GEN-08b") == ({"own": "own sub-topic"}, 0)
+    rows = [("own", "GEN-08b", "Ultrasound is not needed.")]  # said of all of its kind
+    assert found(w, "Lung ultrasound", *rows, sub="GEN-08b")[0] == {"own": "own sub-topic"}
+    rows = [("own", "GEN-08a", "Treatment is not recommended.")]  # as such
+    assert found(w, "Give furosemide", *rows, sub="GEN-08b") == ({"own": "own topic"}, 0)
+
+
+@pytest.mark.parametrize(
+    "demand, said",
+    [
+        ("Start hydration", "Intravenous fluids are not needed."),
+        ("Start normal saline", "Parenteral fluid is not needed."),
+        ("Neuroimaging", "Imaging is not needed."),
+        ("Check the urine protein", "UPCR is not needed on a cold day."),
+        ("Check the UPCR", "The protein-to-creatinine ratio is not needed on a cold day."),
+    ],
+)
+def test_other_names_of_the_same_thing_are_found(w, demand, said):
+    assert list(found(w, demand, ("k", "GEN-12a", said), sub="GEN-12a")[0]) == ["k"]
+
+
+def test_a_name_of_two_words_leaves_no_word_of_it_over(w):
+    put(w, [say("k", "Parenteral fluid is not needed.", point="GEN-12a")])
+    out = ask(w, "Start parenteral fluid", sub="GEN-12a", shipped=True)["searches"][0]
+    assert out["looked_for"] == ["intravenous fluid"]
+
+
+def test_a_condition_the_demand_names_is_told_by_a_claims_label_too(w):
+    put(w, [say("g", "Furosemide is not needed at noon.", point="ID-01a", subjects=["gout"])])
+    out = ask(w, "Give furosemide for the gout", "Give furosemide", sub="CARD-12a", shipped=True)
+    near = [one["claims"][0]["limits"]["near"] for one in out["searches"]]
+    assert near == ["this condition", "elsewhere"]
+
+
+def test_a_topic_id_under_another_domain_is_known(w):
+    """The emergency topics stand under TOX: an id is known by what the topics' ids begin with."""
+    put(w, twin_claims())
+    out = ask(w, "EMRG-02a: measure torvin")["searches"][0]
+    assert (out["subtopic"], out["demand"]) == ("EMRG-02a", "measure torvin")
+    assert (
+        "EMRG-99z"
+        in w.run(
+            "claims-search", "--work", w.path, "--demand", "EMRG-99z: measure torvin", ok=False
+        ).stdout
+    )
+    assert ask(w, "COVID-19: measure torvin")["searches"][0]["subtopic"] == OWN
+
+
+def test_what_a_general_word_is_bound_to_is_no_second_action(w):
+    """`Ultrasound of X` asks for one thing, `ultrasound and X` for two."""
+    rows = [
+        ("liver", "RENAL-07a", "Liver ultrasound is not needed on a cold day."),
+        ("duct", "RENAL-07a", "The zorvic duct is narrow."),
+    ]
+    assert found(w, "Ultrasound of the zorvic duct", *rows, sub="RENAL-07a") == ({}, 0)
+
+
+def test_what_got_no_claim_among_several_is_said(w):
+    rows = [say("t", "Torvin is not needed at night.", point=OWN)]
+    put(w, rows, dict(SUBJECTS, dranol={}))
+    out = ask(w, "Measure torvin and dranol", "Measure torvin", "Measure dranol")["searches"]
+    assert out[0]["nothing_for"] == ["dranol"]
+    assert "nothing_for" not in out[1]
+    assert "nothing_for" not in out[2] and out[2]["say"]  # the plain words say it
+
+
+def test_what_is_made_good_is_not_limited_by_how(w):
+    """`potassium is replaced with X` tells how potassium is given; a drug that is, is given up."""
+    rows = [
+        ("k", "RENAL-07a", "Potassium should be replaced with a slow drip."),
+        ("f", "RENAL-07a", "Furosemide should be replaced with rest."),
+    ]
+    assert found(w, "Give potassium", *rows, sub="RENAL-07a") == ({}, 0)
+    assert list(found(w, "Give furosemide", *rows, sub="RENAL-07a")[0]) == ["f"]
+
+
+def test_a_claims_subject_labels_tell_its_patients_and_not_what_it_limits(w):
+    """A claim that carries the condition as a label is on it though its words do not say so; a test it
+    is only labelled with is not what its `not needed` is said of."""
+    text = "Torvin is not needed at night."
+    rows = [
+        say("plain", text, point="ID-01a"),
+        say("tagged", "Torvin is not needed at noon.", point="ID-01b", subjects=["velkaritis"]),
+        say("only", "Rest is not needed at noon.", point=OWN, subjects=["torvin"]),
+    ]
+    put(w, rows, dict(SUBJECTS, velkaritis={}))
+    one = ask(w, "Measure torvin")["searches"][0]
+    near = {c["id"]: c["limits"]["near"] for c in one["claims"]}
+    assert near == {"tagged": "this condition", "plain": "elsewhere"}
 
 
 # ---------------------------------------------------------------- none found, and no bank

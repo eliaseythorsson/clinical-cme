@@ -74,6 +74,14 @@ says that it found none, which is never worded as "nothing speaks against it". T
 - **Names are read strictly**: an abbreviation only in its capitals, and no word that merely shares a stem.
 - **Each thing the demand names is looked for on its own.** The item's own condition never is. A general
   word (ultrasound, imaging) needs what the demand says beside it, or limits as such in the case's patients.
+  Two actions in one line are no circumstance of each other: a claim that holds both is no nearer the case.
+- **The subject list tells what a thing is.** "No drug has been shown to help" limits what a patient is treated
+  with, not a test, a referral or a kind of care (`_NO_TREATMENT`), and a condition filed under a substance is
+  not the substance. A new test in the list that stands under a disease only is named in `_NO_TREATMENT` too;
+  forgotten, it gets a claim beside the point, and none is lost.
+- **A claim's `subjects` tell its patients only**: labelled with the case's condition it is on that condition,
+  whatever its words. What it limits is read from its words, since a label has no place in the sentence. Where
+  the topic names no condition (palliative care, transfusion), what is filed there is on its patients.
 - **In order**: how strongly the words limit, how near the claim is to the case, whether it names the very
   thing, what else of the demand it holds; whole numbers, then the claim's rank as in the other searches.
   A claim on other patients only is counted (`other_patients`) and not given.
@@ -88,10 +96,11 @@ lenient judge of its own work:
 - *Whole search.* From 160 random claims of any kind, 68 that limit an action were given a demand each, half of
   them asked from a sibling sub-topic. Before anything was changed on their account, 13 had the very claim
   in the first five and 38 more had another that limits the action as well: 51 of 68. **About one demand in
-  four got none that fits.** After mending what they showed, 16 have the very claim (the prototype: 10).
+  four got none that fits.** After mending what they showed, 17 have the very claim (the prototype: 10).
 - *Well-supported actions* get claims too, many of them narrow or beside the point. Nothing here decides alone.
-- *Benchmark*: thirty limiting cases, 29 with a claim in the bank: 23 have a good one first, 27 among the five.
-- *Time*: eight demands in one call at 50,000 made-up claims 0.8 s of processor time, the index 3.4 s.
+- *Benchmark*: 31 limiting cases, 30 with a claim in the bank: 23 have a good one first, 28 among the five; the
+  same on the bank with labels on 5,313 claims.
+- *Time*: eight demands in one call at 50,000 made-up claims 1.0 s of processor time, the index 3.6 s.
 
 **A new sample** after a change of the table: draw at random from the claims in which `cue_mark` finds nothing,
 with a seed not used before, read them, and count those that limit; for the search, draw from all claims and

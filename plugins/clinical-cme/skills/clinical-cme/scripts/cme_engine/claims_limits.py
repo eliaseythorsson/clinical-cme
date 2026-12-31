@@ -70,19 +70,73 @@ LIMIT_WIDE = _set_of(
 LIMIT_MANNER = frozenset(("intravenous therapy",))
 # these say nothing beside a thing the demand names: `the test is lung ultrasound`
 LIMIT_BARE = _set_of("test|treatment|drug|procedure|device", "|")
-# what `no drug`, `no treatment` limits: anything given in that condition, so no test and no referral
+# what `no drug`, `no treatment` limits: anything a patient is treated with. These subjects are a test, an
+# assessment, a referral or a kind of care, and so is what the list files under one of the first set
 _NO_DRUG = ("drug", "treatment", "therapy", "medication", "medicine")
-_NOT_GIVEN_RE = re.compile(
-    r"(?:graphy|gram|scopy|metry|sound|tests?|testing|culture|biopsy|scan|imaging|x-ray|level|count"
-    r"|peptide|troponin|dimer|score|scale|index|marker|examination|assessment|screening|monitoring"
-    r"|measurement|puncture|analysis|gas|lactate|protein|antibody|haemoglobin|follow-up|referral"
-    r"|care|planning|education|staging|diagnosis)$"
+_TESTS = _set_of(
+    "test|blood test|imaging|biopsy|clinical examination|microbiological test|screening|cancer staging"
+    "|coagulation test|cognitive screening test|cardiovascular risk assessment|kidney function"
+    "|electrocardiogram|drug safety|ethics|follow-up|patient education|multidisciplinary team"
+    "|specialist referral|blood pressure",
+    "|",
+)
+_NO_TREATMENT = _TESTS | _set_of(
+    "4ts score|adamts13|air travel|alcohol biomarker|aldosterone|anca|anion gap|ankle-brachial index"
+    "|anti-dsdna|anticholinergic burden|anti-factor xa level|antinuclear antibody|arterial blood gas|arterial catheter"
+    "|artificial intelligence|assisted dying|bleeding risk|blood glucose|body weight"
+    "|bone densitometry|bone marrow examination|breastfeeding|bronchoscopy|c-peptide"
+    "|c-reactive protein|cancer survivorship|capillary refill time|cardiac output"
+    "|cardiopulmonary exercise testing|care home|caregiver|cha2ds2-vasc score|child-pugh score"
+    "|cognition|colonoscopy|complement level|comprehensive geriatric assessment"
+    "|continuous glucose monitoring|coronary ct angiography|cortisol testing|critical care"
+    "|curb-65 score|cystoscopy|d-dimer|delirium screening|detention under mental health law"
+    "|dexamethasone suppression test|diagnostic test accuracy|direct antiglobulin test"
+    "|discharge planning|domestic violence|driving|duke criteria|early warning score"
+    "|electroencephalography|electrophysiological study|end-of-life care|endoscopic ultrasound"
+    "|endoscopy|erythrocyte sedimentation rate|exhaled nitric oxide|faecal calprotectin|fetus"
+    "|fluid responsiveness|fractional excretion of sodium|fractional flow reserve|frax"
+    "|galactomannan|genetic testing|glasgow coma scale|glasgow-blatchford score|goals of care"
+    "|has-bled score|hba1c|hdl cholesterol|heart score|high-value care|hints examination"
+    "|hiv testing|home blood pressure monitoring|homelessness|infection control|injury prevention"
+    "|inpatient care|interferon-gamma release assay|intravascular imaging|invasive coronary angiography"
+    "|joint aspiration|jugular venous pressure|ketone testing|labour and delivery"
+    "|ldl cholesterol|light's criteria|lipoprotein(a)|liver fibrosis assessment|lumbar puncture"
+    "|mammography|mascc score|medicines reconciliation|meta-analysis|microbial isolate"
+    "|molecular tumour testing|natriuretic peptide|nephrology referral|nerve conduction study"
+    "|neuroprognostication|nihss|non-inferiority|number needed to treat|nursing care|nyha class"
+    "|occupational health|opioid conversion|oral health|pain assessment|palliative care|pandemic"
+    "|parathyroid hormone|performance status|perioperative cardiac risk|perioperative care"
+    "|perioperative medication management|perioperative pulmonary risk|pharmacist|poison centre"
+    "|post-cardiac arrest care|postoperative care|pre-conception care|pregnancy test"
+    "|prescribing in pregnancy|primary care|procalcitonin|prostate-specific antigen|pulse"
+    "|pulmonary embolism severity index|radiation exposure|randomised controlled trial"
+    "|rapid response team|respiratory rate|rheumatoid factor|right heart catheterisation"
+    "|serum protein electrophoresis|sexual activity|sick day rules|sleep study|social care"
+    "|sofa score|spirometry|stress testing|stroke unit care|telemedicine|testosterone level"
+    "|thyroid function test|tilt testing|transgender care|transition of care|travel medicine"
+    "|tryptase|tumour marker|urine culture|urine osmolality|wells score",
+    "|",
+)
+# a plain word is something given when the demand says so: by a verb, by its role, or by a dose
+_GIVING_VERBS = _set_of(
+    "give start add prescribe offer continue begin switch take transfuse replace increase taper reduce"
+    " load use try treat"
+)
+_GIVING_ROLE_RE = re.compile(r"^\s*(?:the |an? )?(?:[\w-]+ ){0,2}?(?:treatment|drug)\s*:", re.I)
+_DOSE_RE = re.compile(r"^\W*\d[\d.,]*\s*(?:mg|mcg|µg|μg|micrograms?|g|units?|iu|mmol)\b", re.I)
+# a finding that is itself measured: its tests are names of one thing, asked for and answered alike
+_MEASURED_AS = _set_of("proteinuria|albuminuria|abnormal liver test", "|")
+# what is made good: `potassium is replaced with X` tells how it is given
+_MADE_GOOD = _set_of(
+    "electrolyte|vitamin|iron|intravenous fluid|corticosteroid|hormone therapy", "|"
 )
 # more words for a label, in a demand and in a claim
 _MORE_NAMES = {
     "treatment": ("treat", "manage"),
     "specialist referral": ("referred",),
     "inpatient care": ("admit",),
+    "intravenous fluid": ("hydration", "parenteral fluid"),
+    "imaging": ("neuroimaging",),
 }
 # a verb that is itself a general demand: `treat the bacteriuria`, `screen for`, `refer to`
 _GENERAL_VERBS = {
@@ -113,6 +167,7 @@ _CIRCUMSTANCE = _set_of(
     "for to after before during in because despite although though as if when while since until"
     " against at on from under unless given following owing due"
 )
+_JOINS = _set_of("and or plus then")  # two actions of one line
 _ORGANS = _set_of(
     "liver hepatic kidney kidneys renal heart cardiac lung lungs pulmonary brain cerebral spine"
     " spinal stomach gastric bowel intestinal colon colonic skin eye eyes ocular thyroid pituitary"
@@ -318,6 +373,11 @@ def _asked_as(words):
     return [p for p in out if sayable(p)]
 
 
+def _said_as(part):
+    """The same for a part without a label, under each of its names."""
+    return [p for name in [part.words] + part.alike for p in _asked_as(name)]
+
+
 def _is_thing(word):
     """Whether a word that the list files under a disease names a drug, a test or a procedure."""
     word = word[:-1] if word.endswith("s") else word
@@ -407,6 +467,29 @@ class LimitNames:
                     todo.append((parent, far + 1))
         return out
 
+    def under(self, labels):
+        """What falls under `labels` as a kind of them: under an action no condition, nor what only
+        falls under one (hypokalaemia stands under potassium, and is not potassium)."""
+        if all(limit_condition(x) for x in labels):
+            return self.index.below(labels)
+        out, todo = [], list(labels)
+        for label in todo:  # grows as it is read
+            for x in self.index.under.get(label, ()):
+                if not limit_condition(x) and x not in todo:
+                    out.append(x)
+                    todo.append(x)
+        return out
+
+    def measured(self, labels):
+        """The names of the tests that measure one of `labels`: UPCR, the urine protein."""
+        return [
+            words
+            for x in labels
+            if x in _MEASURED_AS
+            for words in self.words[x]
+            if not _names_condition(x, words) or words[-1].short
+        ]
+
     def phrases(self, labels):
         """What the index is asked for `labels`."""
         found = [p for x in labels for words in self.words[x] for p in _asked_as(words)]
@@ -429,6 +512,9 @@ class DemandPart:
         self.general = bool(labels) and all(x in LIMIT_GENERAL for x in labels)
         self.own = False  # it is the item's condition
         self.aside = False  # it stands in brackets
+        self.gives = verb in _GIVING_VERBS or verb in _STOP_VERBS
+        self.group = 0  # which of the things joined by `and`, `or`, a comma
+        self.alike = []  # other names of the same measurement
         self.held = set()  # the claims that hold it
 
     def phrase(self):
@@ -448,12 +534,16 @@ def _verb(raw):
 
 def demand_parts(text, names):
     """The parts of a demand, in its order: [DemandPart]. `names`: LimitNames."""
+    treatment = bool(_GIVING_ROLE_RE.match(text))
     text = _ROLE_RE.sub("", text)
     words = limit_words(text)
     parts, seen, i, action, verb, end = [], set(), 0, True, None, 0
     outside = None  # what held before a bracket opened
+    group = 0
 
     def put(part, key):
+        part.group = group
+        part.gives |= treatment or bool(_DOSE_RE.match(text[part.words[-1].end :]))
         if key not in seen:
             seen.add(key)
             parts.append(part)
@@ -461,6 +551,9 @@ def demand_parts(text, names):
     while i < len(words):
         w, raw = words[i], words[i].low
         gap, said = text[end : w.start], _verb(raw)
+        group += raw in _JOINS or bool(
+            re.search(r"[,;+/]", text[words[i - 1].end if i else 0 : w.start])
+        )
         if re.search(r"[;:]|\.\s", gap):
             action, verb = True, None
         if "(" in gap:
@@ -488,6 +581,7 @@ def demand_parts(text, names):
                 part.condition = all(_names_condition(x, run) for x in labels)
                 if not part.condition and all(limit_condition(x) for x in labels):
                     part.under = labels
+                    part.alike = names.measured(labels)
                     part.phrase()
             put(part, tuple(labels))
             continue
@@ -510,6 +604,7 @@ def demand_parts(text, names):
         ):  # beside a plain word: one phrase
             last.words, last.last = last.words + [w], i - 1
             last.phrase()
+            last.gives |= bool(_DOSE_RE.match(text[w.end :]))
             continue
         part = DemandPart([w], [], action, verb)
         part.last, part.aside = i - 1, outside is not None
@@ -786,11 +881,11 @@ def _led_away(read, cue, first):
     return any(w in _BRINGS_IN or w == "of" for w in path)
 
 
-def _bearing(read, first, last, stops, whole=True, own=False):
+def _bearing(read, first, last, stops, whole=True, own=False, made_good=False):
     """(worth, cue) of the cue that bears most on the thing at words `first` to `last`; (0, None).
     `stops`: the demand is to stop it. `whole` false: it is `drug` or `treatment`, which limits a thing
     asked for when none is said to be of use, or (`own`: the claim is on the case's condition) when
-    treating as such is spoken against."""
+    treating as such is spoken against. `made_good`: it is replaced when it is given."""
     best, start, end = (0, None), read.words[first].start, read.words[last].end
     beside = read.low[max(0, first - 3) : first] + read.low[last + 1 : last + 2]
     halted = any(_HALTING_RE.match(w) for w in beside)
@@ -799,6 +894,8 @@ def _bearing(read, first, last, stops, whole=True, own=False):
         if cue.turned != stops and not (halted and not cue.turned):
             continue
         if stops and cue.name == "stopped":  # that it is stopped is no word against stopping it
+            continue
+        if made_good and cue.name == "replaced":
             continue
         if cue.name == "without" and _fails_after(read, cue):  # `Y without X did not help`
             continue
@@ -949,12 +1046,14 @@ def _speaks_for(read, cue, end):
 
 # The item a demand belongs to. `own`: the labels of its condition, those under it included; `title`:
 # those its topic names; `words`: the stems of the plain words that name it; `on`: the claims on it;
-# `filed`: how each sub-topic of the bank stands to it (_stands_to)
-_Case = collections.namedtuple("_Case", "own title words on filed")
-# One thing asked for, as it is looked for. `beside`: the demand's other parts; `telling`: those that
+# `filed`: how each sub-topic of the bank stands to it (_stands_to); `stands`: the topic names no
+# condition (palliative care, transfusion), so what is filed under it is on its patients
+_Case = collections.namedtuple("_Case", "own title words on filed stands")
+# One thing asked for, as it is looked for. `beside`: the demand's other parts, but the other actions
+# joined to it (`joined`: `measure X and Y`), which are no circumstance of it; `telling`: those that
 # say which use or patients are meant; `labels`: {label: how it names the part}; `given`: `no drug`
 # limits it too
-_Asked = collections.namedtuple("_Asked", "part beside telling labels given")
+_Asked = collections.namedtuple("_Asked", "part beside joined telling labels given")
 
 
 def _stands_to(name, sid, topic):
@@ -1022,15 +1121,21 @@ class LimitSearch:
             labels = own + [x for x in self.names.index.below(own) if limit_condition(x)]
             # a disease the list lacks is known by the words of its topic's name
             on = self.holding(self.names.phrases(labels) if labels else plain)
+            on = on | self.bank.tagged(labels)
             filed = [_stands_to(name, sid, topic) for name in self.bank.sub_names]
-            self._cases[sid] = _Case(frozenset(labels), title, words, on, filed)
+            stands = not labels and bool(title or not on)
+            if stands:
+                own = {k for k, how in enumerate(filed) if how in ("own", "topic")}
+                on = {n for n, k in enumerate(self.bank.sub_of) if k in own}
+            self._cases[sid] = _Case(frozenset(labels), title, words, on, filed, stands)
         return self._cases[sid]
 
     def near(self, n, case):
         """Where claim `n` stands to the case: one of LIMIT_NEAR."""
         filed, on = case.filed[self.bank.sub_of[n]], n in case.on
         if on and filed in ("own", "topic"):
-            return LIMIT_NEAR["both"]
+            both = LIMIT_NEAR["both"]
+            return (LIMIT_NEAR[filed][0], both[1]) if case.stands else both
         return LIMIT_NEAR["condition" if on else filed]
 
     def parts(self, demand, case):
@@ -1044,6 +1149,7 @@ class LimitSearch:
             for w in p.words:  # no claim has the phrase: word by word
                 one = DemandPart([w], [], p.action, None)
                 one.stops, one.tests, one.aside = p.stops, p.tests, p.aside
+                one.gives, one.group = p.gives, p.group
                 out.append(one)
         for p in out:
             p.own = bool(
@@ -1051,8 +1157,10 @@ class LimitSearch:
                 or (case.own & set(p.under) and not _is_thing(p.words[-1].low))
                 or (not p.labels and not p.under and {w.stem for w in p.words} <= case.words)
             )
-            labels = p.labels + self.names.index.below(p.labels)
-            p.held = self.holding(self.names.phrases(labels) if labels else _asked_as(p.words))
+            labels = p.labels + self.names.under(p.labels)
+            p.held = self.holding(self.names.phrases(labels) if labels else _said_as(p))
+            if p.condition:
+                p.held = p.held | self.bank.tagged(labels)
             p.weight = min(6, max(1, (self.bank.total // max(1, len(p.held))).bit_length()))
             if not labels and p.words[0].low in _MEASURED:  # `the vancomycin level`
                 p.held, p.weight = self.holding([(w,) for w in sorted(_MEASURED)]), 6
@@ -1097,7 +1205,7 @@ class LimitSearch:
     def _names_of(self, part):
         """{label: how it names the part} for LIMIT_NAMED: its own, what is under and over it."""
         out = dict.fromkeys(part.labels, "own")
-        for x in self.names.index.below(part.labels):
+        for x in self.names.under(part.labels):
             out.setdefault(x, "under")
         for x, far in self.names.over(part.labels).items():
             if x in LIMIT_WIDE or x in _NO_CLASS or far > 3:
@@ -1108,20 +1216,26 @@ class LimitSearch:
                 out.setdefault(x, "general")
         return out
 
-    @staticmethod
-    def _given(part, beside):
+    def _given(self, part, others):
         """Whether a part is something a patient is given, which `no drug` limits: no test, no
-        referral, and a plain word only when it is all the demand asks for."""
+        referral, as the subject list has it; and a plain word only when it is said to be given and is
+        all the demand asks for."""
         if part.tests:
             return False
         if part.labels:
-            return not any(_NOT_GIVEN_RE.search(x) for x in part.labels)
-        last = part.words[-1].low
-        named = bool(part.under) or not any(p.action and (p.labels or p.under) for p in beside)
-        return part.action and named and not _NOT_GIVEN_RE.search(last)
+            over = set(self.names.over(part.labels))
+            if "electrolyte" in over and not part.gives:  # measured as often as given
+                return False
+            return not (_NO_TREATMENT & set(part.labels) or _TESTS & over)
+        alone = not any(p.action and (p.labels or p.under) for p in others)
+        return part.action and part.gives and (alone or bool(part.under))
 
-    def _asking(self, part, parts, case):
-        beside = [p for p in parts if p is not part]
+    def _asking(self, part, parts, asked, case):
+        others = [p for p in parts if p is not part]
+        joined = [
+            p for p in others if part.action and p.action and p in asked and p.group != part.group
+        ]
+        beside = [p for p in others if p not in joined]
         telling = [
             p
             for p in beside
@@ -1129,7 +1243,9 @@ class LimitSearch:
             and not (p.own and set(p.labels) & case.title)
             and (p.labels or p.under or len(p.held) <= max(LIMIT_FEW, self.bank.total // 50))
         ]
-        return _Asked(part, beside, telling, self._names_of(part), self._given(part, beside))
+        return _Asked(
+            part, beside, joined, telling, self._names_of(part), self._given(part, others)
+        )
 
     def _holders(self, asked, case):
         """{claim: how it names the part, at best} of every claim worth a look."""
@@ -1140,7 +1256,7 @@ class LimitSearch:
                 for n in self.holding(names) if names else ():
                     out.setdefault(n, how)
         else:
-            out = dict.fromkeys(self.holding(_asked_as(asked.part.words)), "own")
+            out = dict.fromkeys(self.holding(_said_as(asked.part)), "own")
         if asked.given:  # `no drug helps`, and what is said of treating the condition as such
             none = self.holding([(a, b) for a in ("no", "other", "any") for b in _NO_DRUG])
             treating = [x for x in ("treatment", "drug") if x in self.names.words]
@@ -1182,10 +1298,14 @@ class LimitSearch:
         """[(first word, last word, how it names the part)] of a part in a claim."""
         out, labels, part = [], asked.labels, asked.part
         if not part.labels:
-            out = [(i, i + len(part.words) - 1, "own") for i in _places(part.words, read.words)]
+            for name in [part.words] + part.alike:
+                out += [(i, i + len(name) - 1, "own") for i in _places(name, read.words)]
+            out = sorted(set(out))
         for first, last, found in read.spots:
             how = [labels[x] for x in found if x in labels]
-            if not how and last > first:  # prophylactic antibiotics are antibiotics
+            ill = not part.condition and all(map(limit_condition, found))
+            # prophylactic antibiotics are antibiotics; heparin-induced thrombocytopenia is no heparin
+            if not how and last > first and not ill:
                 inside = read.words[first : last + 1]
                 kindless = any(w.low in _KINDLESS for w in inside)
                 how = [
@@ -1204,9 +1324,10 @@ class LimitSearch:
     def _said_of(self, read, asked, own):
         """(worth, first word, cue, how it names the part) of what a claim says most against it, or
         None. `own`: the claim is on the case's condition."""
-        best = None
+        best, labels = None, asked.part.labels
+        good = bool(_MADE_GOOD & (set(labels) | set(self.names.over(labels))))
         for first, last, how in self._where(read, asked):
-            worth, cue = _bearing(read, first, last, asked.part.stops, how != "none", own)
+            worth, cue = _bearing(read, first, last, asked.part.stops, how != "none", own, good)
             if not worth or (how in ("general", "none") and worth < LIMIT_WORTH[2][0]):
                 continue
             rank = (how != "none", worth, LIMIT_NAMED[how])
@@ -1252,7 +1373,8 @@ class LimitSearch:
     @staticmethod
     def _other_patients(read, n, how, near, case, asked):
         """Whether a claim from another branch speaks of other patients than the case's."""
-        shares = any(n in p.held for p in asked.telling if p.words[0].low not in _ORGANS)
+        more = asked.telling + asked.joined
+        shares = any(n in p.held for p in more if p.words[0].low not in _ORGANS)
         if (how != "none" and near[1] >= _CASE_NEAR) or shares:
             return False
         named = {x for p in asked.beside if p.condition for x in p.labels}
@@ -1264,15 +1386,18 @@ class LimitSearch:
 
     def against(self, demand, sid):
         """What limits `demand`, of an item on sub-topic `sid`: {"looked_for": the names of what was
-        looked for, "condition": what was not, as the item's own condition, "rows": [(claim number,
+        looked for, "nothing_for": those of them that no claim limits, "condition": what was not, as the
+        item's own condition, "rows": [(claim number,
         {"on", "says", "near"}, the words of the sentence that limits)], the best first, "others": how
         many limit it in other patients only}."""
         case = self.case(sid)
         parts = self.parts(demand, case)
         asked = self._asked_for(parts)
-        ranked, others = [], set()
+        ranked, others, nothing = [], set(), []
         for part in asked:
-            found = self._of_part(self._asking(part, parts, case), case, others)
+            found = self._of_part(self._asking(part, parts, asked, case), case, others)
+            if not found:
+                nothing.append(part.name)
             for k, (score, n, note, words) in enumerate(found):
                 ranked.append((-(score - LIMIT_STEP * k), k, n, note, words))
         ranked.sort(key=lambda x: x[:3])
@@ -1283,6 +1408,7 @@ class LimitSearch:
                 rows.append((n, note, words))
         return {
             "looked_for": [p.name for p in asked],
+            "nothing_for": nothing,
             "condition": [p.name for p in parts if p.own],
             "rows": rows,
             "others": len(others - seen),
