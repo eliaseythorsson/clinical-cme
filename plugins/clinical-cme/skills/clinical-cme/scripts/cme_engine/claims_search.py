@@ -46,10 +46,18 @@ from .claims_index import (
 )
 from .claims_signing import claims_signed_read
 from .constants import CLAIMS_SEARCHES_FILE, EXPERT_MARK, ROUND_CLAIMS_FILE
-from .library_format import fold_text, fts_split, fts_words
+from .library_format import fold_text, fts_words
 from .lint import CLAIMS_FOUND_FILE, CLAIMS_PLAN_FILE, plan_set_aside
 from .readings import forms_before, once_more_waits, waits_to_be_signed
-from .subjects import subject_list, subject_words
+from .subjects import (
+    SEARCH_STOP,
+    SubjectIndex,
+    folded_words,
+    sayable,
+    subject_list,
+    subject_names,
+    subject_words,
+)
 from .utilities import (
     LIBRARY_REPO_RE,
     CmeError,
@@ -106,13 +114,6 @@ SEARCH_WORDS_MAX = 200  # characters of one search
 SEARCH_PHRASE_MAX = 8  # words of a label or synonym
 SEARCH_RARE = 100  # a word is rare when no more than one claim in so many holds it
 SEARCH_NEAR = 6  # words from the start of one part to the start of the next
-_STOP_WORDS = (
-    "a about after all am an and any are as at be before by can do does for from had has have he her"
-    " his how i if in into is it its may more most no not of off on one or our out over per she"
-    " should so than that the their them then there they this to under up us was we were what when"
-    " which who why will with without you patient patients adult adults person people medical"
-)
-SEARCH_STOP = frozenset(_STOP_WORDS.split())
 SEARCH_ACTIONS = (
     ("repletion", "replacement", "replace", "supplementation", "supplement", "replenish"),
     ("treatment", "treat", "therapy", "management", "manage"),
@@ -126,51 +127,6 @@ SEARCH_ACTIONS = (
 )
 
 
-def _subject_names(entry_label, subjects):
-    entry = subjects.get(entry_label) or {}
-    return [entry_label] + list(entry.get("also") or [])
-
-
-def _folded(text):
-    """The words of a text as the index's text is folded, before they are stemmed."""
-    return tuple(fts_split(fold_text(text)))
-
-
-def _sayable(words):
-    """Whether a name's words may be looked for in a claim's text."""
-    return bool(words) and not (len(words) == 1 and (len(words[0]) < 2 or words[0] in SEARCH_STOP))
-
-
-class SubjectIndex:
-    """The subject list as a search asks it: which labels a run of words names, and the labels
-    under and over each."""
-
-    def __init__(self, subjects):
-        self.subjects, self.named, self.under = subjects, {}, {}
-        for label, entry in subjects.items():
-            for name in _subject_names(label, subjects):
-                held = self.named.setdefault(subject_words(name), [])
-                if label not in held:
-                    held.append(label)
-            for parent in entry.get("broader") or []:
-                self.under.setdefault(parent, []).append(label)
-
-    def below(self, labels):
-        """Every label under `labels`, at any depth, but themselves."""
-        out, todo = [], list(labels)
-        while todo:
-            for child in self.under.get(todo.pop(), []):
-                if child not in out and child not in labels:
-                    out.append(child)
-                    todo.append(child)
-        return out
-
-    def above(self, labels):
-        """The labels `labels` fall straight under."""
-        found = [p for x in labels for p in self.subjects[x].get("broader") or []]
-        return [p for p in dict.fromkeys(found) if p not in labels]
-
-
 def search_parts(text, index, whole=True):
     """The parts of one search: [{"name", "labels" (a subject's; none for a word), "phrases":
     {words: strength}, "tags": {label: strength}, "weak": {words}, "weak_tags": {label}, "echo":
@@ -178,7 +134,7 @@ def search_parts(text, index, whole=True):
     parts of their own}]. `whole` false: not all of `text` as one subject."""
     words = []  # (folded, its stem, whether it was written in capitals, as written)
     for raw in re.split(r"[\s;,]+", text):
-        words += [(w, fts_words(w)[0], raw.isupper(), raw) for w in _folded(raw)]
+        words += [(w, fts_words(w)[0], raw.isupper(), raw) for w in folded_words(raw)]
     parts, seen, at = [], set(), 0
     plain = False  # the word before was no subject: the K of `vitamin K` is not potassium
     while at < len(words):
@@ -188,7 +144,7 @@ def search_parts(text, index, whole=True):
             labels = index.named.get(run) or []
             if n == len(words) and not whole:
                 labels = []
-            if labels and (_sayable(run) or (words[at][2] and not plain)):
+            if labels and (sayable(run) or (words[at][2] and not plain)):
                 break
             labels = []
         word, stem, _, raw = words[at]
@@ -201,18 +157,18 @@ def search_parts(text, index, whole=True):
             parts.append(_subject_part(labels, index))
             if n > 1:
                 run = tuple(w for w, _, _, _ in words[at - n : at])
-                parts[-1]["echo"] = {(w,): 1 for w in run if _sayable((w,))}
+                parts[-1]["echo"] = {(w,): 1 for w in run if sayable((w,))}
                 parts[-1]["inner"] = _inner(run, [r for _, _, _, r in words[at - n : at]], index)
             continue
         at += 1
-        if raw.lower() in SEARCH_STOP or not _sayable((word,)):
+        if raw.lower() in SEARCH_STOP or not sayable((word,)):
             continue
         group = next((g for g in SEARCH_ACTIONS if (stem,) in map(subject_words, g)), None)
         name = group[0] if group else raw.strip("()[].:?!'\"").lower()
         if name in seen:
             continue
         seen.add(name)
-        phrases = {_folded(x): 3 for x in group} if group else {(word,): 3}
+        phrases = {folded_words(x): 3 for x in group} if group else {(word,): 3}
         parts.append({"name": name, "labels": [], "action": bool(group), "phrases": phrases})
     for p in parts:
         for key in ("tags", "weak", "weak_tags", "echo", "inner"):
@@ -226,9 +182,9 @@ def _inner(run, raws, index):
     (`hypertension/heart failure`): its folded words are then read, never a word beyond it, so
     that each reading is of fewer words than the one before and the reading ends."""
     written = " ".join(dict.fromkeys(raws))
-    if _folded(written) != run:
+    if folded_words(written) != run:
         written = " ".join(run)
-    if " " not in written or _folded(written) != run:
+    if " " not in written or folded_words(written) != run:
         return []
     inner = search_parts(written, index, whole=False)
     return inner if len(inner) > 1 else []
@@ -239,15 +195,15 @@ def _subject_part(labels, index):
     below, above = index.below(labels), index.above(labels)
     for some, strength in ((labels, 3), (below, 2)):
         for label in some:
-            for name in _subject_names(label, index.subjects):
-                words = _folded(name)
-                if _sayable(words):
+            for name in subject_names(label, index.subjects):
+                words = folded_words(name)
+                if sayable(words):
                     phrases.setdefault(words, strength)
     tags.update({x: 3 for x in below})
     for label in above:
-        for name in _subject_names(label, index.subjects):
-            words = _folded(name)
-            if _sayable(words) and words not in phrases:
+        for name in subject_names(label, index.subjects):
+            words = folded_words(name)
+            if sayable(words) and words not in phrases:
                 weak[words] = 1
     return {
         "name": " / ".join(labels),
@@ -409,7 +365,7 @@ def search_fact(bank, text, prefer=None):
     words that it lacks)])."""
     words, said = {}, {}  # {stem: the word as the index folds it}, {that: as it was written}
     for raw in re.findall(r"[^\s;,()]+", text):
-        for w in _folded(raw):
+        for w in folded_words(raw):
             if w not in SEARCH_STOP and (len(w) > 1 or w.isdigit()):
                 words.setdefault(fts_words(w)[0], w)
                 said.setdefault(w, raw.strip(".:?!'\"").lower())

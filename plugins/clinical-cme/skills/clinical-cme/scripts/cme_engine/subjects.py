@@ -9,7 +9,7 @@ import os
 import re
 
 from .claims_format import CLAIM_SUBJECT_MAX, claim_subject_ok
-from .library_format import fold_text, fts_words
+from .library_format import fold_text, fts_split, fts_words
 from .utilities import die
 
 # ---------------------------------------------------------------- the subject list
@@ -36,6 +36,14 @@ SUBJECT_FIELDS = ("also", "broader")
 # a synonym may also hold : and * (HLA-B*57:01)
 SUBJECT_ALSO_RE = re.compile(r"^[^\W_](?:[ ]?[^\W_]|[ ]?[-'\u2019+/.,()&%:*])*\Z")
 _SUBJECTS_READ = {}
+# words that say nothing of what a search is about
+_STOP_WORDS = (
+    "a about after all am an and any are as at be before by can do does for from had has have he her"
+    " his how i if in into is it its may more most no not of off on one or our out over per she"
+    " should so than that the their them then there they this to under up us was we were what when"
+    " which who why will with without you patient patients adult adults person people medical"
+)
+SEARCH_STOP = frozenset(_STOP_WORDS.split())
 
 
 def subject_files(folder=SUBJECTS_FOLDER):
@@ -181,6 +189,16 @@ def subject_words(text):
     return tuple(fts_words(fold_text(text)))
 
 
+def folded_words(text):
+    """The words of a text as the index's text is folded, before they are stemmed."""
+    return tuple(fts_split(fold_text(text)))
+
+
+def sayable(words):
+    """Whether a name's words may be looked for in a claim's text."""
+    return bool(words) and not (len(words) == 1 and (len(words[0]) < 2 or words[0] in SEARCH_STOP))
+
+
 def subject_list(path=None):
     """The subject list {label: {"also", "broader"}}: the shipped one, or the file `path` in its
     place. One with any problem stops the command: a test keeps the shipped list whole."""
@@ -193,3 +211,39 @@ def subject_list(path=None):
             die("the subject list is refused: %s" % problems[0])
         _SUBJECTS_READ[key] = subjects
     return _SUBJECTS_READ[key]
+
+
+def subject_names(entry_label, subjects):
+    """A label and its synonyms."""
+    entry = subjects.get(entry_label) or {}
+    return [entry_label] + list(entry.get("also") or [])
+
+
+class SubjectIndex:
+    """The subject list as a search asks it: which labels a run of words names, and the labels
+    under and over each."""
+
+    def __init__(self, subjects):
+        self.subjects, self.named, self.under = subjects, {}, {}
+        for label, entry in subjects.items():
+            for name in subject_names(label, subjects):
+                held = self.named.setdefault(subject_words(name), [])
+                if label not in held:
+                    held.append(label)
+            for parent in entry.get("broader") or []:
+                self.under.setdefault(parent, []).append(label)
+
+    def below(self, labels):
+        """Every label under `labels`, at any depth, but themselves."""
+        out, todo = [], list(labels)
+        while todo:
+            for child in self.under.get(todo.pop(), []):
+                if child not in out and child not in labels:
+                    out.append(child)
+                    todo.append(child)
+        return out
+
+    def above(self, labels):
+        """The labels `labels` fall straight under."""
+        found = [p for x in labels for p in self.subjects[x].get("broader") or []]
+        return [p for p in dict.fromkeys(found) if p not in labels]

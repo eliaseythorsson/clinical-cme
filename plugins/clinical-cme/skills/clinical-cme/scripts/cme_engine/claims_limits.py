@@ -1,0 +1,1031 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""What the bank holds against a demand: the claims that limit it (issue #937, ADR 0045)."""
+
+import bisect
+import collections
+import re
+
+from .claims_cues import AFTER, BEFORE, CUE_TURNED, cues_of, plain_text
+from .library_format import fold_text, fts_split, fts_words
+from .subjects import SEARCH_STOP, folded_words, sayable, subject_names
+
+# ---------------------------------------------------------------- the words of a demand
+#
+# A **demand** is an action a round asks of the learner (CONTEXT.md), written as an author writes a
+# rubric element or an answer: `repeat NT-proBNP before discharge`, `the decision: hold warfarin and
+# give oral vitamin K`. It is read from the left. The longest run of its words that the subject list
+# names is a subject; what is left are plain words, and those beside each other are one phrase.
+#
+# **A name is read strictly here**, stricter than a search by words does. The index compares words by
+# their stems, and folding makes some alike that are not: `does` was read as DES (a stent), `embolic`
+# as embolisation, `X-ray` as RAI. So an abbreviation is one only as it is written, in its capitals,
+# and two words are the same only when they differ in an ending that keeps the sense (`_same_word`).
+# The same test is made of a claim's own words, after the index has said which claims to read.
+#
+# **Each part has a place.** `for`, `to`, `after`, `before`, `because of` … bring in the circumstances
+# (`CT head after the fall`), a verb or a new clause the action again. What is asked for is looked for
+# first, the circumstances behind it: they mostly tell which patients and which use are meant.
+#
+# **The condition is not the action.** A condition the item's topic or sub-topic names, or one that
+# falls under it, is never looked for (`own`); what the list files under a disease but is a test or a
+# drug (natriuretic peptide under heart failure) is. Other conditions the demand names (`condition`)
+# count as patients: they bring a claim nearer.
+#
+# **A general word needs its qualifier.** LIMIT_GENERAL are the labels that say too little alone
+# (`ultrasound`, `imaging`, `antibiotic`): a claim must also hold what the demand says beside them (the
+# vena cava, the chest), or limit the general thing as such in the item's own condition.
+
+
+def _set_of(text, between=None):
+    return frozenset(text.split(between))
+
+
+LimitWord = collections.namedtuple("LimitWord", "raw low short folded stem start end")
+
+LIMIT_GENERAL = _set_of(
+    "drug|treatment|test|blood test|imaging|ultrasound|computed tomography|x-ray"
+    "|magnetic resonance imaging|nuclear imaging|angiography|surgery|procedure|prevention"
+    "|follow-up|screening|biopsy|antibiotic|clinical examination|inpatient care|critical care"
+    "|specialist referral|discharge planning|nutrition|analgesia|endoscopy|microbiological test"
+    "|device|intravenous therapy|intravenous fluid|catheter|palliative care"
+    "|lifestyle modification|rehabilitation|primary care|patient education|primary prevention"
+    "|secondary prevention",
+    "|",
+)
+# labels too wide to say what a claim is about: neither looked for nor counted
+LIMIT_WIDE = _set_of(
+    "infection|emergency|symptom|clinical sign|cancer|physiology|criteria|prognosis"
+    "|diagnostic reasoning|patient safety|decision making|communication|older adult|adolescent"
+    "|sex and gender difference|multimorbidity|cardiovascular disease|lung disease"
+    "|neurological disease|kidney disease|liver disease|gastrointestinal disease"
+    "|endocrine disease|haematological disease|skin disease|musculoskeletal disease"
+    "|psychiatric disorder|autoimmune disease|women's health|urological disease"
+    "|evidence appraisal|quality improvement|geriatric medicine",
+    "|",
+)
+# how a thing is given, not what: beside another part only
+LIMIT_MANNER = frozenset(("intravenous therapy",))
+# what `no drug`, `no treatment` limits: anything asked for in that condition
+_NO_DRUG = ("drug", "treatment", "therapy", "medication", "medicine")
+# more words for a label, in a demand and in a claim
+_MORE_NAMES = {
+    "treatment": ("treat", "manage"),
+    "specialist referral": ("referred",),
+    "inpatient care": ("admit",),
+}
+# a verb that is itself a general demand: `treat the bacteriuria`, `screen for`, `refer to`
+_GENERAL_VERBS = {
+    "treat": "treatment",
+    "screen": "screening",
+    "monitor": "follow-up",
+    "refer": "specialist referral",
+    "admit": "inpatient care",
+    "discharge": "discharge planning",
+}
+_VERBS = _set_of(
+    "start stop give order measure refer add repeat request obtain perform check switch begin"
+    " continue hold withhold treat offer prescribe arrange admit screen monitor insert place reduce"
+    " increase taper replace avoid do send take consult change load lower wait discharge transfer"
+    " transfuse intubate anticoagulate drain ask use consider"
+)
+_STOP_VERBS = _set_of(
+    "stop hold withhold discontinue pause omit interrupt cease withdraw wean taper deprescribe"
+    " delay defer postpone"
+)
+# after these the thing asked for follows a preposition: `refer for`, `switch to`
+_VERBS_TO = _set_of("refer ask arrange change switch wait proceed")
+_CIRCUMSTANCE = _set_of(
+    "for to after before during in because despite although though as if when while since until"
+    " against at on from under unless given following owing due"
+)
+_ORGANS = _set_of(
+    "liver hepatic kidney kidneys renal heart cardiac lung lungs pulmonary brain cerebral spine"
+    " spinal stomach gastric bowel intestinal colon colonic skin eye eyes ocular thyroid pituitary"
+    " adrenal prostate prostatic bladder bone bones joint joints muscle nerve oesophageal esophageal"
+    " pancreatic pancreas abdominal abdomen chest thoracic biliary bile vascular aortic valve head"
+    " neck neurological blood urinary urine clot"
+)
+# words of a demand that name nothing to look for
+_EMPTY = _set_of(
+    "decision decisive reason element safety key case plan recognise recognised name named state"
+    " states mention mentions say says suspect diagnose diagnosis confirm exclude look looking first"
+    " next now today early within hour hours day days week weeks month months minute minutes year"
+    " years daily twice once single high low severe mild moderate acute chronic new old main correct"
+    " right appropriate needed further one two three four five six seven eight nine ten twelve every"
+    " least most second third half another same late soon still also few many several units"
+)
+_ROLE_RE = re.compile(
+    r"^\s*(?:the |an? )?(?:[\w-]+ ){0,2}?(?:decision|reason|element|step|action|plan|answer|test"
+    r"|treatment|disposition|follow-up)\s*:\s+",
+    re.I,
+)
+_LIMIT_WORD_RE = re.compile(r"[^\W_]+")
+# a name of a drug, a test or a procedure: under a disease in the list, yet not the disease
+_THING_RE = re.compile(
+    r"(?:ine|mab|nib|cept|gib|stat|tide|sen|limus|parin|platin|dronate|fenac|profen|caine|epam"
+    r"|triptan|phylline|tropium|ol|pril|sartan|statin|azole|cycline|mycin|cillin|vir|xacin|ide"
+    r"|ate|one|am|ast|cin|gonist|inhibitor|ligation|clipping|coiling|drain|shunt|protector|hygiene"
+    r"|protection|ablation|extraction|evacuation|desensiti[sz]ation|challenge|rewarming|cooling"
+    r"|repositioning|dressing|emollient|therapy|monitoring|training|tapering|taper|prophylaxis"
+    r"|sampling|ratio|score|culture|intervention|acid|fluid|zinc|copper|iron|lipid|cholesterol"
+    r"|triglyceride|blast|test|level|count|scan|mannitol|vaccine|serum|plasma|antibody|titre"
+    r"|enzyme|urea|glucose|sodium|potassium|prolactin|renin|antitrypsin|elastase|lipase|bilirubin"
+    r"|albumin|protein|ozogamicin)$",
+    re.I,
+)
+# a label that is an action whatever it ends in, then one that is a condition
+_ACTION_LABEL_RE = re.compile(
+    r"(?:study|criteria|osmolality|anticoagulation(?: .*)?|corticosteroid in .*|prescribing .*"
+    r"|delivery|safety|accuracy|capacity|non-inferiority|scan|test|testing|assay|graphy|gram|scopy"
+    r"|metry|therapy|treatment|drug|inhibitor|antagonist|agonist|blocker|ectomy|plasty"
+    r"|(?<!ana)tomy|catheter|catheterisation|monitoring|level|count|ratio|index|score|scale|marker"
+    r"|biopsy|stent|pacing|device|vaccine|vaccination|immunoglobulin|insulin|steroid|hormone"
+    r"|culture|screening|care|rehabilitation|transplantation|dialysis|ventilation|oxygen"
+    r"|transfusion|support|reversal|prophylaxis|resuscitation|exchange|management|adjustment"
+    r"|control|conversion|examination|manoeuvre|surgery|repair|resection|closure|drainage|ablation"
+    r"|cardioversion|revascularisation|intervention|embolisation|filter|thrombolysis|thrombectomy"
+    r"|supplement|feeding|cessation|referral|assessment|staging|planning|training|exercise"
+    r"|injection|infusion|antidote|chelation|antibody|puncture|paracentesis|aspiration|debridement"
+    r"|sedation|analgesia|stewardship|contraception|deprescribing)$"
+)
+_CONDITION_LABEL_RE = re.compile(
+    r"(?:disease|disorder|syndrome|failure|infection|itis|osis|aemia|oma|pathy|uria|penia|cytosis"
+    r"|cancer|tumour|injury|rrhage|bleeding|embolism|thrombosis|stroke|attack|palsy|ulcer|shock"
+    r"|arrest|oedema|effusion|pain|crisis|deficiency|excess|tension|cardia|fibrillation|flutter"
+    r"|block|stenosis|regurgitation|prolapse|aneurysm|dissection|rupture|perforation|obstruction"
+    r"|ischaemia|infarction|abscess|sepsis|fever|cough|dyspnoea|syncope|delirium|dementia|seizure"
+    r"|epilepsy|coma|weakness|neuralgia|headache|vertigo|dizziness|loss|insufficiency|resistance"
+    r"|overload|poisoning|overdose|toxicity|withdrawal|dependence|abuse|allergy|anaphylaxis|rash"
+    r"|eruption|burn|wound|fracture|trauma|fall|frailty|pregnancy|malignancy|metastasis|mass"
+    r"|nodule|lesion|bacteria|virus|coccus|hernia|cirrhosis|ascites|jaundice|diarrhoea"
+    r"|constipation|nausea|vomiting|dysphagia|incontinence|retention|stone|gout|psychosis|mania"
+    r"|depression|anxiety|insomnia|apnoea|asthma|pneumothorax|empyema|haemoptysis|event"
+    r"|complication|(?<!therap)y|ism|ia|angina|congestion|dysfunction|diabetes|diabetes mellitus"
+    r"|menopause|covid-19|influenza|mpox|measles|syphilis|gonorrhoea|psoriasis|eczema|purpura"
+    r"|pruritus|agitation|fatigue|migraine|status epilepticus|hydrocephalus|ileus|volvulus"
+    r"|cholestasis|miscarriage|thyroid storm|defect|compression|cataract|lupus.*|.* lupus"
+    r"|disseminated intravascular coagulation|heart failure with .*|hepatitis [a-e]"
+    r"|chronic hepatitis b|gout flare|copd exacerbation|barrett's oesophagus|tamponade"
+    r"|patent foramen ovale|bicuspid aortic valve|cor pulmonale|myasthenia gravis|older adult"
+    r"|host|disturbance|ectasis|malabsorption|malnutrition|recipient|altered mental status"
+    r"|paralysis|raised intracranial pressure|postpartum period|deterioration|inflammation"
+    r"|incidental finding|risk factor|neoplasm|prolongation|staphylococcus aureus|streptococcus .*"
+    r"|escherichia coli|klebsiella|pseudomonas aeruginosa|acinetobacter|haemophilus influenzae"
+    r"|neisseria meningitidis|listeria monocytogenes|legionella|salmonella|candida|tetanus"
+    r"|pertussis|anthrax|rabies|dengue|mrsa|beta-lactamase|enterobacterales)$"
+)
+# the ending of a word that is another word than the stem without it
+_TURNING_RE = re.compile(
+    r"(?:(itis)|(ism)s?|(ness)|(it)(?:y|ies)|(iz)(?:e|ed|es|ing|er|ation|ations))$"
+)
+# a name's word, and the words of its stem that are not it
+_FALSE_FRIENDS = {
+    "medication": ("medical", "medically"),
+    "lactation": ("lactate", "lactated"),
+    "isolation": ("isolated", "isolate", "isolates"),
+    "refer": ("reference", "references"),
+    "aggression": ("aggressive", "aggressively"),
+    "emergency": ("emerging", "emerge", "emerged", "emerges", "emergence"),
+    "emergent": ("emerging", "emerge", "emerged", "emerges", "emergence"),
+    "stimulant": ("stimulation", "stimulating", "stimulated", "stimulate", "stimulates"),
+    "stimulants": ("stimulation", "stimulating", "stimulated", "stimulate", "stimulates"),
+    "staging": ("stage", "stages", "staged"),
+    "embolization": ("embolic", "emboli", "embolus"),
+    "operation": ("operative", "operating"),
+    "ambulation": ("ambulance", "ambulances"),
+    "ambulate": ("ambulance", "ambulances"),
+}
+# an adjective alone is no name: `empirical antifungals` are not empirical antibiotics
+_LOOSE = _set_of("empirical empiric prophylactic systemic routine")
+# what stands over a drug or a test in the list without being its class: said of them it says nothing here
+_NO_CLASS = _set_of(
+    "drug|treatment|electrolyte|sedation|antidote|psychotropic drug|anti-inflammatory drug"
+    "|cancer treatment|anticancer drug|perioperative care|postoperative care|infection control"
+    "|blood pressure|airway management|drug safety|nutrition|prevention|analgesia|critical care"
+    "|inpatient care",
+    "|",
+)
+LIMIT_NAME_WORDS = 8  # of a label or synonym
+_WORDS_READ = {}
+
+
+def limit_words(text):
+    """The words of a text: each as written, in lower case, whether it is an abbreviation (`short`),
+    folded, stemmed, and its place."""
+    out = []
+    for m in _LIMIT_WORD_RE.finditer(text):
+        raw = m.group(0)
+        read = _WORDS_READ.get(raw)
+        if read is None:  # `cultures` and `culture` are folded apart: here one stem
+            read = _WORDS_READ[raw] = [
+                (raw.lower(), _abbreviation(raw), w, fts_words(re.sub(r"res$", "ers", w))[0])
+                for w in fts_split(fold_text(raw))
+            ]
+        for low, short, folded, stem in read:
+            out.append(LimitWord(raw, low, short, folded, stem, m.start(), m.end()))
+    return out
+
+
+def _abbreviation(raw):
+    return sum(c.isupper() for c in raw) > 1
+
+
+def _turning(folded):
+    m = _TURNING_RE.search(folded)
+    return next(x for x in m.groups() if x) if m else ""
+
+
+def _same_word(name, word):
+    """Whether `word` of a text is `name`, a word of a label or of a demand."""
+    if name.short:
+        return name.raw.rstrip("s") == word.raw.rstrip("s")
+    return name.folded == word.folded or (
+        name.stem == word.stem
+        and _turning(name.folded) == _turning(word.folded)
+        and word.folded not in _FALSE_FRIENDS.get(name.folded, ())
+    )
+
+
+def _same_run(name, words):
+    return len(name) == len(words) and all(map(_same_word, name, words))
+
+
+def _asked_as(words):
+    """The phrases the index is asked for a run of words: a plural in -res is folded apart."""
+    out = [()]
+    for w in words:
+        forms = [w.folded]
+        if w.low.endswith("re"):
+            forms += folded_words(w.low + "s")
+        elif w.low.endswith("res"):
+            forms += folded_words(w.low[:-1])
+        out = [p + (f,) for p in out for f in forms][:8]
+    return [p for p in out if sayable(p)]
+
+
+def limit_condition(label):
+    """Whether a label of the subject list names what a patient has, not something to be done."""
+    return bool(_CONDITION_LABEL_RE.search(label)) and not _ACTION_LABEL_RE.search(label)
+
+
+def _names_condition(label, words):
+    """Whether `words` name the condition `label`, and not a drug or a test filed under it."""
+    if not limit_condition(label):
+        return False
+    if any(w.short for w in words):
+        return True
+    said, last = " ".join(w.low for w in words), words[-1].low
+    if last.endswith("s") and not last.endswith(("ss", "is", "us")):
+        last = last[:-1]
+    return bool(
+        _CONDITION_LABEL_RE.search(last)
+        or _CONDITION_LABEL_RE.search(said)
+        or folded_words(said) == folded_words(label)
+        or (len(words) == 1 and re.search(r"(?:ic|al|ous|oid|ive|sis|ed)$", last))
+    )
+
+
+class LimitNames:
+    """The names of the subject list, read strictly, and what is over and under each label."""
+
+    def __init__(self, index):
+        self.index, self.words, self.named = index, {}, {}
+        self.longest = {}  # {the stem of a name's first word: the words of the longest such name}
+        for label in index.subjects:
+            names = subject_names(label, index.subjects) + list(_MORE_NAMES.get(label, ()))
+            self.words[label] = [w for w in map(limit_words, names) if sayable(_folds(w))]
+            for words in self.words[label]:
+                held = self.named.setdefault(tuple(w.stem for w in words), [])
+                if label not in held:
+                    held.append(label)
+                first = words[0].stem
+                self.longest[first] = max(len(words), self.longest.get(first, 0))
+
+    def at(self, words, i):
+        """(how many words from `i` name a subject, its labels), the longest name first; (0, [])."""
+        first = words[i]
+        longest = min(self.longest.get(first.stem, 0), LIMIT_NAME_WORDS, len(words) - i)
+        for n in range(longest, 0, -1):
+            run = words[i : i + n]
+            alone = n == 1 and not first.short
+            if alone and (first.low in SEARCH_STOP or first.low in _LOOSE or len(first.low) < 2):
+                continue
+            labels = [
+                x
+                for x in self.named.get(tuple(w.stem for w in run), ())
+                if any(_same_run(name, run) for name in self.words[x])
+            ]
+            if labels:
+                return n, labels
+        return 0, []
+
+    def spots(self, words):
+        """The subjects a text names, in order: [(first word, last word, labels)]."""
+        out, i = [], 0
+        while i < len(words):
+            n, labels = self.at(words, i)
+            if n:
+                out.append((i, i + n - 1, labels))
+            i += n or 1
+        return out
+
+    def over(self, labels):
+        """{label: how far above} of what `labels` fall under."""
+        out, todo = {}, [(x, 1) for x in labels]
+        for label, far in todo:  # grows as it is read
+            for parent in self.index.subjects[label].get("broader") or []:
+                if parent not in out and parent not in labels:
+                    out[parent] = far
+                    todo.append((parent, far + 1))
+        return out
+
+    def phrases(self, labels):
+        """What the index is asked for `labels`."""
+        found = [p for x in labels for words in self.words[x] for p in _asked_as(words)]
+        return list(dict.fromkeys(found))
+
+
+def _folds(words):
+    return tuple(w.folded for w in words)
+
+
+class DemandPart:
+    """One thing a demand names: a subject, by its `labels`; or a phrase (no labels), which the list
+    lacks or files under a disease (`under`)."""
+
+    def __init__(self, words, labels, action, verb):
+        self.words, self.labels, self.action = words, labels, action
+        self.name = " / ".join(labels) or " ".join(w.raw for w in words)
+        self.stops = verb in _STOP_VERBS
+        self.under, self.condition, self.last = [], False, -1
+        self.general = bool(labels) and all(x in LIMIT_GENERAL for x in labels)
+        self.own = False  # it is the item's condition
+        self.held = set()  # the claims that hold it
+
+    def phrase(self):
+        self.labels, self.general = [], False
+        self.name = " ".join(w.raw for w in self.words)
+
+
+def _verb(raw):
+    """A word as a verb of doing: `starts`, `starting`."""
+    for end in ("", "s", "es", "ing", "ting", "ping"):
+        if raw.endswith(end):
+            for stem in (raw[: len(raw) - len(end)], raw[: len(raw) - len(end)] + "e"):
+                if stem in _VERBS or stem in _STOP_VERBS:
+                    return stem
+    return None
+
+
+def demand_parts(text, names):
+    """The parts of a demand, in its order: [DemandPart]. `names`: LimitNames."""
+    text = _ROLE_RE.sub("", text)
+    words = limit_words(text)
+    parts, seen, i, action, verb, end = [], set(), 0, True, None, 0
+
+    def put(part, key):
+        if key not in seen:
+            seen.add(key)
+            parts.append(part)
+
+    while i < len(words):
+        w, raw = words[i], words[i].low
+        gap, said = text[end : w.start], _verb(raw)
+        if re.search(r"[;:]|\.\s", gap):
+            action, verb = True, None
+        if action and said in _GENERAL_VERBS and _GENERAL_VERBS[said] in names.words:
+            n, labels = 1, [_GENERAL_VERBS[said]]
+        elif said:
+            n, labels = names.at(words, i)
+            n, labels = (n, labels) if n > 1 else (0, [])
+        else:
+            n, labels = names.at(words, i)
+        if said:
+            action, verb = True, said
+        if labels:
+            run = words[i : i + n]
+            i, end = i + n, run[-1].end
+            part = DemandPart(run, labels, action and raw not in _CIRCUMSTANCE, verb)
+            if all(x in LIMIT_WIDE for x in labels) or (n == 1 and raw in _ORGANS):
+                part.phrase()
+                part.action = False
+            else:
+                part.condition = all(_names_condition(x, run) for x in labels)
+                if not part.condition and all(limit_condition(x) for x in labels):
+                    part.under = labels
+                    part.phrase()
+            put(part, tuple(labels))
+            continue
+        i, end = i + 1, w.end
+        if raw in _CIRCUMSTANCE:
+            before = _verb(words[i - 2].low) if i > 1 else None
+            first = _verb(words[0].low)
+            action = before in _VERBS_TO or (first in _VERBS_TO and raw in ("to", "for"))
+            continue
+        if said or raw in SEARCH_STOP or raw in _EMPTY or len(raw) < 3 or raw.isdigit():
+            continue
+        last = parts[-1] if parts else None
+        if (
+            last is not None
+            and last.last == i - 2
+            and last.action == action
+            and "," not in gap
+            and raw not in _ORGANS
+            and last.words[0].low not in _ORGANS
+        ):  # beside a plain word: one phrase
+            last.words, last.last = last.words + [w], i - 1
+            last.phrase()
+            continue
+        part = DemandPart([w], [], action, verb)
+        part.last = i - 1
+        put(part, w.stem)
+    return parts
+
+
+# ---------------------------------------------------------------- the claims that limit a demand
+#
+# For each thing a demand asks for, the claims are found that hold it, by its own names, those of what
+# falls under it, or those of what it falls under (what is said against antibiotics limits one), and
+# whose statement limits something (`bank.limits`, claims_cues.py). They are read, the most promising
+# first, and one counts only when a cue is said **of that thing** (`_bearing`): of the thing before
+# `is not needed`, not of the thing after; not across a clause; and not when the thing only comes with
+# another (`X without Y did not help`, `X is not recommended before Y`, `patients on Y`).
+#
+# A demand to stop something is limited by what is said against stopping it; what is said against the
+# thing itself speaks for the demand, and is not given.
+#
+# In order, by a sum of whole numbers: how strongly the cue bears (LIMIT_WORTH), how near the claim is
+# to the case (LIMIT_NEAR), whether it names the very thing (LIMIT_NAMED), and what else of the demand
+# it holds, by its rarity. Each further claim on the same thing counts for LIMIT_STEP less, so that two
+# actions in one line are both covered. Then the tier, the shorter statement and the id. The weights
+# were tried on demands written from claims read at random: the result hardly moves with them, so they
+# are round. A claim from another branch that names other patients only is left out, unless it shares
+# more of the demand.
+
+LIMITS_TOP = 5
+LIMIT_LOOK = 150  # claims read for each thing asked for
+LIMIT_WORTH = {3: (36, 27), 2: (30, 18), 1: (15, 0)}  # by a cue's strength: said of it, loosely so
+LIMIT_NEAR = (  # where a claim stands to the case
+    ("this condition, own topic", 21),
+    ("own sub-topic", 18),
+    ("own topic", 15),
+    ("this condition", 12),
+    ("same field", 3),
+    ("elsewhere", 0),
+)
+LIMIT_NAMED = {"own": 9, "under": 6, "over": 3, "general": 1, "none": 0}
+LIMIT_BESIDE = 24  # at most, for what else of the demand a claim holds
+LIMIT_STEP = 6
+_CASE_NEAR = 12  # filed under the item's topic, or on its condition
+
+_CLAUSE_RE = re.compile(
+    r"[;:]|\.(?=\s|$)|, (?:and|or|so) |,? \b(?:but|whereas|although|though|while|however|except|yet"
+    r"|unlike|because)\b"
+)
+_SENTENCE_RE = re.compile(r"\.(?=\s|$)|;")
+_MARK_RE = re.compile(r"[,;:()]|\.(?=\s|$)")
+_BRACKETS_RE = re.compile(r"\([^()]*\)")
+# what stands before a thing and leaves it the thing spoken of
+_PLAIN_BEFORE = _set_of(
+    "the a an any this that these such both all other more early late routine regular oral"
+    " intravenous iv high low dose systemic topical empirical empiric prophylactic repeat repeated"
+    " serial additional adjunctive further long short term standard conventional inhaled direct full"
+    " prolonged continuous daily single initial line immediate high-dose low-dose rapid new adjuvant"
+    " concomitant simultaneous"
+)
+_BRINGS_IN = _set_of(
+    "in during before after while when if unless with without by from than versus vs among despite"
+    " under until because since on at as within between compared over to for having undergoing"
+    " receiving taking given needing awaiting treated managed beyond except besides"
+)
+# these open a clause of their own, whose subject may be the thing
+_OPENS_CLAUSE = _set_of("because since while when if unless until although though")
+_IS = _set_of("is are was were be been being")
+_WITH = _set_of("with by on from")
+# after these `with X`, `by X` is the thing itself: `treatment with X`, `guided by X`
+_CARRIES = _set_of(
+    "combining combine combined treatment therapy treating prophylaxis monitoring management use dose"
+    " dosing course regimen combination guided directed driven based steered start starting started"
+    " imaging testing screening assessment sedation reversal support replacement results experience"
+    " trials trial studies success"
+)
+# between a cue and the thing, and nothing in themselves: `insufficient for a recommendation on X`
+_CARRIED = _set_of(
+    "recommendation recommendations use role benefit effect effects efficacy safety value using"
+    " giving adding recommending supporting starting"
+)
+_FOR_THIS = _set_of(
+    "evidence support role roles indication indications need needs benefit benefits case data"
+    " rationale place justification reason reasons grounds argument recommendation recommendations"
+    " value use"
+)
+_DOING = _set_of(
+    "use give offer start begin add order measure perform repeat do take prescribe administer request"
+    " obtain send screen test treat monitor check continue insert place switch refer admit transfuse"
+    " choose keep support recommend justify advise suggest favour guide show"
+)
+# the prepositions that lead from a cue to what it limits
+_OF_PROOF = _set_of(
+    "for of that from on about with behind to whether in regarding by supporting favouring"
+)
+_LEADS = {
+    "no evidence": _OF_PROOF,
+    "no benefit from": _OF_PROOF,
+    "limited evidence": _OF_PROOF,
+    "evidence is thin": _OF_PROOF,
+    "unclear": _OF_PROOF,
+    "not waited for": _set_of("for by to until while on in pending"),
+    "contraindication to": _set_of("to for against"),
+    "not recommended": frozenset(("to", "that")),
+    "not needed": frozenset(("to", "that")),
+    "not shown": frozenset(("to", "that")),
+}
+_SAYS = _set_of(
+    "suggest suggests suggested support supports supported show shows showed indicate indicates"
+    " favour favours favoured"
+)
+_WHOLE_SENTENCE = ("class iii", "weak grade")
+# said for a demand to stop it, not against
+_FOR_STOPPING = ("stopped", "left out", "held back", "avoided", "contraindicated")
+_HALTING_RE = re.compile(
+    r"(?:stop|discontinu|withh|withdraw|interrupt|cessation|omit|omission|paus|taper|holding)"
+)
+# the cues by which `no drug`, `any other treatment` limits what is asked for
+_NONE_CUES = ("no", "no such", "no evidence", "nothing", "neither", "not", "no longer")
+
+
+def limit_case(sid, *blueprints):
+    """(topic, its title, the sub-topic's label) of a sub-topic or topic id, from the first of
+    `blueprints` that has it, or None."""
+    for blueprint in blueprints:
+        for domain in blueprint.values():
+            if not isinstance(domain, dict):
+                continue
+            topics, subs = domain.get("topics") or {}, domain.get("subtopics") or {}
+            if sid in topics:
+                return sid, str(topics[sid]), ""
+            for topic, group in subs.items():
+                if sid in group:
+                    entry = group[sid] if isinstance(group[sid], dict) else {}
+                    return topic, str(topics.get(topic) or ""), str(entry.get("label") or "")
+    return None
+
+
+def _within(place, spans):
+    return any(a <= place < b for a, b in spans)
+
+
+class _Read:
+    """A claim read for what its cues are said of."""
+
+    def __init__(self, claim, names):
+        self.claim = claim
+        self.text = plain_text(claim["statement"])
+        self.words = limit_words(claim["statement"])
+        self.low = [w.low for w in self.words]
+        self.starts = [w.start for w in self.words]
+        self.spots = names.spots(self.words)
+        self.cues = cues_of(self.text)
+        inside = [m.span() for m in _BRACKETS_RE.finditer(self.text)]
+        self.clauses, self.sentences = (
+            [m.start() for m in breaks.finditer(self.text) if not _within(m.start(), inside)]
+            for breaks in (_CLAUSE_RE, _SENTENCE_RE)
+        )
+
+    def word_at(self, char):
+        """The number of the word that holds or stands before the character `char`."""
+        return bisect.bisect_right(self.starts, char) - 1
+
+    def parted(self, breaks, start, end):
+        return bisect.bisect_left(breaks, start) != bisect.bisect_left(breaks, end)
+
+    def said_words(self, cue):
+        """The words of the sentence a cue stands in, to tell when two claims limit alike."""
+        i = bisect.bisect_left(self.sentences, cue.start)
+        start = self.sentences[i - 1] if i else 0
+        end = self.sentences[i] if i < len(self.sentences) else len(self.text)
+        return tuple(
+            w.stem
+            for w in self.words
+            if start <= w.start < end and w.folded not in ("a", "an", "the")
+        )
+
+
+def _comes_with(read, first):
+    """Whether the thing at word `first` only comes with what its clause is about: `without X`,
+    `after four days of X`, `patients on X`, `to shorten X`."""
+    low, k = read.low, first - 1
+    if low[first] in _BRINGS_IN:  # `after surgery` is a name of the list
+        return True
+
+    def apart(i):
+        return _MARK_RE.search(read.text, read.words[i].end, read.words[i + 1].start) is not None
+
+    def brings_in(i):
+        word, before = low[i], low[i - 1] if i else ""
+        if before in ("it", "them", "this", "these") and i > 1:
+            before = low[i - 2]
+        if word == "for":
+            return before not in _FOR_THIS
+        return not (word in _WITH and before in _CARRIES)
+
+    inside = {i for a, b, _ in read.spots if b < first for i in range(a, b + 1)}
+    while k >= 0 and first - k < 8 and not apart(k):
+        if low[k] in _OPENS_CLAUSE:
+            return False
+        if low[k] in _BRINGS_IN:
+            return brings_in(k)
+        if low[k] == "of":  # days of X: what brings the days in
+            k -= 1
+            for _ in range(2):
+                if k < 0 or apart(k) or low[k] in _BRINGS_IN or low[k] == "of":
+                    break
+                k -= 1
+            return k >= 0 and not apart(k) and low[k] in _BRINGS_IN and brings_in(k)
+        if low[k] in ("and", "or", "plus"):  # `with A or X`: what brings A in
+            k -= 1
+            while k >= 0 and k in inside and not apart(k):
+                k -= 1
+            if k >= 0 and low[k] not in _BRINGS_IN and k + 1 not in inside:
+                k -= 1
+            continue
+        if low[k] in _IS:  # `patients who are on X`, `that is X`
+            return True
+        if low[k] in _PLAIN_BEFORE or low[k].isdigit() or low[k].endswith("ly"):
+            k -= 1
+        elif k in inside:  # hip fracture surgery
+            k -= 1
+        else:
+            return k > 0 and low[k - 1] == "to"
+    return False
+
+
+def _led_away(read, cue, first):
+    """Whether the words from a cue to the thing at word `first` lead to another thing:
+    `not recommended before X`, `no evidence that Y helps in X`."""
+    path = read.low[read.word_at(cue.end - 1) + 1 : first]
+    leads = _LEADS.get(cue.name, ())
+    if cue.name == "not waited for" and not cue.turned:  # `do not delay X`: only what X waits for
+        if read.low[read.word_at(cue.end - 1)] not in leads and not leads & set(path):
+            return True
+        while path and path[0] not in leads:
+            path = path[1:]
+    if cue.name == "limited evidence" and _SAYS & set(path):  # `limited data suggest X helps`
+        return True
+    if cue.reach <= 5 and _MARK_RE.search(read.text, cue.end, read.words[first].start):
+        return True
+    while path and (path[0] in _PLAIN_BEFORE or path[0] in leads or path[0] in _CARRIED):
+        if path[0] == "to" and len(path) > 1 and path[1] not in _DOING:
+            break
+        path = path[1:]
+    return any(w in _BRINGS_IN or w == "of" for w in path)
+
+
+def _bearing(read, first, last, stops, whole=True):
+    """(worth, cue) of the cue that bears most on the thing at words `first` to `last`; (0, None).
+    `stops`: the demand is to stop it. `whole` false: it is `drug`, `treatment` and must be said to be
+    none."""
+    best, start, end = (0, None), read.words[first].start, read.words[last].end
+    beside = read.low[max(0, first - 3) : first] + read.low[last + 1 : last + 2]
+    halted = any(_HALTING_RE.match(w) for w in beside)
+    with_other = None
+    for cue in read.cues:
+        if cue.turned != stops and not (halted and not cue.turned):
+            continue
+        if stops and cue.name in _FOR_STOPPING:
+            continue
+        if not whole and not (
+            cue.name in _NONE_CUES
+            and (cue.start < start < cue.end or abs(first - read.word_at(cue.end)) <= 4)
+        ):
+            continue
+        if halted and not stops and cue.name != "stopped":
+            continue  # against stopping it: for the thing
+        if cue.start < end and start < cue.end:  # within the cue's own words
+            loose = 1 if cue.side == BEFORE and cue.start < start else 0
+            if loose:
+                continue
+        else:
+            before = end <= cue.start
+            low, high = (end, cue.start) if before else (cue.end, start)
+            clause = not read.parted(read.clauses, low, high)
+            sentence = clause or not read.parted(read.sentences, low, high)
+            if cue.side == (AFTER if before else BEFORE):
+                continue
+            if before:
+                far = read.word_at(cue.start) - last
+                if with_other is None:
+                    with_other = _comes_with(read, first)
+                away = with_other
+            else:
+                far = first - read.word_at(cue.end - 1)
+                away = cue.name not in _WHOLE_SENTENCE and _led_away(read, cue, first)
+            if not away and clause:
+                loose = 0 if far <= cue.reach else 1
+            elif not away and sentence and far <= cue.reach:
+                loose = 1
+            elif before and not clause and _goes_on(read, first, cue):
+                loose = 1
+            else:
+                continue
+        if halted and not stops and _speaks_for(read, cue, end):
+            continue
+        worth = LIMIT_WORTH[cue.strength][loose]
+        if worth > best[0]:
+            best = (worth, cue)
+    return best
+
+
+def _goes_on(read, first, cue):
+    """Whether a later clause goes on about the claim's first subject: `X …; it may not be needed`."""
+    i = bisect.bisect_left(read.clauses, cue.start)
+    start = read.clauses[i - 1] if i else 0
+    return (
+        bool(read.spots)
+        and read.spots[0][0] == first
+        and start > read.words[first].start
+        and not any(start < read.words[a].start < cue.start for a, _, _ in read.spots)
+    )
+
+
+def _speaks_for(read, cue, end):
+    """Whether `stopping X` at `cue` is itself what the clause speaks against."""
+    return any(
+        c.start > end
+        and c.name != "stopped"
+        and c.strength > 1
+        and c.side != AFTER
+        and not read.parted(read.clauses, end, c.start)
+        for c in read.cues
+    )
+
+
+class LimitSearch:
+    """What a bank (an open BankIndex) holds against demands: ask one after another (`against`), what
+    was read for one is kept for the next. `index`: SubjectIndex; `blueprints`: where an item's
+    sub-topic is looked up, the learner's own first."""
+
+    def __init__(self, bank, index, *blueprints):
+        self.bank, self.names, self.blueprints = bank, LimitNames(index), blueprints
+        self._holding, self._read, self._cases = {}, {}, {}
+
+    def holding(self, phrases):
+        """The claims whose statement holds one of `phrases`."""
+        key = tuple(phrases)
+        if key not in self._holding:
+            self._holding[key] = self.bank.holding("says", phrases) if phrases else set()
+        return self._holding[key]
+
+    def read(self, n):
+        if n not in self._read:
+            self._read[n] = _Read(self.bank.claim(n), self.names)
+        return self._read[n]
+
+    def case(self, sid):
+        """The item a demand belongs to: {"topic", "own": the labels of its condition, "title": those
+        its topic names, "words": the stems of the plain words that name it, "on": the claims on it}."""
+        if sid not in self._cases:
+            topic, *texts = limit_case(sid, *self.blueprints) or (None, "", "")
+            own, title, words = [], set(), set()
+            for k, text in enumerate(texts):
+                for p in demand_parts(text, self.names):
+                    labels = p.labels or (p.under if k == 0 else [])
+                    own += [x for x in labels if limit_condition(x)]
+                    words |= {w.stem for w in p.words if not labels}
+                    if k == 0:
+                        title |= set(labels)
+            own = list(dict.fromkeys(own))
+            labels = own + [x for x in self.names.index.below(own) if limit_condition(x)]
+            on = self.holding(self.names.phrases(labels))
+            self._cases[sid] = dict(topic=topic, own=labels, title=title, words=words, on=on)
+        return self._cases[sid]
+
+    def near(self, n, sid, case):
+        """Where claim `n` stands to the case: one of LIMIT_NEAR."""
+        filed = self.bank.sub_names[self.bank.sub_of[n]]
+        topic = case["topic"]
+        in_topic = topic is not None and re.fullmatch(re.escape(topic) + r"[a-z]?", filed)
+        if in_topic and n in case["on"]:
+            return LIMIT_NEAR[0]
+        if filed == sid:
+            return LIMIT_NEAR[1]
+        if in_topic:
+            return LIMIT_NEAR[2]
+        if n in case["on"]:
+            return LIMIT_NEAR[3]
+        same = topic is not None and filed.split("-")[0] == topic.split("-")[0]
+        return LIMIT_NEAR[4 if same else 5]
+
+    def parts(self, demand, case):
+        """The parts of a demand for this case, each with the claims that hold it."""
+        parts, out = demand_parts(demand, self.names), []
+        for p in parts:
+            phrase = not p.labels and not p.under and len(p.words) > 1
+            if not phrase or self.holding(_asked_as(p.words)):
+                out.append(p)
+                continue
+            for w in p.words:  # no claim has the phrase: word by word
+                one = DemandPart([w], [], p.action, None)
+                one.stops = p.stops
+                out.append(one)
+        for p in out:
+            own = set(case["own"])
+            p.own = bool(
+                (p.condition and own & set(p.labels))
+                or (own & set(p.under) and not _THING_RE.search(p.words[-1].raw.rstrip("s")))
+                or (not p.labels and not p.under and {w.stem for w in p.words} <= case["words"])
+            )
+            labels = p.labels + self.names.index.below(p.labels)
+            p.held = self.holding(self.names.phrases(labels) if labels else _asked_as(p.words))
+            p.weight = min(6, max(1, (self.bank.total // max(1, len(p.held))).bit_length()))
+            if p.labels and not p.condition:  # `anticoagulant` counts for a demand on apixaban
+                over = [
+                    x
+                    for x in self.names.over(p.labels)
+                    if x not in LIMIT_GENERAL and x not in LIMIT_WIDE and not limit_condition(x)
+                ]
+                p.held = p.held | self.holding(self.names.phrases(over))
+        return out
+
+    def _asked_for(self, parts):
+        """The parts of a demand that are looked for, what is asked for before the circumstances."""
+        total = self.bank.total
+
+        def rare(p, one_in):
+            return bool(p.held) and len(p.held) * one_in <= total
+
+        def thing(p):
+            return bool(p.labels or p.under) and not p.own and not set(p.labels) & LIMIT_MANNER
+
+        first = [p for p in parts if thing(p) and p.action and not p.condition]
+        named = any(not p.general for p in first)
+        plain = [p for p in parts if not p.labels and not p.under and not p.own]
+        plain = [p for p in plain if p.words[0].low not in _ORGANS]
+        first += [p for p in plain if p.action and rare(p, 1000 if named else 100)]
+        rest = [p for p in parts if thing(p) and p not in first and not p.general]
+        rest += [p for p in plain if not p.action and rare(p, 1000 if named else 200)]
+        if not first and not rest:
+            first = [p for p in parts if thing(p) and p.general]
+        return first + rest
+
+    def _names_of(self, part):
+        """{label: how it names the part} for LIMIT_NAMED: its own, what is under and over it."""
+        out = dict.fromkeys(part.labels, "own")
+        for x in self.names.index.below(part.labels):
+            out.setdefault(x, "under")
+        for x, far in self.names.over(part.labels).items():
+            if x in LIMIT_WIDE or x in _NO_CLASS or far > 3:
+                continue
+            if x == "antibiotic" or (x not in LIMIT_GENERAL and not limit_condition(x)):
+                out.setdefault(x, "over")
+            elif x in LIMIT_GENERAL:
+                out.setdefault(x, "general")
+        return out
+
+    def _where(self, read, part, labels):
+        """[(first word, last word, how it names the part)] of a part in a claim."""
+        out = []
+        if not part.labels:
+            n = len(part.words)
+            for i in range(len(read.words) - n + 1):
+                if _same_run(part.words, read.words[i : i + n]):
+                    out.append((i, i + n - 1, "own"))
+        for first, last, found in read.spots:
+            how = [labels[x] for x in found if x in labels]
+            if not how and last > first:  # prophylactic antibiotics are antibiotics
+                over = set(self.names.over(found)) & set(labels)
+                inside = read.words[first : last + 1]
+                loose = _LOOSE & {w.low for w in inside}
+                for x in sorted(over):
+                    if (loose or labels[x] != "over") and any(
+                        _same_run(name, inside[i : i + len(name)])
+                        for name in self.names.words[x]
+                        for i in range(len(inside) - len(name) + 1)
+                    ):
+                        how.append(labels[x])
+            if how:
+                out.append((first, last, max(how, key=LIMIT_NAMED.get)))
+            elif set(found) & {"drug", "treatment"}:
+                out.append((first, last, "none"))
+        return out
+
+    def _of_part(self, part, parts, sid, case):
+        """What limits one thing asked for: [(rank, claim number, note)], the best first."""
+        labels = self._names_of(part)
+        some = {}
+        for how in ("own", "under", "over", "general"):
+            names = self.names.phrases([x for x, h in labels.items() if h == how])
+            for n in self.holding(names) if names else ():
+                some.setdefault(n, how)
+        if not part.labels:
+            some = dict.fromkeys(self.holding(_asked_as(part.words)), "own")
+        nothing = [(a, b) for a in ("no", "other", "any") for b in _NO_DRUG]
+        for n in self.holding(nothing):
+            some.setdefault(n, "none")
+        beside = [p for p in parts if p is not part]
+        telling = [
+            p
+            for p in beside
+            if not p.general
+            and not (p.own and set(p.labels) & case["title"])
+            and (p.labels or p.under or len(p.held) * 50 <= self.bank.total)
+        ]
+        rough = []
+        for n, how in some.items():
+            mark = self.bank.limits[n]
+            strength = mark % CUE_TURNED
+            if part.stops:
+                strength = max(strength, 3 if mark >= CUE_TURNED else 0)
+            if not strength:
+                continue
+            near, worth = self.near(n, sid, case)
+            tells = any(n in p.held for p in telling)
+            if worth < _CASE_NEAR and any(n in p.held for p in beside if p.condition):
+                near, worth = LIMIT_NEAR[3]
+            if part.general and telling and not tells and worth < LIMIT_NEAR[0][1]:
+                continue
+            if worth < _CASE_NEAR and (part.general or how in ("over", "none")) and not tells:
+                continue
+            if how == "general" and not (
+                worth == LIMIT_NEAR[0][1] or (tells and worth >= _CASE_NEAR)
+            ):
+                continue
+            if how == "none" and worth < _CASE_NEAR:
+                continue
+            extra = min(LIMIT_BESIDE, 2 * sum(p.weight for p in beside if n in p.held))
+            rough.append(
+                (-(worth + extra + LIMIT_NAMED[how] + 9 * strength), n, near, worth, extra)
+            )
+        rough.sort()
+        out = []
+        for _, n, near, worth, extra in rough[:LIMIT_LOOK]:
+            read, best = self.read(n), None
+            for first, last, how in self._where(read, part, labels):
+                bears, cue = _bearing(read, first, last, part.stops, how != "none")
+                if how in ("general", "none") and bears < LIMIT_WORTH[2][0]:
+                    continue
+                worth_it = (how != "none", bears, LIMIT_NAMED[how])
+                if bears and (best is None or worth_it > best[0]):
+                    best = (worth_it, first, cue, how)
+            if best is None or self._other_patients(
+                read, n, how=best[3], worth=worth, case=case, beside=beside, telling=telling
+            ):
+                continue
+            (_, bears, named), first, cue, how = best
+            if part.general and telling and not any(n in p.held for p in telling):
+                # the general word alone: only what limits it as such, not another use of it
+                other = read.low[first - 1] if first else ""
+                if how != "own" or bears < LIMIT_WORTH[2][0] or other in _ORGANS:
+                    continue
+                bears -= 9
+            score = worth + extra + named + bears
+            score -= 6 * (not part.action) + 6 * part.condition + 4 * part.general
+            if part.labels and any(
+                _same_run(part.words, read.words[i : i + len(part.words)])
+                for i in range(len(read.words) - len(part.words) + 1)
+            ):
+                score += 3  # in the demand's own word: several drugs may share a label
+            said = " ".join(read.claim["statement"][cue.start : cue.end].split())
+            note = {"on": part.name, "says": said[:60], "near": near}
+            out.append((score, n, note, read.said_words(cue)))
+        out.sort(key=lambda x: (-x[0], self._tie(x[1])))
+        return out
+
+    def _tie(self, n):
+        claim = self.read(n).claim
+        tier = claim.get("tier")
+        return (tier if isinstance(tier, int) else 9, len(claim["statement"]), claim["id"])
+
+    def _other_patients(self, read, n, how, worth, case, beside, telling):
+        """Whether a claim from another branch speaks of other patients than the case's."""
+        if (how != "none" and worth >= _CASE_NEAR) or any(n in p.held for p in telling):
+            return False
+        mine = set(case["own"]) | {x for p in beside if p.condition for x in p.labels} | LIMIT_WIDE
+        return any(
+            limit_condition(x) and x not in mine for _, _, found in read.spots for x in found
+        )
+
+    def against(self, demand, sid):
+        """What limits `demand`, of an item on sub-topic `sid`: {"looked_for": the names of what was
+        looked for, "condition": what was not, as the item's own condition, "rows": [(claim number,
+        {"on", "says", "near"}, the words of the sentence that limits)], the best first}."""
+        case = self.case(sid)
+        parts = self.parts(demand, case)
+        asked = self._asked_for(parts)
+        ranked = []
+        for part in asked:
+            for k, (score, n, note, words) in enumerate(self._of_part(part, parts, sid, case)):
+                ranked.append((-(score - LIMIT_STEP * k), k, self._tie(n), n, note, words))
+        ranked.sort(key=lambda x: x[:4])
+        rows, seen = [], set()
+        for _, _, _, n, note, words in ranked:
+            if n not in seen:
+                seen.add(n)
+                rows.append((n, note, words))
+        return {
+            "looked_for": [p.name for p in asked],
+            "condition": [p.name for p in parts if p.own],
+            "rows": rows,
+        }
