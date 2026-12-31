@@ -627,7 +627,9 @@ def build_parser():
     s.add_argument("--sent", action="store_true")
     # with --sent: one item's feedback ahead (#667); of the final feedback, which pieces (#928)
     s.add_argument("--piece", nargs="?", const=True, default=False)
-    s.add_argument("--sure", action="store_true")  # with --sent --piece: the examiner's word on it
+    # the examiner's word, no text: a piece has nothing left to send, or text N in doubt is that piece
+    s.add_argument("--sure", nargs="?", const=True, default=False, type=int)
+    s.add_argument("--reply", type=int)  # with --sent: text N in doubt was a reply to the learner
     # with --sent: the message is `present`'s text, filed without being typed again (#714)
     s.add_argument("--printed", action="store_true")
     # with --label or --sent: from the app's own copy, nothing typed (#705)

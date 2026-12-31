@@ -143,7 +143,7 @@ def test_a_chat_that_stopped_goes_on_with_the_piece_not_sent(tmp_path, shape, se
         send(t, *piece)
     for out in (t.turn(), t.turn("--label", "notes", input="Are you there?"), t.turn()):
         line = out["next"]["fix"][-1]
-        assert "not sent yet: %s, each" % ", ".join(names[sent:]) in line
+        assert "not sent yet: %s, each under" % ", ".join(names[sent:]) in line
         assert out["phase"] == "feedback" and out["next"]["then"] == PIECE + names[sent]
     for piece in pieces[sent:]:
         out = send(t, *piece)
@@ -200,8 +200,9 @@ def test_reveals_in_bold_do_not_bring_the_other_items_with_them(tmp_path, flag):
     assert out["next"]["counted"] == [] and "filed" not in out
     assert "does not read as %s." % ", ".join(names[1:]) in fix
     # what it does read as comes first, so that the whole is never counted by copying a line
-    assert "Say which: it is %s and no more: `%s%s --sure`" % (names[0], PIECE, names[0]) in fix
-    out = t.turn("--sent", "--piece", names[0], "--sure")
+    assert "it is %s and no more: `%s%s --sure 1`" % (names[0], PIECE, names[0]) in fix
+    assert fix.index("and no more") < fix.index("in other words")
+    out = t.turn("--sent", "--piece", names[0], "--sure", "1")
     assert out["next"]["counted"] == names[:1] and out["next"]["send"].startswith(names[1])
     assert read(t, "feedback.md") == text + "\n"
 
@@ -249,7 +250,7 @@ def test_a_questions_points_are_not_taken_for_the_cases(tmp_path):
     out = t.turn("--sent", input=text)
     assert out["next"]["counted"] == [] and "does not read as %s." % POINTS in out["next"]["fix"][0]
     rest = [n for n in names if n != POINTS]
-    out = t.turn("--sent", "--piece", ",".join(rest), "--sure")
+    out = t.turn("--sent", "--piece", ",".join(rest), "--sure", "1")
     assert out["next"]["counted"] == rest and out["next"]["then"] == PIECE + POINTS
     assert send(t, *pieces[1])["phase"] == "saving"
 
@@ -321,7 +322,8 @@ def test_a_round_ended_between_the_questions_pieces_gets_the_rest_in_pieces(tmp_
     out = send(t, second, piece)
     assert out["phase"] == "feedback" and out["next"]["then"] == PIECE + CLOSING
     again = t.turn()
-    assert "not sent yet: %s, each" % CLOSING in again["next"]["fix"][0]
+    assert "not sent yet: %s, under its" % CLOSING in again["next"]["fix"][0]
+    assert "send it now and give it to `%s%s`" % (PIECE, CLOSING) in again["next"]["fix"][0]
     assert again["next"]["send"].startswith(CLOSING)
     assert send(t, CLOSING, UNSEEN + "\n\n" + PROMPT)["phase"] == "saving"
     transcript = to_close(t)[0]["transcript"]

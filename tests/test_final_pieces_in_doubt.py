@@ -2,10 +2,11 @@
 """The reviews of #951 (issues #928, #929). Two dangers pull against each other: a piece counted that
 never went out, and a round that cannot be saved though all of it did. So the examiner names the piece
 it sent and the engine only checks the text: one that does not read as what it is given as is kept
-apart, counted for nothing and named on every call, until the examiner's word (`--sure`, no text)
-settles it. The same word is the printed way on for a piece of which nothing is left to send. Every
-filing prints what it counted, and what the log holds is never added again. Whole rounds, with the
-app's copies on and off, made up throughout."""
+apart under a number, counted for nothing and named on every call until it is settled: the piece it
+is (`--sure 1`), or a reply to the learner (`--reply 1`), no text needed. `--sure` alone is the
+printed way on for a piece of which nothing is left to send. Every filing prints what it counted,
+and what the log holds is never added again. Whole rounds, with the app's copies on and off, made
+up throughout."""
 
 import json
 import os
@@ -64,9 +65,22 @@ def long_rule(t):
     assert LONG in rule_of(t, POINTS)
 
 
-def sure(t, name):
-    """The examiner's word on a piece, with no text."""
-    return t.turn("--sent", "--piece", name, "--sure")
+def sure(t, name, *number, ok=True):
+    """The examiner's word on a piece, with no text: of a text in doubt, or that nothing is left."""
+    return t.turn("--sent", "--piece", name, "--sure", *number, ok=ok)
+
+
+def as_printed(t, out, what):
+    """The command that `next` prints after these words, run as it stands."""
+    said = "; ".join(out["next"].get("fix", []) + [out["next"].get("send", "")])
+    return t.turn(*re.search(re.escape(what) + r"[^`]*`turn ([^`]+)`", said).group(1).split())
+
+
+def doubts(out):
+    """The numbers of the texts that `next` names as in doubt."""
+    return [
+        int(n) for n in re.findall(r'^text (\d+), "', "\n".join(out["next"].get("fix", [])), re.M)
+    ]
 
 
 def way_on(name):
@@ -153,6 +167,7 @@ def test_a_reply_headed_by_a_question_with_a_block_of_it_is_never_its_feedback(
     assert read(t, "feedback.md") == before
     out = send(t, names[1], reply)
     assert out["next"]["counted"] == [] and read(t, "feedback.md") == before
+    assert as_printed(t, out, "it was a reply to the learner")["phase"] == "feedback"
     for piece in pieces[1:]:
         out = send(t, *piece)
     assert out["phase"] == "saving" and read(t, "feedback.md") == joined(x for _, x in pieces)
@@ -166,7 +181,8 @@ def test_the_same_reply_typed_without_copies_is_kept_apart_too(tmp_path):
     send(t, *pieces[0])
     out = send(t, names[1], quoting(t, names[1]))
     assert out["next"]["counted"] == [] and "does not read as %s." % names[1] in str(out["next"])
-    assert t.turn()["next"]["then"] == PIECE + names[1]
+    out = as_printed(t, t.turn(), "it was a reply to the learner")
+    assert out["next"]["then"] == PIECE + names[1] and doubts(out) == []
     for piece in pieces[1:]:
         out = send(t, *piece)
     assert out["phase"] == "saving" and read(t, "feedback.md") == joined(x for _, x in pieces)
@@ -216,24 +232,37 @@ def test_the_examiners_word_with_no_text_uses_no_copy(t, chatting):  # noqa: F81
     assert out["phase"] == "saving" and read(t, "feedback.md") == joined([pieces[0], pieces[2]])
 
 
-def test_a_reply_given_as_a_piece_is_kept_apart_and_the_piece_that_follows_counts(t):
-    """Typed, as `next` asks for a piece after the learner's question. It is no part of the log, and
-    is named on every call until the piece itself comes."""
+def test_a_reply_given_as_a_piece_is_kept_apart_until_it_is_said_to_be_one(t):
+    """Typed, as `next` asks for a piece after the learner's question. It is no part of the log, and is
+    named on every call, also once the piece itself has come: the save waits for the word on it."""
     long_rule(t)
     pieces = texts(t)
     send(t, STEPS, pieces[0])
     out = t.turn("--label", "notes", input="Why?")
     assert "A reply to the learner is no piece" in out["next"]["fix"][-1]
     out = send(t, POINTS, "Because the source says so, and it holds in this case too.")
-    assert out["next"]["counted"] == [] and out["next"]["send"].startswith(POINTS)
+    first = "first settle the text in doubt that was given as %s" % POINTS  # not sent twice
+    assert out["next"]["counted"] == [] and out["next"]["send"].startswith(first)
+    assert first in t.turn()["next"]["fix"][-1]
     for later in (out, t.turn(), t.turn("--label", "notes", input="I see.")):
         line = later["next"]["fix"][0]
-        assert line.startswith("kept, not filed") and '"Because the source says so,' in line
-        assert "it was a reply to the learner: go on" in line
+        assert line.startswith('text 1, "Because the source says so,') and "is kept" in line
+        assert "it was a reply to the learner: `turn --sent --reply 1`" in line
+        assert way_on(POINTS) not in str(later["next"])  # one meaning for a command: not both
     assert read(t, "feedback.md") == pieces[0] + "\n"
     out = send(t, POINTS, pieces[1])
-    assert out["next"]["counted"] == [POINTS] and "fix" not in out["next"]
-    assert read(t, "feedback.md") == joined(pieces[:2]) and "kept" not in str(t.turn()["next"])
+    assert out["next"]["counted"] == [POINTS] and doubts(out) == [1]
+    send(t, CLOSING, pieces[2])
+    r = t.run("save", "--work", t.path, ok=False)
+    assert r.returncode == 2 and not saved(t)
+    for out in (t.turn(), t.turn("--label", "notes", input="I see."), t.turn()):
+        assert out["phase"] == "feedback" and out["next"]["then"] == "turn" and doubts(out) == [1]
+    r = t.turn("--sent", input="One more thing.", ok=False)  # no piece is left for it to be
+    assert r.returncode == 2 and "text 1, " in r.stdout
+    out = as_printed(t, out, "it was a reply to the learner")
+    assert out["phase"] == "saving" and out["next"]["counted"] == [] and "filed" not in out
+    assert read(t, "feedback.md") == joined(pieces) and stamp(t)["pieces"] == 3
+    assert "in_doubt" not in t.read_json("times.json")
 
 
 # ---------------------------------------------------------------- 2, 3. what the log holds is not added again
@@ -332,7 +361,7 @@ def test_without_the_piece_flag_no_piece_is_taken_for_the_whole(t):
         out = t.turn("--sent", input=text)
         assert out["phase"] == "feedback" and out["next"]["counted"] == []
         assert t.turn()["phase"] == "feedback" and not saved(t)
-        out = sure(t, NAMES[n])
+        out = sure(t, NAMES[n], str(n + 1))
         assert out["next"]["counted"] == [NAMES[n]] and "fix" not in out["next"]
         r = t.run("save", "--work", t.path, ok=False)
         assert r.returncode == 2 and not saved(t)
@@ -345,10 +374,10 @@ def test_the_word_on_a_text_in_doubt_files_it_at_the_time_it_was_given(t):
     pieces = texts(t)
     text = "My own words for all of it, under no title at all."
     t.turn("--sent", "--piece", STEPS, "--at", at("08:32"), input=text)
-    out = t.turn("--sent", "--piece", STEPS, "--sure", "--at", at("08:33"))
+    out = t.turn("--sent", "--piece", STEPS, "--sure", "1", "--at", at("08:33"))
     assert out["next"]["counted"] == [STEPS] and read(t, "feedback.md") == text + "\n"
     send(t, POINTS, "No title here either.", "--at", at("08:34"))
-    sure(t, POINTS)
+    sure(t, POINTS, "2")
     assert stamp(t)["last_at"] == at("08:34")
     assert send(t, CLOSING, pieces[2])["phase"] == "saving"
 
@@ -393,12 +422,14 @@ def test_a_case_with_no_point_missed_is_saved_without_a_points_piece(t):
 
 
 def test_a_case_with_no_point_missed_is_sent_in_its_pieces_all_the_same(t):
-    """What follows the steps has then no title: known by half of what it was prepared to say."""
+    """What follows the steps has then no title: known by most of what it was prepared to say."""
     drafted(t, fill)
     pieces = texts(t)
     assert "What to take from it" not in pieces[1]
     send(t, STEPS, pieces[0])
-    assert send(t, POINTS, "A made-up answer to your question.")["next"]["counted"] == []
+    out = send(t, POINTS, "A made-up answer to your question.")
+    assert out["next"]["counted"] == []
+    as_printed(t, out, "it was a reply to the learner")
     for n in (1, 2):
         out = send(t, NAMES[n], pieces[n])
         assert out["next"]["counted"] == [NAMES[n]]
@@ -414,9 +445,8 @@ def test_a_piece_that_went_out_in_other_words_is_counted_on_the_examiners_word(t
     out = t.turn("--sent", "--at", at("08:36"), input=text)
     line = out["next"]["fix"][0]
     assert out["phase"] == "feedback" and out["next"]["counted"] == []
-    way = "`%s%s --sure`, with no text" % (PIECE, ",".join(NAMES))
-    assert way in line and "does not read as %s." % POINTS in line
-    out = sure(t, ",".join(NAMES))
+    assert "does not read as %s." % POINTS in line
+    out = as_printed(t, out, "the learner has %s in it too, in other words" % POINTS)
     assert out["phase"] == "saving" and out["next"]["counted"] == NAMES
     assert read(t, "feedback.md") == text and stamp(t)["at"] == at("08:36")
     feedback = to_close(t)[1]["timing"]["feedback"]  # one message: its first words are not known
@@ -431,9 +461,9 @@ def test_a_text_in_doubt_stays_named_while_another_piece_is_filed(t):
     send(t, STEPS, pieces[0])
     send(t, POINTS, own)
     out = send(t, CLOSING, pieces[2])
-    assert out["next"]["counted"] == [CLOSING] and "kept, not filed" in out["next"]["fix"][0]
+    assert out["next"]["counted"] == [CLOSING] and doubts(out) == [1]
     assert own not in read(t, "feedback.md")
-    assert sure(t, POINTS)["phase"] == "saving"
+    assert as_printed(t, out, "the learner has %s in it" % POINTS)["phase"] == "saving"
     assert read(t, "feedback.md") == joined([pieces[0], pieces[2], own])
 
 
@@ -444,8 +474,116 @@ def test_a_word_on_one_piece_does_not_file_a_reply_given_as_another(t):
     send(t, CLOSING, reply)
     out = sure(t, POINTS)
     assert out["next"]["counted"] == [POINTS] and reply not in read(t, "feedback.md")
+    t.turn("--sent", "--reply", "1")
     assert send(t, CLOSING, pieces[2])["phase"] == "saving"
     assert read(t, "feedback.md") == joined([pieces[0], pieces[2]])
+
+
+@pytest.mark.parametrize("copies_on", [False, True])
+@pytest.mark.parametrize("first", [1, 2])
+def test_two_texts_in_doubt_are_both_settled_and_neither_is_lost(
+    tmp_path, request, copies_on, first
+):
+    """One question in the examiner's own words, then all the rest in one message: the second text took
+    the place of the first without a word, and the round was saved without that question's feedback."""
+    chat = request.getfixturevalue("chatting") if copies_on else None
+    t = round_of(tmp_path, "no_case")
+    drafted(t, marked)
+    names, pieces = pieces_of(t, "no_case"), texts(t)
+    own = "**%s** In my own words: a made-up rule, told as one tells it to a friend." % names[2]
+    rest = "\n\n".join(pieces[:2] + pieces[3:])
+    if chat:
+        chat.sent(own, "08:32")
+    out = send(t, names[2], own)
+    assert out["next"]["counted"] == [] and doubts(out) == [1]
+    if chat:
+        chat.sent(rest, "08:34")
+    out = t.turn("--sent", *(["--as-sent"] if chat else []), input=rest)
+    assert out["next"]["counted"] == [] and doubts(out) == [1, 2]
+    for out in (t.turn(), t.turn("--label", "notes", input="Reading.")):  # each, on every call
+        assert doubts(out) == [1, 2]
+    # nothing of either piece is counted without its text
+    for name in (names[2], names[0]):
+        r = sure(t, name, ok=False)
+        assert r.returncode == 2 and "so nothing is counted: text 1, " in r.stdout
+    of_rest = "it is %s and no more" % ", ".join(names[:2] + names[3:])
+    of_own = "the learner has %s in it, in other words" % names[2]
+    for n, what in enumerate([of_own, of_rest] if first == 1 else [of_rest, of_own]):
+        out = as_printed(t, t.turn(), what)
+        assert out["phase"] == ("saving" if n else "feedback")
+        assert n or doubts(out) == [3 - first]  # the other keeps its number
+    assert read(t, "feedback.md") == joined([own, rest] if first == 1 else [rest, own])
+    transcript = to_close(t)[0]["transcript"]
+    assert own in transcript and rest in transcript
+
+
+def test_a_text_in_doubt_is_kept_while_the_rest_is_filed_as_the_whole(t):
+    """Every piece is counted by a text that reads as the whole: the round still waits for the other."""
+    drafted(t)
+    pieces, own = texts(t), "The two points in my own words, which the learner has read."
+    send(t, POINTS, own)
+    out = t.turn("--sent", "--at", at("08:36"), input="\n\n".join(pieces))
+    assert out["phase"] == "feedback" and out["next"]["counted"] == NAMES and doubts(out) == [1]
+    assert out["next"]["then"] == "turn" and "goes on to the save" in out["next"]["send"]
+    out = as_printed(t, out, "the learner has %s in it" % POINTS)
+    assert out["phase"] == "saving" and read(t, "feedback.md") == joined(pieces + [own])
+
+
+def test_a_number_that_is_settled_or_was_never_given_is_refused(t):
+    drafted(t)
+    pieces = texts(t)
+    send(t, STEPS, "No title here.")
+    send(t, POINTS, "Nor here.")
+    t.turn("--sent", "--reply", "1")
+    for bad in (["--piece", STEPS, "--sure", "1"], ["--reply", "1"], ["--reply", "3"]):
+        r = t.turn("--sent", *bad, ok=False)
+        assert r.returncode == 2 and "is in doubt" in r.stdout and "text 2, " in r.stdout
+    r = t.turn("--sent", "--piece", POINTS, "--sure", "2", input="Another text.", ok=False)
+    assert r.returncode == 2 and "give another text without it" in r.stdout
+    r = t.turn("--sent", "--piece", POINTS, "--reply", "2", ok=False)
+    assert r.returncode == 2 and "is no piece" in r.stdout
+    assert doubts(t.turn()) == [2] and not os.path.exists(t.p("feedback.md"))
+    assert send(t, STEPS, pieces[0])["next"]["counted"] == [STEPS]
+
+
+@pytest.mark.parametrize("name", ["feedback.md", "times.json"])
+def test_a_text_in_doubt_is_not_lost_when_its_filing_is_cut_short(t, name):
+    from test_feedback_wait import cut_short
+
+    drafted(t)
+    pieces, own = texts(t), "The steps in my own words."
+    send(t, STEPS, own)
+    cut_short(t, name, "--sent", "--piece", STEPS, "--sure", "1", text="")
+    assert doubts(t.turn()) == [1]
+    assert sure(t, STEPS, "1")["next"]["counted"] == [STEPS]
+    for name, text in zip(NAMES[1:], pieces[1:]):
+        out = send(t, name, text)
+    assert out["phase"] == "saving" and read(t, "feedback.md") == joined([own] + pieces[1:])
+
+
+@pytest.mark.parametrize("copies_on", [False, True])
+def test_a_draft_that_lost_its_piece_lines_lets_nothing_write_over_the_log(t, request, copies_on):
+    """The text was taken for the whole, and stood in the log in place of what had gone out."""
+    chat = request.getfixturevalue("chatting") if copies_on else None
+    drafted(t)
+    pieces = texts(t)
+    if chat:
+        chat.sent(pieces[0], "08:32")
+    send(t, STEPS, pieces[0])
+    cut = read(t, "draft.md")
+    t.write("draft.md", re.sub(r"<!-- piece: .*? -->\n", "", cut))
+    if chat:
+        chat.sent(pieces[1], "08:34")
+    for how in ([], ["--piece", POINTS], ["--piece", POINTS, "--sure"]):
+        r = t.turn("--sent", *how, input=pieces[1], ok=False)
+        assert r.returncode == 2 and "nothing was filed" in r.stdout and "Run `turn`" in r.stdout
+        assert read(t, "feedback.md") == pieces[0] + "\n"
+    out = t.turn()  # drafted again, with its lines
+    assert read(t, "draft.md") == cut and out["next"]["send"].startswith(POINTS)
+    assert not chat or not any(n.endswith(".aside") for n in chat.names())
+    for piece in written(t)[1:]:
+        out = send(t, *piece)
+    assert out["phase"] == "saving" and read(t, "feedback.md") == joined(pieces)
 
 
 def test_a_word_with_no_text_is_no_feedback_where_none_was_given(t):
@@ -459,7 +597,9 @@ def test_sure_is_refused_where_no_piece_of_the_final_feedback_waits(t):
     assert t.turn("--sure", ok=False).returncode == 2
     to_marking(t)
     r = t.turn("--sent", "--sure", input="x", ok=False)
-    assert r.returncode == 2 and "--sure is your word" in r.stdout
+    assert r.returncode == 2 and "--sure and --reply are your word" in r.stdout
+    assert t.turn("--sent", "--reply", "1", ok=False).returncode == 2
+    assert t.turn("--reply", "1", ok=False).returncode == 2
     t.write("round.json", missed(t.read_json("round.json")))
     t.turn()
     send(t, STEPS, texts(t)[0])
@@ -479,12 +619,16 @@ def test_closing_parts_without_the_prompt_do_not_end_the_feedback_by_themselves(
     live = "**Remember**\n\nOne made-up rule.\n\n**Til umhugsunar**\n\nHve vel? (1 til 5)"
     out = send(t, CLOSING, live)
     assert out["phase"] == "feedback" and out["next"]["counted"] == [] and not saved(t)
-    assert way_on(CLOSING) in out["next"]["fix"][0]
-    if way == "prompt":
-        out = send(t, CLOSING, live + "\n\n" + PROMPT)
+    if way == "prompt":  # another text: the first is still to be settled
+        assert doubts(send(t, CLOSING, live + "\n\n" + PROMPT)) == [1]
+        out = t.turn("--sent", "--reply", "1")
         live += "\n\n" + PROMPT
+        assert out["phase"] == "saving" and read(t, "feedback.md") == joined(pieces[:2] + [live])
+        return
+    if way == "sure":
+        out = as_printed(t, out, "the learner has %s in it, in other words" % CLOSING)
     else:
-        out = sure(t, CLOSING) if way == "sure" else send(t, CLOSING, live)
+        out = send(t, CLOSING, live)
     assert out["phase"] == "saving" and out["next"]["counted"] == [CLOSING]
     assert read(t, "feedback.md") == joined(pieces[:2] + [live])
 
@@ -500,7 +644,7 @@ def test_a_prompt_in_other_words_from_its_copy_ends_the_round_on_the_examiners_w
     chatting.sent(live, "08:36")
     out = t.turn("--sent", "--piece", CLOSING, "--as-sent")
     assert out["phase"] == "feedback" and out["next"]["counted"] == []
-    assert sure(t, CLOSING)["phase"] == "saving"
+    assert sure(t, CLOSING, "1")["phase"] == "saving"
     assert read(t, "feedback.md") == joined(pieces[:2] + [live])
     assert stamp(t)["complete_at"].startswith("2026-11-01T08:36:")
 
@@ -555,7 +699,7 @@ def test_a_question_without_a_kit_that_the_message_does_not_name_is_still_owed(t
     out = t.turn("--sent", input="**Q1** right.\n\n" + PROMPT)
     assert out["phase"] == "feedback" and out["next"]["counted"] == []
     assert "does not read as Q2." in out["next"]["fix"][0]
-    out = sure(t, "Q1,%s" % CLOSING)  # what it does hold
+    out = as_printed(t, out, "it is Q1, %s and no more" % CLOSING)  # what it does hold
     assert out["next"]["counted"] == ["Q1", CLOSING] and out["next"]["then"] == PIECE + "Q2"
     assert send(t, "Q2", "**Q2** right.")["phase"] == "saving"
 
@@ -589,8 +733,12 @@ def test_a_text_headed_by_another_question_is_not_taken_for_the_one_it_is_given_
     send(t, names[0], pieces[0])
     out = send(t, names[1], pieces[2])
     assert out["next"]["counted"] == [] and stamp(t)["names"] == names[:1]
-    out = send(t, names[2], pieces[2])
-    assert out["next"]["counted"] == [names[2]] and out["next"]["then"] == PIECE + names[1]
+    out = send(t, names[2], pieces[2])  # given again under its own name: in doubt no more
+    assert (
+        doubts(out) == []
+        and out["next"]["counted"] == [names[2]]
+        and out["next"]["then"] == PIECE + names[1]
+    )
     assert read(t, "feedback.md") == joined([pieces[0], pieces[2]])
 
 
@@ -603,8 +751,7 @@ def test_an_item_rewritten_beside_another_is_counted_on_the_examiners_word(tmp_p
     both, given = pieces[1] + "\n\n**%s** In my own words." % names[2], ",".join(names[1:3])
     out = send(t, given, both)
     assert "does not read as %s." % names[2] in out["next"]["fix"][0]
-    assert way_on(given) in out["next"]["fix"][0]
-    out = sure(t, given)
+    out = as_printed(t, out, "the learner has %s in it too, in other words" % names[2])
     assert out["next"]["counted"] == names[1:3] and out["next"]["then"] == PIECE + CLOSING
     assert read(t, "feedback.md") == joined([pieces[0], both])
 

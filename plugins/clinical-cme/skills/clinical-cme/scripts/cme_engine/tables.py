@@ -210,7 +210,8 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent [--piece [NAME] [--sure] \\| --printed] [--as-sent] \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece [NAME] [--sure [N]] \\| --reply N \\| --printed] [--as-sent] "
+        "\\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
         "[--helper-tokens ID=N[,MS]]`",
@@ -242,9 +243,8 @@ COMMANDS = (
         "with `--label "
         "reflection` and closed by `turn` (`late_closing`, then `late_closed`: publish), and the "
         "next `turn` "
-        "starts the round with the options given, its first `say` line that the reflection is "
-        "saved, "
-        "`store.md` §6); with `--label` it files the learner's message on standard input (`--as-sent`, "
+        "starts the round as given, its first `say` line that the reflection is saved); "
+        "with `--label` it files the learner's message on standard input (`--as-sent`, "
         "or with `--sent`: the app's copy, ADR 0047) under that label, "
         "refused in one line (why, and the labels the phase takes) where the phase "
         "does not take "
@@ -270,8 +270,9 @@ COMMANDS = (
         'feedback, given up to "The case follows.", as `W/feedback_questions.md`, Stage 2 as '
         "`W/stage2.md`, "
         "the final feedback as `W/feedback.md` (`--piece`: a part of either, added, the phase held; of the "
-        "final one by name, as in `then`; `--sure`, no text: nothing of it is left to send; `counted`: the "
-        "pieces counted), and the time each went out noted (`sent`); with "
+        "final one by name, as in `then`; no text: `--sure N` files text N in doubt as it, `--reply N` says "
+        "that was a reply, `--sure` alone that nothing of it is left to send; `counted`: the pieces "
+        "counted), and the time each went out noted (`sent`); with "
         "neither "
         "it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its "
         "own command "
@@ -362,8 +363,7 @@ COMMANDS = (
         "`turn --prepare`, with `--deck '<json>'` while a round that rewrites "
         "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints "
         "the publish "
-        "set as it stands. Its one mark: `W/next/turn_prepare.json`, tied to the plan by its "
-        "checksum. `--helper-tokens ID=N`: a finished helper's id (`helpers`) and tokens (`state_usage.md`).",
+        "set as it stands. `--helper-tokens ID=N`: a finished helper's id (`helpers`) and tokens (`state_usage.md`).",
     ),
     (
         "`request-card --work W`",

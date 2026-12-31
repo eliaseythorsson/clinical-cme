@@ -274,12 +274,17 @@ with every mark and cause in, and puts a `piece` line where each piece begins.
   "**Q2:**" was taken for the whole of Q2, and a prompt in slightly other words held the round for good.
 - **The text is only checked, and one in doubt is kept apart.** A question needs its heading and most of what
   was prepared for it, the case's parts their title or as much, the closing parts the prompt. A text that
-  lacks this is kept in `times.json` (`in_doubt`), in no log and counted for nothing, and is named on every
-  call. The same text a second time, or `--sure` with no text, files it as what it was given as.
+  lacks this is kept in `times.json` (`in_doubt`), in no log and counted for nothing. It has a number of its
+  own that no other text gets, and every call names it until it is settled in one of three ways, each with
+  its own command: it is the piece (`--piece Q2 --sure 1`), it was a reply to the learner (`--reply 1`), or
+  the same text is given again (the same way twice files it). One slot for one text lost the first of two
+  without a word (the third review), so it is a list, and the save waits for every text in it.
 - **The save waits for every piece, and the way to it is always printed.** For the piece that is due, `next`
   says what to do when nothing of it is left to send (it went out in a text given before, or the examiner
-  rightly dropped all of it, `grading.md` §2.3): `--sure`, with no text. That is the examiner's word, so it
-  is never false for want of another choice. Every filing prints what it counted (`counted`).
+  rightly dropped all of it, `grading.md` §2.3): `--sure` without a number, refused while a text given as
+  that piece is in doubt. Every filing prints what it counted (`counted`).
+- **A draft without its `piece` lines after a piece went out** takes no text: it would be filed as the whole,
+  over what the log holds. `turn` drafts it again.
 - **From the app's copies the engine files only a whole final feedback.** Any other copy may be a piece or a
   reply: it is named with its time and its first words, and `--piece <name> --as-sent --at <time>` files it.
 - **What was filed is never added again**: a piece given twice, or the pieces before inside the whole, a slip

@@ -484,9 +484,10 @@ def run(E, args):
         E.die("give --label or --sent, not both")
     if getattr(args, "piece", False) and not args.sent:
         E.die("--piece goes with --sent: a part of the feedback sent ahead of the rest")
-    sure = getattr(args, "sure", False)  # on a piece of the final feedback, no text needed (#928)
+    # the examiner's word on a piece of the final feedback, no text needed (#928)
+    sure = getattr(args, "sure", False) is not False or getattr(args, "reply", None) is not None
     if sure and not args.sent:
-        E.die("--sure goes with --sent: your word that a piece of the final feedback is out")
+        E.die("--sure and --reply go with --sent: your word on a piece of the final feedback")
     printed = getattr(args, "printed", False)
     if printed and (not args.sent or getattr(args, "piece", False)):
         E.die(
