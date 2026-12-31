@@ -29,8 +29,9 @@ SIDE_KEY = "side"
 
 def side_searches(folder, sealed):
     """What the part `sealed` of the round prepared in `folder` took from searches of the whole bank:
-    {"searches": [{"find", "found"}], "other_branches": the ids it cites of claims a search found
-    under a sub-topic that no item of the part has}, None when there was no search for it."""
+    {"searches": [{"find", "found"}], "demands": [{"demand", "found"}], what the bank was asked to hold
+    against (left out when nothing), "other_branches": the ids it cites of claims a search found under
+    a sub-topic that no item of the part has}, None when there was no search for it."""
     path = os.path.join(folder, CLAIMS_FOUND_FILE)
     try:
         doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
@@ -38,10 +39,11 @@ def side_searches(folder, sealed):
     except ValueError:
         return None
     mine = [n for n, it in enumerate(items, 1) if checks_slot_part(it.get("slot")) == sealed]
-    searches = {}
-    for s in doc.get("searches") or []:
-        if s.get("item") in mine:  # the same words again: as the bank last answered
-            searches[s["find"]] = {"find": s["find"], "found": s["found"]}
+    searches, demands = {}, {}
+    for some, key in ((searches, "find"), (demands, "demand")):
+        for s in doc.get("searches" if key == "find" else "demands") or []:
+            if s.get("item") in mine:  # the same words again: as the bank last answered
+                some[s[key]] = {key: s[key], "found": s["found"]}
     bank = checks_bank_claims(folder)
     found = {c["id"]: c for c in checks_found_claims(folder) if bank.get(c["id"]) == c}
     own = {claims_item_subtopic(items[n - 1]) for n in mine}
@@ -50,23 +52,29 @@ def side_searches(folder, sealed):
         for cid in checks_cited(folder, sealed)
         if cid in found and str(found[cid].get("point")).split("#")[0] not in own
     ]
-    if not searches and not other:
+    if not searches and not demands and not other:
         return None
-    return {"searches": list(searches.values()), "other_branches": sorted(other)}
+    out = {"searches": list(searches.values()), "other_branches": sorted(other)}
+    return dict(out, demands=list(demands.values())) if demands else out
 
 
 def live_claims(work):
     """What the examiner searched for and used while grading (issue #804): {"searches": [{"find",
-    "ids"}], "ms": the time they took together, "used": [{"id", "why", "source_line"}]}, None
-    without a search. A claim noted twice stands as last noted."""
-    searches, ms, used = [], 0, {}
+    "ids"}], "demands": [{"demand", "subtopic", "ids"}] (left out when none), "ms": the time they
+    took together, "used": [{"id", "why", "source_line"}]}, None without a search. A claim noted
+    twice stands as last noted."""
+    searches, demands, ms, used = [], [], 0, {}
     for x in live_searches(work):
         if "used" in x:
             used[x["used"]] = {"id": x["used"], "why": x["why"], "source_line": x["source_line"]}
         else:
             searches += [{"find": s["find"], "ids": s["ids"]} for s in x["searches"]]
+            demands += x.get("demands") or []
             ms += x["ms"]
-    return {"searches": searches, "ms": ms, "used": list(used.values())} if searches else None
+    if not searches and not demands:
+        return None
+    out = {"searches": searches, "ms": ms, "used": list(used.values())}
+    return dict(out, demands=demands) if demands else out
 
 
 def unnamed_sources(live, sent):
@@ -84,8 +92,10 @@ def unnamed_sources(live, sent):
 def claims_used(parts, graded, live=None):
     """The session document's `claims_used`, None with nothing to say: of the parts of the round
     as recorded (`graded`: their sealed files), `other_branches`, how many claims from other
-    branches they cite, and `side_searches`, the author's searches; and `live` (live_claims).
-    `parts`: the round's own (ROUND_CLAIMS_FILE), or None."""
+    branches they cite, `side_searches`, the author's searches, and `demands`, what the author had
+    the bank searched against (left out when nothing); and `live` (live_claims). A demand is apart:
+    one that nothing limits names no subject the bank lacks (claims_wanted.py). `parts`: the round's
+    own (ROUND_CLAIMS_FILE), or None."""
     while_grading = {"live": live} if live else {}
     sides = [
         part[SIDE_KEY]
@@ -96,4 +106,6 @@ def claims_used(parts, graded, live=None):
         return while_grading or None
     ids = {cid for s in sides for cid in s.get("other_branches") or []}
     searches = {x["find"]: x for s in sides for x in s.get("searches") or []}
-    return dict(while_grading, other_branches=len(ids), side_searches=list(searches.values()))
+    demands = {x["demand"]: x for s in sides for x in s.get("demands") or []}
+    out = dict(while_grading, other_branches=len(ids), side_searches=list(searches.values()))
+    return dict(out, demands=list(demands.values())) if demands else out

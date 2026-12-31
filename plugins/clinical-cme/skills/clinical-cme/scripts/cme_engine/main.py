@@ -26,8 +26,10 @@ from . import (
     claims,
     claims_bundle,
     claims_checks,
+    claims_cues,
     claims_format,
     claims_index,
+    claims_limits,
     claims_offer,
     claims_search,
     claims_signing,
@@ -489,7 +491,9 @@ MODULES = (
     bank_own,
     bank_move,
     claims,
+    claims_cues,
     claims_index,
+    claims_limits,
     claims_search,
     claims_checks,
     claims_used,
@@ -695,6 +699,7 @@ def build_parser():
     s = command("claims-search", cmd_claims_search)
     s.add_argument("--find", action="append")
     s.add_argument("--fact", action="append")
+    s.add_argument("--demand", action="append")
     s.add_argument("--item", type=int)
     s.add_argument("--plan")
     s.add_argument("--subjects")
