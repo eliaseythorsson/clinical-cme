@@ -103,6 +103,8 @@ _STOP_VERBS = _set_of(
     "stop hold withhold discontinue pause omit interrupt cease withdraw wean taper deprescribe"
     " delay defer postpone"
 )
+# said of a drug, these ask for a measurement, whatever a claim calls it
+_MEASURED = _set_of("level levels concentration concentrations monitoring measurement trough assay")
 # what these are done with is no treatment
 _TEST_VERBS = _set_of("measure check screen monitor test scan count calculate look")
 # after these the thing asked for follows a preposition: `refer for`, `switch to`
@@ -127,7 +129,8 @@ _EMPTY = _set_of(
     " right appropriate needed further one two three four five six seven eight nine ten twelve every"
     " least most second third half another same late soon still also few many several units"
     " whether settle decide judge determine clarify establish verify evaluate assess guide steer"
-    " tell answer question help helps aim aims purpose order"
+    " tell answer question help helps aim aims purpose order morning evening night noon midnight"
+    " bedtime bedside"
 )
 _ROLE_RE = re.compile(
     r"^\s*(?:the |an? )?(?:[\w-]+ ){0,2}?(?:decision|reason|element|step|action|plan|answer|test"
@@ -313,6 +316,12 @@ def _asked_as(words):
             forms += folded_words(w.low[:-1])
         out = [p + (f,) for p in out for f in forms][:8]
     return [p for p in out if sayable(p)]
+
+
+def _is_thing(word):
+    """Whether a word that the list files under a disease names a drug, a test or a procedure."""
+    word = word[:-1] if word.endswith("s") else word
+    return bool(_THING_RE.search(word) or _ACTION_LABEL_RE.search(word))
 
 
 def limit_condition(label):
@@ -529,7 +538,7 @@ def demand_parts(text, names):
 # that names other patients only is left out, unless it shares more of the demand.
 
 LIMITS_TOP = 5
-LIMIT_LOOK = 150  # claims read for each thing asked for
+LIMIT_LOOK = 400  # claims read for each thing asked for
 LIMIT_LOOK_NONE = 50  # and of those that say it of any drug
 LIMIT_FEW = 10  # claims with a plain word that make it rare in any bank, however small
 LIMIT_CHECKED = (
@@ -721,9 +730,10 @@ def _comes_with(read, first):
         return not (word in _WITH and before in _CARRIES)
 
     inside = {i for a, b, _ in read.spots if b < first for i in range(a, b + 1)}
+    acts = {i for a, b, _ in read.spots if a in read.acts for i in range(a, b + 1)}
     while k >= 0 and first - k < 8 and not apart(k):
-        if low[k] in _OPENS_CLAUSE:
-            return False
+        if low[k] in _OPENS_CLAUSE or (low[k] in _BRINGS_IN and k + 1 in acts and k + 1 < first):
+            return False  # `on statins CK needs no check`: it brings in the statins
         if low[k] in _BRINGS_IN:
             return brings_in(k)
         if low[k] == "of":  # days of X: what brings the days in
@@ -1036,12 +1046,14 @@ class LimitSearch:
         for p in out:
             p.own = bool(
                 (p.condition and case.own & set(p.labels))
-                or (case.own & set(p.under) and not _THING_RE.search(p.words[-1].raw.rstrip("s")))
+                or (case.own & set(p.under) and not _is_thing(p.words[-1].low))
                 or (not p.labels and not p.under and {w.stem for w in p.words} <= case.words)
             )
             labels = p.labels + self.names.index.below(p.labels)
             p.held = self.holding(self.names.phrases(labels) if labels else _asked_as(p.words))
             p.weight = min(6, max(1, (self.bank.total // max(1, len(p.held))).bit_length()))
+            if not labels and p.words[0].low in _MEASURED:  # `the vancomycin level`
+                p.held, p.weight = self.holding([(w,) for w in sorted(_MEASURED)]), 6
             if p.labels and not p.condition:  # `anticoagulant` counts for a demand on apixaban
                 over = [
                     x
@@ -1223,7 +1235,7 @@ class LimitSearch:
             if part.general and asked.telling and not any(n in p.held for p in asked.telling):
                 # the general word alone: only what limits it as such, not another use of it
                 other = read.low[first - 1] if first else ""
-                if how != "own" or worth < LIMIT_WORTH[2][0] or other in _ORGANS:
+                if how != "own" or worth < LIMIT_WORTH[3][1] or other in _ORGANS:
                     continue
                 worth -= LIMIT_ALONE
             score = near[1] + extra + LIMIT_NAMED[how] + worth

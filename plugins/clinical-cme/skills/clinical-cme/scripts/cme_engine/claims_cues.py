@@ -443,7 +443,14 @@ CUES = (
         r" (?:no|little|limited|doubtful|uncertain|questionable|unproven|unclear) (?:[\w-]+ )?"
         r"(?:use|value|benefit|help|significance)\b",
     ),
-    ("says little", 3, BEFORE, 10, "say says said tell tells told", r" (?:very )?little\b"),
+    (
+        "says little",
+        3,
+        BEFORE,
+        10,
+        "say says said tell tells told help helps helped",
+        r" (?:very )?little\b",
+    ),
     (
         "adds little",
         3,
@@ -451,6 +458,14 @@ CUES = (
         12,
         "add adds added give gives gave bring brings offer offers offered provide provides provided",
         r" (?:very )?(?:little|nothing|no)\b(?! (?:[\w-]+ )?(?:contra|absolute|response|harm|risk|restriction))",
+    ),
+    (
+        "needs no check",
+        3,
+        BEFORE,
+        6,
+        "need needs require requires",
+        r" no (?:[\w-]+ )?(?:monitoring|measur\w+|check\w*|test\w*|follow-up|repeat\w*|control\w*)\b",
     ),
     ("needs no", 3, AFTER, 8, "need needs needed require requires", r" (?:no|not)\b"),
     ("left out", 3, EITHER, 8, "leave leaves leaving left", r"(?: [\w-]+){0,4}? out\b"),
