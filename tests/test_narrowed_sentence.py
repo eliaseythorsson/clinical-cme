@@ -522,6 +522,28 @@ def test_a_sentence_on_a_wrong_claim_stands_when_the_checker_says_the_page_bears
     assert "**Status:** overstated" in at and "**Blocks:** Q1.1 teach" in at
 
 
+def test_a_sentence_keeps_its_words_without_the_claim_that_does_not_hold_it(tmp_path):
+    """`unsupported` is also a sentence with a claim too many. One that says more than its claims says
+    it still with fewer of them."""
+    w = written(tmp_path, claim("qc3", statement="Rust is brown."))
+    was = "Widgets are tuned by hand [qc1, qc3]."
+    put(w, "Q1.1 teach", "Widgets hum [qc1]. " + was)
+    put(w, "Q1 decisive", "Widgets hum [qc1]. Rust spreads by hand [qc1, qc3].")
+    result = kept(
+        w,
+        findings=[
+            finding("unsupported", "Q1.1 teach", was, "Widgets are tuned by hand [qc1]."),
+            finding(
+                "overstated", "Q1 decisive", "Rust spreads by hand.", "Rust spreads by hand [qc3]."
+            ),
+        ],
+    )
+    assert result["checks"]["findings"] == {} and result["checks"]["cut"] == 1
+    kit = unpacked(w)["files"][QUESTIONS]
+    assert block_text(kit, "Q1.1 teach") == "Widgets hum [qc1]. Widgets are tuned by hand [qc1]."
+    assert block_text(kit, "Q1 decisive") == "Widgets hum [qc1]."
+
+
 def test_a_number_on_a_wrong_claim_stands_only_where_its_page_or_another_claim_has_it(tmp_path):
     """The first is repeated as it is, though the checker read another number on the page."""
     w = written(

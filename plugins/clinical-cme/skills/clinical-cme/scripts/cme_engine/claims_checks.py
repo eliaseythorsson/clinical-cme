@@ -1297,6 +1297,7 @@ def checks_cut(folder, sealed, claims=None, wrong=None, author=(), lines=None):
         found.append(
             {
                 "cut": (x["kind"], item, checks_text(block), sentence),
+                "kind": x["kind"],
                 "block": block,
                 "sentence": sentence,
                 "narrowed": finding_text(x, "narrowed"),

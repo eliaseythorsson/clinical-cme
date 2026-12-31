@@ -68,13 +68,13 @@ key's prose or an item-level finding, `card <fact key>` for a card.
 
 **`narrowed`: a teaching sentence is mended from your line, and nobody reads it after you.** For an
 `unsupported` or `overstated` one in a `teach`, `decisive`, `differential` or `deeper` block, give the same
-sentence saying **less**, with its claim ids: a qualifier that its claims or the page have is put back,
-a word of rank, a figure or a half that they do not hold left out. Never a correction or a new fact:
-where the page says otherwise, give none, and the engine takes the sentence out. So it does when
-yours has a number, a unit, a claim id, a no or not that the sentence has not, or a word of rank that no
-sound claim it cites holds.
+sentence saying **less**, with the ids of the claims that hold it: a qualifier that its claims or the page
+have is put back, a word of rank, a figure or a half that they do not hold left out. Never a correction or
+a new fact: where the page says otherwise, give none, and the engine takes the sentence out. So it does
+when yours has a number, a unit, a claim id, a no or not that the sentence has not, or a word of rank that
+no sound claim it cites holds.
 
 A finding of the first six kinds, `solver_disagrees` or `second_answer` sends the round back to the
-author once, but not a teaching sentence or a card beyond its claims (the card is held back). After the
-re-check (never a second send-back), and for the other three at once, each finding is shown to the
-examiner beside its block. Never to the learner.
+author once, but not a teaching sentence or a card beyond its claims (held back). After the re-check
+(never a second send-back), and for the other three at once, each finding is shown to the examiner beside
+its block. Never to the learner.

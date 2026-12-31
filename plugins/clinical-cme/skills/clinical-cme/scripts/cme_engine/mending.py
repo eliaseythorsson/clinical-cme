@@ -228,13 +228,14 @@ def narrowed_text(text):
     return text if _is_row(text) else line_sentences(text)[0].strip()
 
 
-def narrowing_refused(was, now, claims, wrong=None):
-    """Why `now` may not take the place of the sentence `was`, in a word, or None:
+def narrowing_refused(was, now, claims, wrong=None, kind=None):
+    """Why `now` may not take the place of the sentence `was` (a finding of `kind`), in a word, or None:
 
     form      not one plain sentence, or a table row of other columns; markup, a link, or words that
               read as an instruction, that the sentence has not
     same      it says what the sentence says, which was found to say too much. On a claim found WRONG it
-              may: the checker then says that the page bears the sentence out, if not the claim
+              may: the checker then says that the page bears the sentence out, if not the claim. And an
+              `unsupported` one may, without the claim that does not hold it
     claims    a claim id the sentence has not, none at all, or a fact without one
     figure    a number, a unit, how often or another amount the sentence has not (text_brings_figure); on a
               claim found WRONG, a number that neither the checker says its page has nor another cited one
@@ -252,10 +253,12 @@ def narrowing_refused(was, now, claims, wrong=None):
         theirs = {m.group(0).lower() for m in rx.finditer(said)}
         if any(m.group(0).lower() not in theirs for m in rx.finditer(says)):
             return "form"
-    on_wrong = [c for c in citation_ids(was) if c in wrong]
-    if not sentence_key(now) or (sentence_key(now) == sentence_key(was) and not on_wrong):
+    ids, on_wrong = citation_ids(now), [c for c in citation_ids(was) if c in wrong]
+    fewer = kind == "unsupported" and set(ids) < set(citation_ids(was))
+    if not sentence_key(now) or (
+        sentence_key(now) == sentence_key(was) and not (on_wrong or fewer)
+    ):
         return "same"
-    ids = citation_ids(now)
     if not ids or not set(ids) <= set(citation_ids(was)) or uncited_sentences(now):
         return "claims"
     if any(re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(c), says) for c in claims if _IS_ID(c)):
@@ -323,7 +326,7 @@ def _too_long(block, before, after):
 def mend(text, faults, claims, wrong=None):
     """A kit's text with the sentences that `faults` name mended, and what was done: [(the fault, the
     sentence that stands there now, or None: taken out, why its narrowed one was refused, or None)]. A
-    fault: {"block", "sentence", "narrowed"?}. One whose sentence is not there, or is all its block says
+    fault: {"block", "sentence", "narrowed"?, "kind"?}. One whose sentence is not there, or is all its block says
     and cannot be narrowed, is not in the list: nothing was done. Those to take out go first, so that a
     block keeps what can be narrowed. `claims`, `wrong`: as in narrowing_refused."""
     ready, done = [], []
@@ -332,7 +335,7 @@ def mend(text, faults, claims, wrong=None):
         if was is None:
             continue
         now = narrowed_text(f.get("narrowed"))
-        why = narrowing_refused(was, now, claims, wrong) if now else None
+        why = narrowing_refused(was, now, claims, wrong, f.get("kind")) if now else None
         ready.append((f, was, "" if why else now, why))
     for f, was, now, why in sorted(ready, key=lambda r: bool(r[2])):
         new = None
