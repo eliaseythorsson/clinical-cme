@@ -50,6 +50,7 @@ SIGNING_WAITS_SENT = "waits_sent"  # the ledger's `deck`: a checksum of that fil
 SIGNING_TEXTS = "texts"  # in SIGNING_KEY: signing_texts
 SIGNING_SETTLED = "settled"  # in SIGNING_KEY: the ids signing_settled took off, never kept anew
 SIGNING_TEXTS_MAX = 300
+SIGNING_BLOCKED = "blocked"  # in SIGNING_KEY: only the learner's word goes on from there
 SIGNATURES_COUNT = "deck/signatures"  # the page's own document of the count and the sum
 
 
@@ -252,6 +253,17 @@ def signing_here(st):
 def signing_state(st):
     got = st.get(SIGNING_KEY)
     return got if isinstance(got, dict) else {}
+
+
+def signing_blocked(st, on=None):
+    """Whether set-up stopped at entries that stand there (#842): no close asks for it again until the
+    learner has said so. `on`: set it, or lift it."""
+    state = {k: v for k, v in signing_state(st).items() if k != SIGNING_BLOCKED}
+    if on is not None and signing_state(st):
+        st[SIGNING_KEY] = state
+    if on:
+        st[SIGNING_KEY] = dict(state, **{SIGNING_BLOCKED: True})
+    return signing_state(st).get(SIGNING_BLOCKED) is True
 
 
 def signing_merged(st):

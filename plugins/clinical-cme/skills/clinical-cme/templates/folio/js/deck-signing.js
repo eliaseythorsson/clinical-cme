@@ -49,7 +49,8 @@ var DeckSigning = (function(){
                 standing: flat(c.standing) || null, statement: c.statement,
                 source: {title: String(s.title ?? ""), body: String(s.body ?? ""), year: Number.isInteger(s.year) ? s.year : null},
                 locator: String(c.locator ?? ""), url: String(c.url ?? ""),
-                fulltext_url: typeof c.fulltext_url === "string" ? c.fulltext_url : null, anchor: typeof c.anchor === "string" ? c.anchor : null});
+                fulltext_url: typeof c.fulltext_url === "string" ? c.fulltext_url : null, anchor: typeof c.anchor === "string" ? c.anchor : null,
+                ...(typeof c.type === "string" ? {type: flat(c.type)} : {})});   // the kind of document (#800); older cards have none
     }
     return out.length ? out : null;
   }

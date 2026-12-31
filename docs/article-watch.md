@@ -41,5 +41,7 @@ the private bank; `T` the folder with the tools: `article_watch.py`, `library_ar
 **Read again.** `python3 $T/article_watch.py due $K` lists the claims still due. Claims weekly gives them
 to its audit reader before the sample: the claim's page, and the notice itself (`notice`, by
 `fetch_source.py pmid:<notice>`), since the library may hold the article as it was before the
-correction. A claim the correction changes gets a reading that disagrees. An agreeing or disagreeing
+correction. A claim the correction changes gets a reading that disagrees; when it is then corrected, its
+`locator` names the notice (`<place>, with the publisher's correction, pmid:<notice>`), so that the next
+reader reads both. An agreeing or disagreeing
 reading of a later day takes it off the list; one of the same day may have been made before.

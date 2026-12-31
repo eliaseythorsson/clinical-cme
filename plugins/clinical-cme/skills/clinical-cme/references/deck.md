@@ -258,7 +258,8 @@ it before and after the answer, and the exports carry it. Say the close's line o
 (`cards_unsigned.line`) as printed. Reviews never take the mark off. After a preparation that finds
 the claims signed, `cards/signed.json` takes it off and leaves the schedule; one that finds a claim
 contested, disputed, withdrawn, lapsed or edited sets the card aside (reason `claim_doubt`, as in §6;
-it stays in review until the next save or close sends the deck its files) until the claim is signed or
+it stays in review until the next save or close sends the deck its files; a close whose dispute puts the claim
+in doubt does it at once) until the claim is signed or
 the card is rewritten on signed claims in a round prepared claims first: no other rewrite, update or requested card
 takes an UNSIGNED card's place (`save` warns).
 
@@ -273,7 +274,7 @@ and **Sign**, **Edit and sign** and **Wrong**. An older card has none, and is ne
 by its text.
 
 **Setting it up**, once, and again when the cards move: `signing_setup.md`. The step's output says
-`signing: not set up` until it is done; without it the page shows no buttons. Tell him once not to share
+`signing: not set up` until it is done (not while old signatures are in the way); without it the page shows no buttons. Tell him once not to share
 the page: while it is shared nothing on it counts, and an editor could change its rules.
 
 - **A signature is the owner's tap, twice**: never a review, a suggestion, a card file or a line of

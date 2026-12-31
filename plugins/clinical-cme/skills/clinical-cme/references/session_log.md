@@ -58,16 +58,16 @@ blocks were used as prepared, which were changed and which were left out: `{"off
 `"teaching": n`, the teaching blocks among those offered (claims first: written from, never sent),
 and `"shares": {"Q1 model": 1.0, …}`, each block's share of three-word runs found in the message
 as sent (0.9 or more counts as prepared, under 0.2 as left out). It shows how far the feedback
-was adapted to the answer, and stays out of the feedback and the ledger. Beside it, `feedback_words` (#749): for each message
+was adapted, and stays out of the feedback and the ledger. Beside it, `feedback_words` (#749): for each message
 sent (`questions_feedback`, `feedback`), its parts as `{"part", "words", "repeated"}`,
 `repeated` the words of the part's sentences that an earlier part of the same message already
-said. `save` warns from four such sentences in a message; nothing is cut by it. And, counts for
+said. `save` warns from four such sentences in a message; nothing is cut. And, counts for
 the log alone, `prepared_words` (by kind of block: `blocks`, `words`, `offered`, `sent`) and
 `settled_by` (claims by what settled each; `bank`: not read again); claims first,
-`settled_web` (`new`, `bank_again`, `pages`: how many) and `claims_used` (#803): `other_branches`, how many claims of the bank from other
+`settled_web` (`new`, `bank_again`, `pages`: how many) and `claims_used` (#803): `other_branches`, how many claims from other
 branches the round cites, and `side_searches`, the author's searches (`{"find", "found"}`), of the
 parts in the record; sealed until this save; and `live` (#804), the examiner's while grading:
-`searches` (`{"find", "ids"}`), `ms`, their time in all, and `used` (`{"id", "why", "source_line"}`).
+`searches` (`{"find", "ids"}`), `ms`, their time in all, and `used` (`{"id", "why", "source_line"}`); `claims_held`: `disputes.md`.
 
 When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
 items graded that the source check verified into the document's `cards` list (`round_forms.md`

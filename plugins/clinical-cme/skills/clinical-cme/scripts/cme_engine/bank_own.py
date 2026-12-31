@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """A round's reading of the learner's own claims bank, and what it leaves for it (ADR 0044)."""
 
+import hashlib
 import json
 import os
 import re
@@ -310,6 +311,23 @@ def signatures_leave(work, info, st, engine):
     st[SIGNING_KEY] = dict(state, carried=new["read"])
     signing_settled(st, [s.get("claim") for s in new["signatures"]])
     publish_json(work, rel, doc)
+    return True
+
+
+def disputes_leave(work, info, st, engine, rows):
+    """`finish-prepare` (#905): the disputes `rows` that no close filed (claims.disputes_unfiled) as one
+    more document for the learner's bank. None while a document waits: it may be one of these. Whether
+    the ledger changed."""
+    if not own_bank(st) or not rows or bank_unmerged(work, info, st):
+        return False
+    oid = hashlib.sha256(json.dumps(rows, sort_keys=True).encode("ascii")).hexdigest()[:16]
+    doc = {
+        "id": "dispute-" + oid,
+        "created": rows[0]["date"] + "T00:00:00Z",
+        "round": None,
+        "engine": engine,
+    }
+    publish_json(work, *bank_leave(st, dict(doc, disputed=rows)))
     return True
 
 

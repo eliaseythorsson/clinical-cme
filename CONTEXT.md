@@ -384,6 +384,16 @@ run's filing with a digest of exactly what the claim said (`exact`); two of them
 readings while the claim stands unchanged and undoubted (#840).
 _Avoid_: signature, confirmed claim
 
+**Words of a reading**:
+What a claim said when a reading was made of it: its statement, kind, place and source, told by their digest
+(`digest`; a mark is one too) or, without one, by the reading's day. A reading counts only for those (#906).
+_Avoid_: version, checksum
+
+**Departs from print**:
+Said of a claim whose value differs on purpose from what its page prints, taken for a slip; its locator gives
+both (`prints <A>, taken as <B>`). A publisher's own notice of correction is named instead where there is one (#906).
+_Avoid_: misprint claim, corrected claim (one that was changed to agree with its page)
+
 **Card rewrite**:
 A suspended card written again at a preparation for a fact key listed under `cards_rewrite`; an updated card of that key.
 _Avoid_: new card, correction

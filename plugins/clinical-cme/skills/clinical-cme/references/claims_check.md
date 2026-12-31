@@ -23,12 +23,10 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
 `anchor` (a few words copied from the page; none for a library claim).
 
 1. **Fetch every claim's `url`** with the reader your brief names, all in one parallel batch
-   (one call per page, however many claims it holds, with a `--find` for each claim's point:
-   six at most in a call, then a further call).
+   (one call per page, with a `--find` for each claim's point: six at most, then a further call).
    **Choose the words yourself**, as a page would name the condition, the drug or the test: never
    the statement's figure, and not only the `locator`'s or the `anchor`'s words, which lead back to
-   what the author read. The reader prints the page's headings and, whole, each section that holds
-   the words.
+   what the author read.
 2. **Read what the page says at the place, never what you expect it to say.** Find the section
    the `locator` names (or the passage round the `anchor`) and read what it says on the claim's
    point, with its figures and units, **before you look at the statement's figure, dose,
@@ -36,7 +34,7 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
    **Then read on, before you decide on a figure**, a dose or a threshold: every section the reader
    names as not printed, and those whose heading may hold its limits or conditions (maximum, kidney,
    liver, age, pregnancy, contraindications, interactions, a table's notes). In doubt, the whole
-   page. None of this asks the website again.
+   page.
 3. **Decide from the page alone**, never from memory, one verdict per claim:
    - `confirmed`: the page says what the statement says, figures, signs, units, patients and
      qualifiers included;
@@ -47,10 +45,17 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
    - `unreachable`: the reader's first line is not `read:`, or the page read is a sign-in, a
      browser check, a preprint or an error (`tried` says the line as it is, as `refused: <host>`; no mirror,
      cached copy or other shell command goes round it), or the place could not be found: only after
-     a search with other words, or the whole page (`NOT FOUND` is of your words, not of the page). Before
+     a search with other words, or the whole page. Before
      writing this, try one other route to the same document, all such claims in one batch: the
      regulator's own copy of a product text (EMA, DailyMed, eMC), `pmid:` or `doi:` for a
      paper, the society's own page of a guideline.
+   **A `locator` may say more than the place**, and what the claim then says is no misreading of the page:
+   - `<place>, with the publisher's correction, <notice>`: read the notice too (`pmid:` and `doi:` with
+     your reader). `confirmed`: the statement says what the page says once the notice is applied. The
+     notice could not be read: `unreachable`.
+   - `<place>, departs from print: prints <A>, taken as <B>`: `confirmed` only when the page does print A,
+     A cannot be meant (the document says B elsewhere, or no such dose, unit or ratio exists), and the
+     statement says B and that A is printed. A may be right, or something else is printed: `changed`.
 4. **Two claims of the list from different documents, both confirmed, that state the same fact**
    (same figure, direction and patients; a shared `fact` label is only a hint): add
    `"same_as": "<the other's id>"` to the later one's line. In doubt, or if the pages share an
