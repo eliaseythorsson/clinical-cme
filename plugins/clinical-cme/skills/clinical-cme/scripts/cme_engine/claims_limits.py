@@ -932,15 +932,19 @@ def _goes_on(read, first, cue):
 
 
 def _speaks_for(read, cue, end):
-    """Whether `stopping X` at `cue` is itself what the clause speaks against."""
-    return any(
-        c.start > end
-        and c.name != "stopped"
-        and c.strength > 1
-        and c.side != AFTER
-        and not read.parted(read.clauses, end, c.start)
-        for c in read.cues
-    )
+    """Whether `stopping X` at `cue` is itself what the clause speaks against: `stopping X is to be
+    avoided`, `no evidence for stopping X`."""
+    for c in read.cues:
+        if c.name == "stopped" or c.strength < 2:
+            continue
+        after = c.start > end and c.side != AFTER and not read.parted(read.clauses, end, c.start)
+        if after or (
+            c.end <= cue.start
+            and c.side != BEFORE
+            and not read.parted(read.clauses, c.end, cue.start)
+        ):
+            return True
+    return False
 
 
 # The item a demand belongs to. `own`: the labels of its condition, those under it included; `title`:
