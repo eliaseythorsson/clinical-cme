@@ -34,7 +34,7 @@ claim the folder already holds.
    (sign-in, error, browser check) or was refused gives no claim. **Fetch** means the reader
    your brief names, no other command that reaches the network; never go round a refusal (mirror,
    cached copy, other shell command): log it as `refused: <host>`.
-   **Read by section** (`--find`). Before writing a figure read on: what is named as not printed,
+   **Read by section** (`--find`). Read on before a figure: what is named as not printed,
    and where limits or conditions may stand (maximum, kidney, liver, age, pregnancy,
    contraindications, notes). After `NOT FOUND`: other words, then the whole page.
 3. **Write each new claim** as one JSON line in the output folder: into
