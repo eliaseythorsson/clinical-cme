@@ -34,7 +34,7 @@ def missed(form):
 
 
 def to_marking(t):
-    """A round played to the case's last answers (08:30), through `turn` alone."""
+    """A round played to its last answers (08:30 where it has a case), through `turn` alone."""
     out = t.begin("--at", at("08:00"))
     files = authored(t)
     for name, text in files.items():
@@ -46,9 +46,11 @@ def to_marking(t):
             out = t.turn("--sent", "--printed", "--at", at("08:02"), input="")
         elif p == "asked":
             out = t.turn("--label", "answer", "--at", at("08:10"), input="Q1 B sure\nQ2: LP")
-        elif p == "marking" and "case" not in [
-            i["key"] for i in t.read_json("round.json")["items"]
-        ]:
+        elif (
+            p == "marking"
+            and "sealed_case.md" in files
+            and "case" not in [i["key"] for i in t.read_json("round.json")["items"]]
+        ):
             t.write("round.json", fill(t.read_json("round.json")))
             out = t.turn("--at", at("08:11"))
         elif p == "questions_feedback":

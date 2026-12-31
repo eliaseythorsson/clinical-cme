@@ -256,7 +256,7 @@ first message a learner answered before it was filed) is now `scripts/turn_sent.
 - The two files ship together and neither runs alone; the helpers' briefs stay in `turn.py`,
   where the reading-load test reads them.
 
-## Note, 2026-12-31: the final feedback in pieces (#928)
+## Note, 2026-12-31: the final feedback in pieces (#928, #929)
 
 The questions' feedback goes out item by item, each item drafted once it is marked (#717). The final
 feedback now goes out in pieces too, but its draft is not made in parts: `draft` writes `draft.md` whole,
@@ -271,3 +271,9 @@ with every mark and cause in, and puts a `piece` line where each piece begins.
 - **The last piece ends it**, or a text that holds the reflection prompt; `save` refuses before that. A
   piece that a last message does not show is named, as an item of the questions' feedback is.
 - **One message stays possible**: the same draft, given to `turn --sent` whole.
+- **Every final message is cut** (#929): without a case, or with the case first, item by item, then the
+  closing parts; for a round the learner ended, what is left of the questions' feedback and the closing
+  parts, which alone are one piece and so are not cut. Here too every mark comes before the first piece,
+  where the questions ahead of a case are marked and drafted one at a time (#717): the message is the
+  round's only one, and it is not worth a second way to draft. If the first words come too late in such a
+  round, marking item by item is what is left to gain.

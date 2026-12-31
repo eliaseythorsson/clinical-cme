@@ -77,7 +77,7 @@ BLOCKS_LINE_RE = re.compile(r"^[ \t>*_`-]*Blocks[ \t*_`]*:[ \t*_`]*(.*)$", re.M 
 BLOCK_REF_RE = re.compile(r"\b(Q[1-9][0-9]?|case)(?:\.(\d+))?[ \t]+([a-z]+)\b", re.I)
 LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat|piece)\b|\[live:", re.I)
 
-# The final message in pieces (#928): its draft is written whole, with every mark and cause in, so its
+# The final message in pieces (#928, #929): its draft is written whole, with every mark and cause in, so its
 # words, its order and its `repeat` lines are those of one message. A `piece` line only says where it
 # is cut to be sent as it is written (`turn --sent --piece`); the log's copy is the pieces joined.
 PIECE_RE = re.compile(r"^<!-- piece: (.+) -->\n", re.M)
@@ -663,7 +663,7 @@ def write_draft(work, part, at=None):
             carried,
         )
     pieces = sum(1 for line in lines if PIECE_RE.match(line + "\n"))
-    if part != "case":  # one message
+    if not final or pieces < 2:  # one message: nothing of an ended round but its closing parts
         lines, pieces = [line for line in lines if not PIECE_RE.match(line + "\n")], 0
     lines.insert(glossary, _glossary_line(blocks, used))
     with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
@@ -1130,6 +1130,12 @@ ITEM_HEADING_RE = re.compile(
 def _headed(text):
     """The items headed in `text`, as key ids."""
     return ["Q" + n for n in ITEM_HEADING_RE.findall(text)]
+
+
+def items_headed(work, text, opening=False):
+    """The short questions headed in a part of the final feedback; in its `opening`, which reveals every
+    item, after the reveals."""
+    return _after_reveals(work, text, True) if opening else _headed(text)
 
 
 def feedback_unsent(work, keys):

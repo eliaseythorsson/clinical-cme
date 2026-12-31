@@ -30,6 +30,7 @@ HOOK = os.path.join(HOOKS, "round_copy.py")
 SESSION = "0f8e7d6c-1111-2222-3333-444455556666"
 NOTE = "<system-reminder>The user's time zone is Atlantic/Reykjavik. Sent 2026-11-01 08:10.</system-reminder>\n"
 TYPED = "turn --sent"
+FIRST_PIECE = "turn --sent --piece"  # `then` where the final feedback is drafted (#929)
 LONG = (
     "Lumbar puncture remains necessary after a normal scan once six hours have passed since the "
     "headache began, because the sensitivity of the scan falls with every hour that goes by."
@@ -352,7 +353,7 @@ def test_a_round_proves_its_copies_and_then_types_nothing_more(t, chatting):
     assert copies(t) == {"same": ["learner", "sent"], "typed": 1}
     t.write("round.json", fill(t.read_json("round.json")))
     t.write("kit_questions.md", "<!-- block: Q1 reveal -->\n%s\n<!-- /block -->\n" % LONG)
-    assert t.turn()["next"]["then"] == TYPED + " --as-sent"
+    assert t.turn()["next"]["then"] == FIRST_PIECE + " --as-sent"
     chatting.sent(SENT, "08:14")
     out = t.turn("--sent", "--as-sent")
     copied = out["next"]["copied"]  # shown, so that the examiner sees what was filed
@@ -381,7 +382,7 @@ def test_a_round_proves_its_copies_and_then_types_nothing_more(t, chatting):
 
 def test_without_the_hook_or_a_session_id_the_round_is_typed_as_before(t, chatting, monkeypatch):
     drafted = to_feedback(t, chatting, copy=False)
-    assert drafted["next"]["then"] == TYPED and copies(t) == {"typed": 1}
+    assert drafted["next"]["then"] == FIRST_PIECE and copies(t) == {"typed": 1}
     r = t.turn("--sent", "--as-sent", ok=False)
     assert (
         r.returncode == 2
@@ -407,7 +408,7 @@ def test_a_missing_copy_is_refused_and_the_round_goes_back_to_typing(t, chatting
     r = t.turn("--sent", "--as-sent", ok=False)
     assert r.returncode == 2 and "no copy" in r.stdout and "`turn --sent`" in r.stdout
     assert not os.path.exists(t.p("feedback.md")) and copies(t)["same"] == ["learner"]
-    assert t.turn()["next"]["then"] == TYPED
+    assert t.turn()["next"]["then"] == FIRST_PIECE
     t.turn("--sent", input=FEEDBACK)
     assert log(t, "feedback.md") == FEEDBACK
 
@@ -450,14 +451,14 @@ def test_a_typed_text_that_differs_is_filed_as_typed_and_proves_nothing(t, chatt
 
 def test_a_draft_with_nothing_to_know_the_feedback_by_is_typed(t, chatting):
     out = to_feedback(t, chatting, kit=False)
-    assert out["next"]["then"] == TYPED
+    assert out["next"]["then"] == FIRST_PIECE
     chatting.sent("One moment, I am checking.", "08:14")
     r = t.turn("--sent", "--as-sent", ok=False)
     assert "does not read as" in r.stdout and not os.path.exists(t.p("feedback.md"))
 
 
 def test_the_only_copy_waiting_is_not_filed_when_it_is_another_message(t, chatting):
-    assert to_feedback(t, chatting)["next"]["then"] == TYPED + " --as-sent"
+    assert to_feedback(t, chatting)["next"]["then"] == FIRST_PIECE + " --as-sent"
     chatting.sent(
         "One moment, I am checking one more source before I write this up for you.", "08:14"
     )

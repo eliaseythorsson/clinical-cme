@@ -29,6 +29,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   the same, every mark is set before the first piece is written, and the log holds the feedback as one message. A
   conversation that stops between two pieces goes on with the next one. Where the assistant cannot send while it works, you
   get one message as before. Your statistics give the time to the first words and to the last.
+- **A round without a case, or with the case first, gets its feedback in pieces too** (#929): item by item, then the
+  summary, the reading and the reflection prompt, in the order you know. A round you end early gets what is left of its
+  feedback the same way, with the line on the case.
 
 ## Page update 6.3.2
 

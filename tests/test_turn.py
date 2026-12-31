@@ -160,7 +160,7 @@ def test_a_questions_only_round_runs_start_to_close_through_turn_alone(t):
         "wait",
         "turn",
         "turn",
-        "turn --sent",
+        "turn --sent --piece",  # the feedback, item by item (#929); given whole here, as one message
         "turn",
         "wait",
         "turn",

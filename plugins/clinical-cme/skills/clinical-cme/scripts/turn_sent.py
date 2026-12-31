@@ -282,7 +282,7 @@ def feedback_piece(E, work, args, message, marking=False):
     return nxt
 
 
-# ---- the final feedback in pieces (#928): its draft is written whole and cut at its `piece` lines
+# ---- the final feedback in pieces (#928, #929): its draft is written whole and cut at its `piece` lines
 # (draft.py), so what is filed here, joined in order, is the one message it would have been
 
 # the reflection prompt as grading.md §3 words it, or a heading of its own
@@ -302,9 +302,26 @@ def final_left(E, work):
 
 def pieces_held(E, work, left, text):
     """Which of the pieces `left` a text plainly holds: the title of the case's steps or of its points,
-    the reflection prompt, or a finished block of the piece in its own words. A piece written wholly
-    live leaves no such sign, so one not found here may be in the text all the same."""
-    titles = {E.PIECE_CASE: E.STEPS_TITLE["case"], E.PIECE_POINTS: E.POINTS_TITLE}
+    the heading of a short question, the reflection prompt, or a finished block of the piece in its own
+    words. A piece written wholly live leaves no such sign, so one not found here may be in the text
+    all the same."""
+    if not left:
+        return []
+    signs, start = set(), text.find(E.STEPS_TITLE["case"].strip("*"))
+    if start >= 0:
+        signs.add(E.PIECE_CASE)
+    at = text.find(E.POINTS_TITLE.strip("*"), max(start, 0))
+    item = E.ITEM_HEADING_RE.search(text, max(start, 0))
+    if at >= 0 and not (item and item.start() < at):  # a question's points have the same title
+        signs.add(E.PIECE_POINTS)
+        start = at
+    if PROMPT_RE.search(text):
+        signs.add(E.PIECE_CLOSING)
+    if E.PIECE_CASE not in left:
+        opening = left == final_left(E, work)[0] and E.PIECE_CLOSING not in signs
+        signs.update(E.items_headed(work, text, opening))
+    elif start >= 0:  # case first: the reveals above the case name every item
+        signs.update(E.items_headed(work, text[start:]))
     have, out = T.COPIES.grams(text), []
     for name, prepared in E.final_pieces(work):
         if name not in left:
@@ -312,14 +329,8 @@ def pieces_held(E, work, left, text):
         runs = [
             T.COPIES.grams(b) for b in E.parse_blocks(prepared, E.DRAFT_FILES["final"])[0].values()
         ]
-        if (
-            name in titles
-            and titles[name].strip("*") in text
-            or name == E.PIECE_CLOSING
-            and PROMPT_RE.search(text)
-            or any(
-                len(g) >= T.COPIES.KNOWN_MIN and len(have & g) >= HELD_SHARE * len(g) for g in runs
-            )
+        if name in signs or any(
+            len(g) >= T.COPIES.KNOWN_MIN and len(have & g) >= HELD_SHARE * len(g) for g in runs
         ):
             out.append(name)
     return out
