@@ -61,14 +61,14 @@ as sent (0.9 or more counts as prepared, under 0.2 as left out). It stays out of
 the ledger. Beside it, `feedback_words` (#749): for each message
 sent (`questions_feedback`, `feedback`), its parts as `{"part", "words", "repeated"}`,
 `repeated` the words of the part's sentences that an earlier part of the same message already
-said. `save` warns from four such sentences in a message; nothing is cut by it. And, counts for
+said. `save` warns from four such sentences in a message; nothing is cut. And, counts for
 the log alone, `prepared_words` (by kind of block: `blocks`, `words`, `offered`, `sent`) and
 `settled_by` (claims by what settled each; `bank`: not read again); claims first,
-`settled_web` (`new`, `bank_again`, `pages`: how many) and `claims_used` (#803): `other_branches`, how many claims of the bank from other
+`settled_web` (`new`, `bank_again`, `pages`: how many) and `claims_used` (#803): `other_branches`, how many claims from other
 branches the round cites, and `side_searches`, the author's searches (`{"find", "found"}`), of the
 parts in the record; sealed until this save; and `live` (#804), the examiner's while grading:
 `searches` (`{"find", "ids"}`), `ms`, their time in all, and `used` (`{"id", "why", "source_line"}`);
-both with `demands` (`{"demand", …}`), when any (#937).
+both with any `demands` (#937); `claims_held`: `disputes.md`.
 
 When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
 items graded that the source check verified into the document's `cards` list (`round_forms.md`

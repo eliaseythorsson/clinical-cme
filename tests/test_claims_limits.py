@@ -403,6 +403,12 @@ def test_a_class_limits_its_drug_near_the_case_and_a_use_of_the_class_does_too(w
     assert set(got) == {"near", "use"}
 
 
+def test_what_stands_over_a_thing_in_the_list_without_being_its_class_limits_nothing(w):
+    """Potassium stands under electrolyte."""
+    rows = [("a", "CARD-01b", "The electrolytes are not needed on a cold day.")]
+    assert found(w, "Give potassium", *rows) == ({}, 0)
+
+
 def test_what_is_nearest_the_thing_asked_for_comes_first(w):
     """The drug before its class, the action before its circumstances; the ids say otherwise."""
     subjects = dict(SUBJECTS, dranol={"broader": ["dranide"]}, dranide={"also": ["dranides"]})
@@ -725,7 +731,7 @@ def test_of_the_drugs_that_share_a_label_the_one_asked_for_comes_first(w):
 
 def test_an_abbreviation_is_found_as_it_is_written_among_many_words_alike(w):
     """Folded, ORS is the word `or`, which most claims hold."""
-    rows = [say("o%03d" % i, "Rest or sleep is not needed on day %d." % i) for i in range(300)]
+    rows = [say("o%03d" % i, "Rest or sleep is not needed on day %d." % i) for i in range(450)]
     rows = [dict(r, point=OWN) for r in rows]
     rows += [say("ors", "ORS is not needed on a cold day.", point="GI-01a")]
     put(w, rows)
