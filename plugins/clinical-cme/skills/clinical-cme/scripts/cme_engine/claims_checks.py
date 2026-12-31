@@ -25,6 +25,7 @@ from .cards import (
     parse_cards,
 )
 from .claims_format import (
+    CLAIM_DISPUTE_WHY,
     CLAIM_EXPERT_TIER,
     CLAIM_FIELDS,
     CLAIM_KEY_ONLY_WHY,
@@ -57,6 +58,7 @@ from .keys import parse_rubrics
 from .lint import (
     BLOCK_RE,
     CITATION_LIST_MARK_RE,
+    CLAIMS_DOUBT_FILE,
     CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
     block_id,
@@ -297,6 +299,17 @@ def checks_bank_claims(folder):
     for c in checks_found_claims(folder):
         out.setdefault(c["id"], c)
     return out
+
+
+def checks_bank_doubt(folder):
+    """{id: "contested", "disputed" or "withdrawn"} of every claim `claims --fetched` read in the bank that
+    is one of these (claims.bank_doubt), offered to the author or not; {} without the file."""
+    path = os.path.join(folder, CLAIMS_DOUBT_FILE)
+    try:
+        doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
+    except ValueError:
+        doc = {}
+    return doc if isinstance(doc, dict) else {}
 
 
 def checks_read_times(folder):
@@ -734,7 +747,7 @@ ONE_READING_WHY = (
 )
 
 
-def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
+def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False, doubt=None):
     """{claim id: uses} (claim_uses; `signed_only` as there) for what this round may do with each
     claim: a new claim read
     and confirmed here counts as corroborated; a bank claim read again and confirmed may do what
@@ -744,7 +757,8 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
     id: ("<the id the bank holds it under>@<its point>", whether a card on it waits only for a
     signature: claim_card_waits, #711, whether the owner's deck may take the card before it comes:
     claim_card_unsigned, #756)} for each claim the bank holds or will hold: a round's own
-    claim by checks_claim_id, a bank claim by its id."""
+    claim by checks_claim_id, a bank claim by its id. `doubt`: checks_bank_doubt, of every claim
+    this preparation read in the bank, offered to the author or not."""
     records = []
     once = {cid for cid, v in verdicts.items() if v.get("one_reading")}  # #840
     for cid, c in bank.items():
@@ -776,6 +790,11 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
         read = [dict(r, standing="corroborated") if r["id"] == cid else r for r in pool["claims"]]
         return {**pool, "claims": read}
 
+    # a claim the bank holds in doubt or has withdrawn, written anew by the author word for word: the
+    # bank knows it by its id, so it is no new one, and may do what it may under the bank's id (#905)
+    doubt = dict({cid: "contested" for cid in bank if _contested(bank[cid])}, **(doubt or {}))
+    known = {c["id"]: checks_claim_id(c) for c in new if c.get("origin") == "round"}
+    doubted = {cid: doubt[to] for cid, to in known.items() if to in doubt and cid not in bank}
     out = {}
     for r in pool["claims"]:
         try:
@@ -791,6 +810,8 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
             if not (isinstance(point, str) and CLAIM_POINT_RE.match(point)):
                 continue  # no sub-topic to read its signature from
             waits[cid] = ("%s@%s" % (to, point), False, False)
+            if doubted.get(cid) in ("withdrawn", "disputed"):
+                continue  # it lacks more than a signature
             verdict = (verdicts.get(cid) or {}).get("verdict")
             if cid in bank:
                 # a bank claim waits only as the whole bank judged it (claims_plan.json): a
@@ -810,6 +831,7 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
                     sound = cid not in bank or bank[cid].get("standing") in CLAIM_UNSIGNED_STANDINGS
                     # one reading alone (#840): it waits for another, or a signature
                     sound = sound and (said.get("card") is True if cid in bank else cid not in once)
+                    sound = sound and cid not in doubted
                     waits[cid] = (waits[cid][0], True, sound and claim_card_unsigned(pool, cid))
             except (KeyError, TypeError):  # a claim out of form: it waits for nothing
                 pass
@@ -857,12 +879,23 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
             # read differently before: a physician settles it, whoever reads it again (#840)
             out[cid] = dict(got, key=False, card=False, why=[CLAIM_UNSETTLED_WHY])
     for c in new:
-        if c["id"] in once and c["id"] in out and c["id"] not in bank:
+        if doubted.get(c["id"]) == "withdrawn" and c["id"] in out:
+            out[c["id"]] = {"key": False, "teach": False, "card": False, "why": ["is withdrawn"]}
+        elif c["id"] in once and c["id"] in out and c["id"] not in bank:
             teach = (
                 out[c["id"]].get("teach") is True
             )  # a tier 3 figure: with a second source (#796)
             out[c["id"]] = {"key": False, "teach": teach, "card": False, "why": [ONE_READING_WHY]}
+        elif c["id"] in doubted and c["id"] in out:
+            open_ = doubted[c["id"]] == "disputed"
+            if open_ or claim_needs_signature(c):
+                why = [CLAIM_DISPUTE_WHY if open_ else CLAIM_UNSETTLED_WHY]
+                out[c["id"]] = dict(out[c["id"]], key=False, card=False, why=why)
     return out
+
+
+def _contested(claim):
+    return claim.get("standing") == "contested"
 
 
 def checks_status(cid, bank, verdicts, revised):
@@ -1109,7 +1142,8 @@ def checks_compose(
     plan[CARDS_GATED_KEY] = {}  # this check's alone: what the plan held of it is not trusted
     all_new = [c for s in parts for c in new[s]]
     waits = {}
-    uses = checks_uses(bank, all_new, verdicts, today, waits, signed_only)
+    doubt = checks_bank_doubt(folder)
+    uses = checks_uses(bank, all_new, verdicts, today, waits, signed_only, doubt)
     clashes = _claim_clashes(bank, all_new)
     for cid in clashes:
         uses[cid] = {"key": False, "teach": False, "card": False, "why": [CLASH_WHY]}

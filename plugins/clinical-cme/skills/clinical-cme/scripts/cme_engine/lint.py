@@ -521,6 +521,7 @@ def citation_problems(files, plan=None, known=None):
 
 CLAIMS_PLAN_FILE = "claims_plan.json"  # the item's claims, from the bank (issue #401)
 CLAIMS_PLAN_ASIDE = "set_aside_ids"  # its key for the ids set aside that no item names
+CLAIMS_DOUBT_FILE = "claims_doubt.json"  # beside it, the engine's alone: claims.bank_doubt (#905)
 CLAIMS_FOUND_FILE = "claims_found.json"  # from the whole bank, by a search (issue #801)
 CLAIMS_PART_RE = re.compile(r"^claims_[a-z]+\.jsonl$")  # the author's new claims, per part
 

@@ -39,6 +39,7 @@ from .cards import (
 )
 from .claims_bundle import claims_bundle_path
 from .claims_format import (
+    CLAIM_DISPUTED_OUTCOMES,
     CLAIM_FIELDS,
     CLAIM_OLD_WORDS,
     CLAIM_OPTIONAL,
@@ -60,8 +61,10 @@ from .claims_format import (
 )
 from .claims_offer import claims_offer, claims_plan_text
 from .claims_signing import (
+    CLAIM_UNSIGNED_STANDINGS,
     IN_USE_HELD,
     IN_USE_JOB,
+    bank_disputes,
     claim_card_unsigned,
     claim_edited_since,
     claims_corrected_cards,
@@ -78,7 +81,7 @@ from .constants import (
     CLAIMS_OFFER_NAMED,
     CLAIMS_SIGNED_SAMPLE,
 )
-from .lint import CLAIMS_PLAN_ASIDE, CLAIMS_PLAN_FILE
+from .lint import CLAIMS_DOUBT_FILE, CLAIMS_PLAN_ASIDE, CLAIMS_PLAN_FILE
 from .readings import (
     claim_holds,
     figures_agreed,
@@ -87,7 +90,7 @@ from .readings import (
     once_more_waits,
     waits_to_be_signed,
 )
-from .signatures import signing_here
+from .signatures import SIGNING_SETTLED, signing_here, signing_state
 from .usage import claims_first, claims_reread, signed_only
 from .utilities import WORK_FILE, die, iso, load_json, save_json, save_text, today_from
 from .work import ENGINE_FILES, NEXT_DIR, PLAN_FILE, current_ledger, file_digest, job
@@ -231,6 +234,52 @@ def claims_round(secret, round_id):
     return mac.hexdigest()[:CLAIMS_ROUND_DIGITS]
 
 
+def bank_doubt(bank):
+    """{id: "contested", "disputed" (an open dispute) or "withdrawn"} of every claim of `bank` that is one
+    of these, whether or not the plan offers it: what an author writes anew under such an id is no new
+    claim (claims_checks.checks_uses, #905)."""
+    out = {}
+    for c in bank["claims"]:
+        if c.get("standing") in ("contested", "withdrawn"):
+            out[c["id"]] = c["standing"]
+        elif c.get("dispute"):
+            out[c["id"]] = "disputed"
+    return out
+
+
+# ---- a dispute won before the close filed it (#905)
+
+DISPUTES_JOB = "disputes_unfiled"  # work.json: disputes_unfiled, for finish-prepare
+_AUTHORS_ID = re.compile(r"[qc]c\d+\Z")  # of a claim that the round wrote itself
+
+
+def disputes_unfiled(work, st, bank):
+    """The disputes that the learner won, or that left both views standing, on a claim their round had
+    written itself, closed by an engine that filed them nowhere, in the bank's form. The ledger holds
+    what is needed on a page with signing alone: the round's dispute under the author's id, and the
+    claim among those taken off the list of what is in use; the claim's `round` says that it is that
+    round's. One that the bank lists already, or holds in doubt or signed, is none."""
+    won, secret = {}, st.get("claims_secret")
+    for s in st["sessions"] if secret else ():
+        for g in s.get("grade_changes") or []:
+            if (
+                isinstance(g, dict)
+                and g.get("outcome") in CLAIM_DISPUTED_OUTCOMES
+                and _AUTHORS_ID.match(str(g.get("claim")))
+            ):
+                won[claims_round(secret, s["id"])] = {"date": s["date"], "outcome": g["outcome"]}
+    listed = {cid for cid, _ in bank_disputes(work, st)}
+    off = set(signing_state(st).get(SIGNING_SETTLED) or []) - listed
+    return [
+        dict({"claim": c["id"], "point": c["point"], "round": c["round"]}, **won[c["round"]])
+        for c in (bank["claims"] if won else ())
+        if c["id"] in off
+        and c.get("round") in won
+        and c.get("standing") in CLAIM_UNSIGNED_STANDINGS
+        and not c.get("dispute")
+    ]
+
+
 # ---- which claims this round reads again
 
 
@@ -356,9 +405,10 @@ def cmd_claims(args):
     # UNSIGNED rest on (#756): their signatures are read too
     sids += [sid for sid in waiting_subtopics(st) if sid not in sids]
     signed_path = os.path.join(folder, CARDS_SIGNED_FILE)
+    doubt_path = os.path.join(folder, CLAIMS_DOUBT_FILE)
 
     if not args.fetched:
-        for old in (out_path, signed_path):  # an earlier fetch's: not these
+        for old in (out_path, signed_path, doubt_path):  # an earlier fetch's: not these
             if os.path.isfile(old):
                 os.remove(old)
         claims_ask_own(work, info, st, plan_path, sids)
@@ -379,6 +429,10 @@ def cmd_claims(args):
     if signed is not None and own:
         signed["to_bank"] = signatures_noted(work, info, st)  # #841: finish-prepare carries them
         save_json(info, os.path.join(work, WORK_FILE))
+    info[DISPUTES_JOB] = disputes_unfiled(work, st, bank)  # finish-prepare files them (#905)
+    for row in info[DISPUTES_JOB]:
+        bank = claims_reduce(bank, {"type": "dispute", "id": row["claim"], "who": row["round"]})
+    save_json(info, os.path.join(work, WORK_FILE))
     if signing_here(st):  # #842: finish-prepare settles them
         info[IN_USE_JOB] = in_use_read(work, st, bank, info.pop(IN_USE_HELD, None))
         save_json(info, os.path.join(work, WORK_FILE))
@@ -495,6 +549,7 @@ def cmd_claims(args):
             {"for": "cards_rewrite", "item": None, "slot": None, "claims": entries, "set_aside": []}
         ]
     save_text(claims_plan_text(doc), out_path)
+    save_json(bank_doubt(bank), doubt_path)  # finish-prepare's checks read it
     offered = {c["id"] for i in out_items for c in i["claims"]}
     whys = [why for cid, why in rereads.items() if cid in offered]
     out = {
@@ -524,9 +579,11 @@ def cmd_claims(args):
         out["note"] = "no claims from the bank: the items are written from the sources"
     if signed is not None:
         out["signed"] = dict(signed, private_passages=len(private))
-    # both go into the folder the round's author writes into: known again by their digests (#756)
+    # these go into the folder the round's author writes into: known again by their digests (#756)
     info[ENGINE_FILES] = {
-        os.path.basename(p): file_digest(p) for p in (out_path, signed_path) if os.path.isfile(p)
+        os.path.basename(p): file_digest(p)
+        for p in (out_path, signed_path, doubt_path)
+        if os.path.isfile(p)
     }
     save_json(info, os.path.join(work, WORK_FILE))
     if cards:

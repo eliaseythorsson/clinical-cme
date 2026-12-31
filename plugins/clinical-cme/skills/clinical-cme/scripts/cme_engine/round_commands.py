@@ -19,6 +19,8 @@ from .cards import (
     CARD_RE,
     anki_text,
     card_files,
+    cards_lost,
+    cards_lost_say,
     cards_second_reading,
     cards_without_claims,
     deck_feedback,
@@ -53,7 +55,6 @@ from .claims_signing import (
     cards_unsigned_at_close,
     cards_waiting_at_close,
     cards_wording_at_close,
-    signing_blocked,
     signing_reminded,
     signing_reminder_due,
     to_sign_at_close,
@@ -120,7 +121,11 @@ from .lint import (
 from .listen import note_cases
 from .network import suggest_network, take_network
 from .prepared import (
+    claim_names,
+    claims_held,
+    claims_lost,
     close_submission,
+    names_held,
     round_claims,
     round_claims_used,
     round_paper_notes,
@@ -142,6 +147,7 @@ from .signatures import (
     SIGNING_SETTLED,
     own_signing,
     signing_answers,
+    signing_blocked,
     signing_here,
     signing_keep,
     signing_settled,
@@ -315,8 +321,9 @@ def under_the_hood_note(work, rnd):
     return {"item": kid, "topic": topic, "title": title or KIT_HOOD, "text": body}
 
 
-def reflection_guide(items, ask_sources):
-    """`_form` of the reflection form."""
+def reflection_guide(items, ask_sources, late=False):
+    """`_form` of the reflection form. `late`: the round was saved in another conversation, and the learner
+    has a claims bank: none of the round's files is here to say what a dispute rests on (#905)."""
     how = [
         "Fill this file in place from the learner's reflection; `close` reads it. Skipped → set "
         "`skipped` true and leave the rest.",
@@ -334,6 +341,12 @@ def reflection_guide(items, ask_sources):
         "learner gave one): only what the learner said, matched by topic, and by type where the round "
         "has two items on it (disputes.md).",
     ]
+    if late:
+        how.append(
+            "A dispute's `claim`: the round's evidence file is not in this conversation. The session file "
+            "(`data/sessions/<id>.json`) holds `claims_held`: the ids of the claims, with the items each is "
+            "behind (disputes.md)."
+        )
     if ask_sources:
         how.append(
             "`podcast_sources`: the shows the learner named to trust or to avoid, if asked this "
@@ -441,8 +454,9 @@ def write_reflection_form(work):
         return None
     items = reflection_items(work, st)
     ask = listening_status(st).get("ask_sources")
+    here = (info.get("saved") or {}).get("session") == st["unreflected"]
     form = {
-        FORM_KEY: reflection_guide(items, ask),
+        FORM_KEY: reflection_guide(items, ask, late=not here and own_bank(st) is not None),
         "topic_comfort": {it["topic"]: None for it in items if it.get("topic")},
         "performance": None,
         "solid": "",
@@ -1020,10 +1034,13 @@ def _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards):
 
 
 def _note_claims_used(doc, work, rnd, warnings, st, sid):
-    """What the round took from the whole claims bank, in the session document alone (#803); of the
-    searches that found nothing, the subjects are counted in the ledger (#805)."""
+    """What the round took from the whole claims bank, in the session document alone (#803), and the ids
+    of the claims behind its items (#905); of the searches that found nothing, the subjects are
+    counted in the ledger (#805)."""
     try:
-        used = round_claims_used(work, rnd)
+        used, held = round_claims_used(work, rnd), claims_held(work, rnd)
+        if held:
+            doc["claims_held"] = held
     except Exception as exc:  # noqa: BLE001 - a damaged file stops no save (#612)
         used = None
         warnings.append(
@@ -1214,9 +1231,16 @@ def cmd_close(args):
         res["papers"] = papers
     # before the reminder counts and the deck's files are written: a dispute won takes its claim out of
     # use at once (#842)
-    left = _close_submit(work, st, info, sid, refl, times, today, res)
-    if (info.get("saved") or {}).get("session") == sid:  # one on the round's own claim, too
-        signing_settled(st, _claims_lost(work, refl))
+    # a round saved in another conversation: of its files only the session document is here (#905)
+    late = (info.get("saved") or {}).get("session") != sid
+    gone = claims_lost(refl, dict(names_held(doc), **({} if late else _names_here(work))))
+    left = _close_submit(work, st, info, sid, gone, times, today, res, late)
+    if late and own_bank(st):
+        _disputes_unnamed(refl, gone, doc, res)
+    signing_settled(st, [cid for cid, _, _ in gone])  # one on the round's own claim, too
+    aside = cards_lost(st, sid, doc, {cid for cid, point, _ in gone if point}, today)
+    if aside:  # not handed over with this very close (#905)
+        res["cards_lost"] = cards_lost_say(len(aside))
     lost = not_held_at_close(st, sid)  # cards on a claim of the shared bank (#839): said once
     if lost:
         res["cards_not_held"] = lost
@@ -1246,8 +1270,9 @@ def cmd_close(args):
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
     if not res["warnings"]:
         res.pop("warnings")
-    if doc.get("cards"):  # the round's released cards, for Anki (rule 13)
-        res["cards"] = _anki_file(work, doc, sid, asked)
+    given = [c for c in doc.get("cards") or [] if c.get("fact") not in aside]
+    if given:  # the round's released cards, for Anki (rule 13)
+        res["cards"] = _anki_file(work, given, sid, asked)
     fed = _close_deck(work, info, st, sid, doc, deck, today, res)
     if res.get("cards"):  # the file reaches the learner only attached (#132)
         res["cards"]["deliver"] = anki_delivery(res["cards"]["anki"], "deck" in res)
@@ -1348,29 +1373,53 @@ def _item_keys(work, sid):
     return [key_id(it.get("key")) for it in rnd.get("items") or []]
 
 
-def _claims_lost(work, refl):
-    """The claims that a dispute the learner won, or that left both views standing, rests on, as the bank
-    knows them: the bank's, and the round's own, which the bank does not list as disputed."""
-    ids = {}
-    for part in (round_claims(work) or {}).values():
-        ids.update((part.get("ids") if isinstance(part, dict) else None) or {})
-    changes = [g for g in (refl or {}).get("grade_changes") or [] if isinstance(g, dict)]
-    named = [g.get("claim") for g in changes if g.get("outcome") in CLAIM_DISPUTED_OUTCOMES]
-    return [ids.get(cid, cid) for cid in named if isinstance(cid, str)]
+def _names_here(work):
+    """claim_names of the round in this work folder; none from a damaged file, which stops no close."""
+    try:
+        return claim_names(round_claims(work))
+    except Exception:  # noqa: BLE001 - as _close_submit (#612)
+        return {}
 
 
-def _close_submit(work, st, info, sid, refl, times, today, res):
+def _disputes_unnamed(refl, gone, doc, res):
+    """A late reflection's disputes that reach no bank are said (#905): in that conversation nobody has the
+    round's evidence file, so one that names no claim may only not have known it."""
+    held = doc.get("claims_held")
+    won = [
+        g
+        for g in (refl or {}).get("grade_changes") or []
+        if isinstance(g, dict) and g.get("outcome") in CLAIM_DISPUTED_OUTCOMES
+    ]
+    n = sum(1 for g in won if not g.get("claim")) + sum(1 for _, point, _ in gone if point is None)
+    if not n:
+        return
+    say = (
+        "%d dispute(s) settled for the learner, or with both views standing, not filed with the claims "
+        % n
+    )
+    if held:
+        say += (
+            "bank: no claim of that round is named. `claims_held` in the session document says which claims "
+            "each item rests on: add its id as `claim` and run close again; where it rests on none, go on"
+        )
+    else:
+        say += (
+            "bank: the round was saved without the ids of its claims. If one rests on a dose or a threshold, "
+            "tell the learner in one line that the bank still holds it as before"
+        )
+    res.setdefault("warnings", []).append(say)
+
+
+def _close_submit(work, st, info, sid, gone, times, today, res, late):
     """What the close adds to the learner's claims bank (issues #713, #719, ADR 0044): the live
-    findings and the disputed claims, made before the ledger is written (it may add the claims
-    secret), returned as the files to publish with it."""
+    findings and the disputed claims (`gone`: claims_lost), made before the ledger is written (it may
+    add the claims secret), returned as the files to publish with it. `late`: as in close_submission."""
     files = []
     bank_settle(work, st, today)  # what the save's document added to a repository by now
-    if (info.get("saved") or {}).get("session") != sid:
-        return []  # a late reflection: this work folder holds no live findings of that round
     first = next((e["at"] for e in times["stamps"] if e.get("what") == "close"), None)
     warnings = res.setdefault("warnings", [])
     try:
-        submit = close_submission(work, st, info, sid, refl, first, today, warnings)
+        submit = close_submission(work, st, info, sid, gone, first, today, warnings, late)
     except Exception as exc:  # noqa: BLE001 - nothing waits on the submission (#612)
         submit = None
         warnings.append(
@@ -1552,22 +1601,22 @@ def _close_doc(doc, md_b, st, sid, res):
         res["minutes"], res["timing"] = sess.get("minutes"), sess["timing"]
 
 
-def _anki_file(work, doc, sid, asked):
-    """Write the round's released cards as an Anki file in the work folder. Returns what close
-    prints of them."""
+def _anki_file(work, cards, sid, asked):
+    """Write `cards`, the round's released ones, as an Anki file in the work folder. Returns what
+    close prints of them."""
     os.makedirs(os.path.join(work, ANKI_DIR), exist_ok=True)
     anki = os.path.abspath(os.path.join(work, ANKI_DIR, ANKI_FILE % sid))
     with open(anki, "w", encoding="utf-8", newline="") as fh:
-        fh.write(anki_text(doc["cards"]))
+        fh.write(anki_text(cards))
     out = {
-        "count": len(doc["cards"]),
-        "from_gap": sum(1 for c in doc["cards"] if c.get("from_gap")),
+        "count": len(cards),
+        "from_gap": sum(1 for c in cards if c.get("from_gap")),
         "anki": anki,
     }
     if (
         asked is not None
     ):  # the learner's requested cards in the round's (#109), those added now among them
-        out["requested"] = sum(1 for c in doc["cards"] if c.get("requested"))
+        out["requested"] = sum(1 for c in cards if c.get("requested"))
         out["requested_now"] = asked
     return out
 
