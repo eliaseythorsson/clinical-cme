@@ -1745,7 +1745,7 @@ _OF_IT = (  # `the dose is halved`, but not `the risk of rust`
     "same|latter|former|others?|rest|first|second|third|two|dose|dosage|drug|medicine|treatment|therapy|amount"
     "|figure|limit|target|threshold|interval|course|exception|reason|rule|difference|effect|risk|benefit"
 )
-_OPENS = "in|if|when|where|while|with|for|at|on|after|before|during|until|unless|once|as|under|over|above|below"
+_WHERE_WHEN = "in|if|when|where|while|with|for|at|on|after|before|during|until|unless|once|as|under|over|above|below"
 _LEANS = re.compile(
     r"\A[\W_]*(?!th(?:is|ese)\s+(?:patient|case|man|woman|child|boy|girl)s?\b)(?:"
     r"(?:but|however|yet|still|nor|otherwise|instead|then|thus|therefore|hence|so|also|and|or|else|except"
@@ -1759,7 +1759,7 @@ _LEANS = re.compile(
     r"|,\s*(?:however|though|instead|by\s+contrast)\b"
     r"|\b(?:too|as\s+well|(?:of|with|than|to|from|by|for)\s+(?:it|this|them|these))\W*\Z"
     r"|\b(?:the|this|that|its|a|lower|higher|smaller|larger|reduced)\s+(?:[\w-]+\s+)?(?:doses?|dosage|drug|medicine)\b"
-    r"(?!\s+of)" % (_BACK, _OF_IT, _OPENS, _BACK, _OPENS),
+    r"(?!\s+of)" % (_BACK, _OF_IT, _WHERE_WHEN, _BACK, _WHERE_WHEN),
     re.I,
 )
 _UNNAMED = re.compile(  # the words of an order, a dose or a limit: any other may name the drug
@@ -1825,7 +1825,7 @@ _LIMIT_LIST = re.compile(
     r"|(?:if|when|once|until|after|before)(?=\W*\Z))\b",
     re.I,
 )
-_COUNTED = re.compile(
+_HOW_MANY = re.compile(
     r"\b(?:one|two|three|four|five|six)\s+(?:[\w-]+\s+)?(?:things?|signs?|exceptions?|reasons?|steps?"
     r"|points?|questions?|causes?|ways?|options?|rules?|findings?|features?|tests?|traps?|pitfalls?|clues?|facts?"
     r"|conditions?|situations?|groups?|kinds?|types?)\b",
@@ -1841,4 +1841,4 @@ def text_limit_list(text):
 
 def text_counts_out(text):
     """Whether a sentence says how many things follow it: `Two signs decide it.`"""
-    return bool(_COUNTED.search(text))
+    return bool(_HOW_MANY.search(text))
