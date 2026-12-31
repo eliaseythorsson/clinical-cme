@@ -98,14 +98,14 @@ element answered well; `missed` also for an MCQ right but unsure or guessed;
 `deeper` only for an item answered well, `evidence_depth.md`); the kit's reading, listening and
 figure notes; the Under the hood block, last before the reflection prompt (§2 E3 there);
 `[live: …]` where only you can write; a `<!-- check: … -->` line above a block that states a
-claim the evidence file does not confirm or names what was set aside (listed at the top), or when a
-key was contradicted; and a
+claim the evidence file does not confirm, or when a key was contradicted; and a
 `<!-- repeat: … -->` line above a block whose claims an earlier block carries.
 
 With a case to follow, mark the questions one at a time in the feedback's order: `turn` drafts
 each (`--item`) and its piece goes out before you mark the next; the last closes the part.
 
 Blocks sit between `<!-- block: Q4.2 missed -->` and `<!-- /block -->`. Read the draft, not the kit.
+What was set aside is listed at its top, and a `check` line flags each block that names it.
 
 ### 2.3 What you write live, and what you may change
 
