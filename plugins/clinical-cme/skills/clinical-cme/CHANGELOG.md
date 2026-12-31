@@ -21,6 +21,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   final feedback each have a figure, for every round and as a median. The time between two messages of one answer
   is yours and is shown apart, and what cannot be named is shown as such. The save and the close stand beside the
   total, not in it. How a round's minutes are counted has not changed, and nothing in the round is different.
+- **Your claims bank can be asked what speaks against an action** (#937): the search behind a round now also finds the
+  facts that limit a test, a treatment or a step that a round asks for, being optional, without evidence, not needed or
+  not to be waited for. It is the first part of a larger change (#936), after which a round takes marks for an action
+  only when a source supports it for the patient in front of you; until then nothing in a round is different. The
+  bank's index is built anew once after the update, which takes a few seconds behind the scenes.
 
 ## Page update 6.3.2
 

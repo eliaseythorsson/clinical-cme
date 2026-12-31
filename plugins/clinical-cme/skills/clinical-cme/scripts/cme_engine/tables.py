@@ -1138,8 +1138,8 @@ COMMANDS = (
     ),
     (
         (
-            "`claims-search --work W --find WORDS… \\| --fact SENTENCE… [--item N] [--subtopic S] \\| "
-            "--index \\| --used ID WHY…`"
+            "`claims-search --work W --find WORDS… \\| --fact SENTENCE… \\| --demand ACTION… [--item N] "
+            "[--subtopic S] \\| --index \\| --used ID WHY…`"
         ),
         "The best claims of the whole claims bank, from any branch, for each `--find`: a few words "
         "of one side problem or question (`potassium repletion`), up to 12 in a call (issue #801, "
@@ -1155,7 +1155,16 @@ COMMANDS = (
         "say the same in the same words as two of those given; `passed_over`: so many are in a form "
         "this version does not read. `--fact` (#914): one fact as a sentence, at most 500 characters, looked "
         "for by all its words, each by its rarity: `fact`, `found`, at most four `claims` that hold much of it, "
-        "`lacks` the rarest words each does not hold, and `say`. Never a withdrawn or lapsed "
+        "`lacks` the rarest words each does not hold, and `say`. `--demand` (#937): an action the round "
+        "asks for, at most 500 characters, with the topic or sub-topic of its item in front (`CARD-02a: "
+        "repeat the test before discharge`), in `--subtopic S`, or from `--item N`: the claims of any "
+        "branch that limit it, being optional, without evidence, not needed or not to be waited for. "
+        "Prints `demand`, `subtopic`, `looked_for` (each thing it names is looked for on its own), "
+        "`condition` (what was not, being what the case is about), `found`, at most five `claims`, best "
+        "first, each with `limits` (`on` what, in which words it `says` so, how "
+        "`near` the case), `same_words` as those of one already given, and `other_patients` (so many "
+        "limit it in other patients only, not given); `how_demand`; and with none `say`, which is never "
+        "that nothing speaks against it. Never a withdrawn or lapsed "
         "claim. The same bank and words give the same claims in the same order. With `--item N`, "
         "an item of the plan prepared ahead (`--plan`, by default `W/next/plan.json`): also "
         "`in_plan` (the item's own claims hold it), `reread`, `reread_why` and `if_confirmed` as "
@@ -1173,7 +1182,8 @@ COMMANDS = (
         "repository by the bundle `bank_repo.py` makes of it; on the page, or in a folder, the parts "
         "that are here, `bank.note` saying so when not all are. "
         "`--subtopic S`: among claims that say as much, those of that "
-        "sub-topic first (with `--item`, the item's own). `--subjects FILE` reads another subject list in "
+        "sub-topic first (with `--item`, the item's own); the item of each demand that names none. "
+        "`--subjects FILE` reads another subject list in "
         "place of the shipped one. Writes nothing to the publish set.",
     ),
     (

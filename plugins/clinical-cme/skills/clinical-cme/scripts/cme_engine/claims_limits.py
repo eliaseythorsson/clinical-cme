@@ -898,7 +898,7 @@ def _speaks_for(read, cue, end):
 
 # The item a demand belongs to. `own`: the labels of its condition, those under it included; `title`:
 # those its topic names; `words`: the stems of the plain words that name it; `on`: the claims on it;
-# `filed`: how each sub-topic of the bank stands to it (_filed)
+# `filed`: how each sub-topic of the bank stands to it (_stands_to)
 _Case = collections.namedtuple("_Case", "own title words on filed")
 # One thing asked for, as it is looked for. `beside`: the demand's other parts; `telling`: those that
 # say which use or patients are meant; `labels`: {label: how it names the part}; `given`: `no drug`
@@ -906,7 +906,7 @@ _Case = collections.namedtuple("_Case", "own title words on filed")
 _Asked = collections.namedtuple("_Asked", "part beside telling labels given")
 
 
-def _filed(name, sid, topic):
+def _stands_to(name, sid, topic):
     """How a sub-topic of the bank stands to an item on `sid` of `topic`: a key of LIMIT_NEAR."""
     if name == sid:
         return "own"
@@ -969,7 +969,7 @@ class LimitSearch:
             own = list(dict.fromkeys(own))
             labels = own + [x for x in self.names.index.below(own) if limit_condition(x)]
             on = self.holding(self.names.phrases(labels))
-            filed = [_filed(name, sid, topic) for name in self.bank.sub_names]
+            filed = [_stands_to(name, sid, topic) for name in self.bank.sub_names]
             self._cases[sid] = _Case(frozenset(labels), title, words, on, filed)
         return self._cases[sid]
 

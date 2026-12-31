@@ -40,11 +40,11 @@ seen in a round.
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `standards_region.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 26,317 | 27,500 |
 | Round checker with a tag list | `round_check.md`, `solver.md`, `standards_region.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `checker_rules.md`, `tag_check.md` | 35,423 | 36,500 |
 | Round checker, after the revision (no stem changed) | `round_check.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 20,682 | 21,500 |
-| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,995 | 20,000 |
+| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,993 | 20,000 |
 | Author without helpers, claims first, every option on (the references read whole) | `author.md`, `author_claims.md`, `figure_form.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 129,998 | 132,000 |
 | Evidence checker of requested cards, or none composed (every option on) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `figure_form.md`, `figure_readings.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 66,295 | 66,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,242 | 9,500 |
-| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,646 | 4,650 |
+| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,649 | 4,650 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/turn.md` | 8,996 | 9,000 |
 | Lookup: the work folder | `work_folder.md` | 12,386 | 12,500 |
 | Lookup: the round's clock | `round_clock.md` | 3,976 | 4,000 |
