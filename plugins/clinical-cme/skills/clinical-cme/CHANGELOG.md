@@ -55,6 +55,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **A round without a case, or with the case first, gets its feedback in pieces too** (#929): item by item, then the
   summary, the reading and the reflection prompt, in the order you know. A round you end early gets what is left of its
   feedback the same way, with the line on the case.
+- **Your claims bank can be asked what speaks against an action** (#937): the search behind a round now also finds the
+  facts that limit a test, a treatment or a step that a round asks for, being optional, without evidence, not needed or
+  not to be waited for. It is the first part of a larger change (#936), after which a round takes marks for an action
+  only when a source supports it for the patient in front of you; until then nothing in a round is different. The
+  bank's index is built anew once after the update, which takes a few seconds behind the scenes.
 
 ## Page update 6.4.0
 

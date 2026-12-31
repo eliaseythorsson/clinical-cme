@@ -35,6 +35,10 @@ _Avoid_: metadata, front matter
 The expected elements of a focused question's or the case's answer, one line each, marked hit, partial or missed; written in a **rubric block** beside the key header.
 _Avoid_: checklist, marking scheme
 
+**Demand**:
+An action a round asks of the learner: a test, a treatment, a referral, a place of care, a follow-up. It stands in a rubric element, an MCQ's keyed option, a card or a teaching sentence (#936).
+_Avoid_: requirement, expectation
+
 **Results bank**:
 The prepared results of tests the learner may order in Stage 1 of a case.
 
@@ -641,6 +645,10 @@ _Avoid_: tag (a guideline's), keyword, topic (the blueprint's)
 **Side problem**:
 A part of a case that belongs to another branch of the blueprint than its item, such as the potassium in a neutropenic enterocolitis; the author searches the whole bank for it before the web (ADR 0045).
 _Avoid_: comorbidity, secondary topic
+
+**Limiting claim**:
+A claim that narrows an action or speaks against it: optional, without evidence, not recommended, not needed, not to be waited for. The bank is searched for those that limit a **demand** (`claims-search --demand`, ADR 0045); an accurate one and an accurate claim that supports the action can both stand.
+_Avoid_: contrary claim, contradiction; contested (that is a claim's own standing)
 
 **Outbox** (of the claims bank):
 What played rounds have written for the user's bank and is not merged into it yet: one document a save or close, kept in the store and listed in the ledger (ADR 0044).

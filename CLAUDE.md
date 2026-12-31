@@ -100,8 +100,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     job runs it on every build. With `--ledger`, what the matching learnt from a learner's
     verdicts
   - `search_eval.py` — the benchmark of the search over the claims bank (#801, ADR 0045):
-    `search_cases.json`, side problems with what a claim worth finding says, and the floor; run by
-    hand on a bundle of the private bank (ADR 0045)
+    `search_cases.json`, side problems with what a claim worth finding says, and actions with what
+    limits them (#937), each kind with its floor; run by hand on a bundle of the private bank (ADR 0045)
   - `evidence_index.py` — evidence indexes (ADR 0028): `open` (redistributable sources only,
     `evidence-index` branch) and `library` (`docs/personal-library.md`)
   - `library_records.py` — one record for each library document (#797, ADR 0046): recognises new

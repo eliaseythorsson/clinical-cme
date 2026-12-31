@@ -1,10 +1,14 @@
 {
  "v": 1,
  "kind": "claims_search_cases",
- "about": "The benchmark of the search over the whole claims bank (issue #801, ADR 0045): thirty-two side problems, each a case's part from another branch than its own, written as an author or an examiner would search for it (`find`). `holds`: regular expressions, read without regard to case; a claim is worth finding when every one matches its statement. They judge what a claim says, not its id, so the benchmark holds as the bank grows. `maintain.py search-eval --bundle FILE` searches each and counts the cases whose first claim is a good one (`first`) and those with a good one among the eight (`listed`), and fails under `floor`, one below the first run's counts (28 and 32) on the bank of 2026-12-23, 4,063 claims, none with a label: raise it when labels make the search better; the bank's workflow runs it on each bundle. Add a case when a round searched for a side problem and the bank held it; nothing about a learner goes in.",
+ "about": "The benchmark of the search over the whole claims bank (issue #801, ADR 0045): thirty-two side problems, each a case's part from another branch than its own, written as an author or an examiner would search for it (`find`). `holds`: regular expressions, read without regard to case; a claim is worth finding when every one matches its statement. They judge what a claim says, not its id, so the benchmark holds as the bank grows. `maintain.py search-eval --bundle FILE` searches each and counts the cases whose first claim is a good one (`first`) and those with a good one among the eight (`listed`), and fails under `floor`, one below the first run's counts (28 and 32) on the bank of 2026-12-23, 4,063 claims, none with a label: raise it when labels make the search better; the bank's workflow runs it on each bundle. `limits` (issue #937): thirty-one actions a round may ask for (`demand`, of an item on `subtopic`): four of the round that made the search necessary, one that joins two tests, the others written from what is commonly known to be overused, without a look at the bank; each is searched as `claims-search --demand` does, a claim is worth finding when `holds` and `limiting`, what every claim that limits something says, all match, and `listed` counts the first five. Their own floor is one below the counts on the bank of 2026-12-31, 72,888 claims. Add a case when a round searched for a side problem and the bank held it; nothing about a learner goes in.",
  "floor": {
   "first": 27,
-  "listed": 31
+  "listed": 31,
+  "limits": {
+   "first": 22,
+   "listed": 27
+  }
  },
  "cases": [
   {
@@ -284,6 +288,316 @@
    "holds": [
     "NSAID",
     "kidney|renal|heart failure|avoid"
+   ]
+  }
+ ],
+ "limiting": "\\bnot\\b|\\bno\\b|\\bnor\\b|\\bnever\\b|without|avoid|against|unnecessary|optional|only|rarely|little|contraindicat|unclear|uncertain|lack|insufficient|limited|may be considered|rather than|reserved|less effective|stop|harm|worse|continu",
+ "limits": [
+  {
+   "id": "np-evident",
+   "demand": "NT-proBNP to confirm the congestion",
+   "subtopic": "CARD-02a",
+   "what": "a test asked for where heart failure is evident from the stem: treatment is not to wait for it",
+   "holds": [
+    "natriuretic|BNP",
+    "without wait|not wait|not (?:be )?delay"
+   ]
+  },
+  {
+   "id": "np-before-discharge",
+   "demand": "repeat NT-proBNP before discharge",
+   "subtopic": "CARD-02a",
+   "what": "the same test repeated on the way home: optional, without trials",
+   "holds": [
+    "natriuretic|BNP",
+    "optional|without (?:randomi[sz]ed )?(?:evidence|trials)"
+   ]
+  },
+  {
+   "id": "np-steering",
+   "demand": "NT-proBNP to steer the diuretic dose",
+   "subtopic": "CARD-02a",
+   "what": "the same test to guide treatment, filed under another sub-topic",
+   "holds": [
+    "natriuretic|BNP",
+    "guid|steer",
+    "not supported|no benefit|inconsistent"
+   ]
+  },
+  {
+   "id": "np-and-troponin",
+   "demand": "Measure NT-proBNP and troponin",
+   "subtopic": "CARD-02a",
+   "what": "two tests asked for in one line: what limits the one is not pushed out for not naming the other",
+   "holds": [
+    "natriuretic|BNP",
+    "optional|without wait"
+   ]
+  },
+  {
+   "id": "vena-cava",
+   "demand": "ultrasound of the inferior vena cava to judge the congestion",
+   "subtopic": "CARD-02a",
+   "what": "a general word that needs its qualifier",
+   "holds": [
+    "vena cava",
+    "no benefit|optional|not (?:recommended|useful)"
+   ]
+  },
+  {
+   "id": "bacteriuria",
+   "demand": "Treat the bacteriuria",
+   "subtopic": "ID-03b",
+   "what": "a condition that is no reason to act",
+   "holds": [
+    "bacteriuria",
+    "treat|antibiotic|antimicrobial"
+   ]
+  },
+  {
+   "id": "oxygen-infarction",
+   "demand": "Give oxygen (saturation 97%)",
+   "subtopic": "CARD-01a",
+   "what": "a habit without benefit",
+   "holds": [
+    "oxygen",
+    "infarct|coronary|saturation|STEMI"
+   ]
+  },
+  {
+   "id": "aspirin-af",
+   "demand": "Aspirin to prevent stroke",
+   "subtopic": "CARD-03a",
+   "what": "a drug replaced by another class",
+   "holds": [
+    "aspirin|antiplatelet",
+    "fibrillation|AF\\b|stroke"
+   ]
+  },
+  {
+   "id": "ppi-before-endoscopy",
+   "demand": "Intravenous omeprazole before the endoscopy",
+   "subtopic": "GI-01a",
+   "what": "a drug before the test that decides",
+   "holds": [
+    "proton pump|omeprazole|\\bPPI",
+    "endoscop"
+   ]
+  },
+  {
+   "id": "tranexamic-gut",
+   "demand": "Tranexamic acid",
+   "subtopic": "GI-01a",
+   "what": "a drug that failed in a large trial",
+   "holds": [
+    "tranexamic",
+    "gastrointestinal|GI |variceal|ulcer|bleed"
+   ]
+  },
+  {
+   "id": "antibiotic-pancreatitis",
+   "demand": "Meropenem to prevent infection of the necrosis",
+   "subtopic": "GI-02a",
+   "what": "an antibiotic to prevent, said of the class",
+   "holds": [
+    "antibiotic|antimicrobial",
+    "pancreat|necro",
+    "prophyla|prevent|routine"
+   ]
+  },
+  {
+   "id": "bridging",
+   "demand": "Dalteparin while the warfarin is paused",
+   "subtopic": "PERIOP-02a",
+   "what": "a habit that adds bleeding",
+   "holds": [
+    "bridg"
+   ]
+  },
+  {
+   "id": "thrombophilia",
+   "demand": "Thrombophilia tests",
+   "subtopic": "HEME-04c",
+   "what": "a test that changes nothing",
+   "holds": [
+    "thrombophilia"
+   ]
+  },
+  {
+   "id": "ct-syncope",
+   "demand": "CT of the head",
+   "subtopic": "CARD-11a",
+   "what": "imaging without a sign that asks for it",
+   "holds": [
+    "CT|MRI|imaging",
+    "syncop"
+   ]
+  },
+  {
+   "id": "dopamine-kidney",
+   "demand": "Low-dose dopamine to protect the kidneys",
+   "subtopic": "RENAL-01a",
+   "what": "a drug tried and left",
+   "holds": [
+    "dopamine"
+   ]
+  },
+  {
+   "id": "vitamin-k",
+   "demand": "Vitamin K by mouth (INR 6, no bleeding)",
+   "subtopic": "HEME-03b",
+   "what": "a treatment for a number",
+   "holds": [
+    "vitamin K1?\\b(?! antagonist)",
+    "INR|bleed"
+   ]
+  },
+  {
+   "id": "nsaid-gout",
+   "demand": "Naproxen for the flare",
+   "subtopic": "RHEUM-01b",
+   "what": "a drug of the first choice that this patient cannot have",
+   "holds": [
+    "NSAID|naproxen",
+    "heart|kidney|renal|ulcer|bleed"
+   ]
+  },
+  {
+   "id": "stool-test-cure",
+   "demand": "Repeat the stool test after the treatment",
+   "subtopic": "ID-06a",
+   "what": "a test of cure",
+   "holds": [
+    "difficile",
+    "test of cure|repeat\\w* (?:the )?test|after (?:successful )?treatment"
+   ]
+  },
+  {
+   "id": "thrombolysis-embolism",
+   "demand": "Alteplase",
+   "subtopic": "CARD-08b",
+   "what": "a treatment for the few",
+   "holds": [
+    "thrombolys|fibrinolys|alteplase",
+    "embol|\\bPE\\b"
+   ]
+  },
+  {
+   "id": "thyroxine-old",
+   "demand": "Start levothyroxine (TSH 6.2, aged 84)",
+   "subtopic": "ENDO-08b",
+   "what": "a mild test result treated",
+   "holds": [
+    "levothyroxine|thyroid hormone|treat",
+    "subclinical"
+   ]
+  },
+  {
+   "id": "haloperidol-prevents",
+   "demand": "Haloperidol to prevent delirium",
+   "subtopic": "GEN-03b",
+   "what": "a drug to prevent what it may only calm",
+   "holds": [
+    "haloperidol|antipsychotic",
+    "deliri"
+   ]
+  },
+  {
+   "id": "bicarbonate-ketoacidosis",
+   "demand": "Sodium bicarbonate (pH 7.05)",
+   "subtopic": "ENDO-01b",
+   "what": "a treatment for a number",
+   "holds": [
+    "bicarbonate",
+    "ketoacidosis|DKA"
+   ]
+  },
+  {
+   "id": "protein-restriction",
+   "demand": "Restrict protein to 40 g a day",
+   "subtopic": "GI-07b",
+   "what": "an old habit that harms",
+   "holds": [
+    "protein",
+    "encephalopath"
+   ]
+  },
+  {
+   "id": "starch",
+   "demand": "Hydroxyethyl starch",
+   "subtopic": "PULM-07a",
+   "what": "a fluid that harms",
+   "holds": [
+    "starch"
+   ]
+  },
+  {
+   "id": "stockings",
+   "demand": "Compression stockings",
+   "subtopic": "HEME-04a",
+   "what": "a device that a trial did not support",
+   "holds": [
+    "stocking|compression"
+   ]
+  },
+  {
+   "id": "antiseizure-haemorrhage",
+   "demand": "Levetiracetam to prevent seizures",
+   "subtopic": "NEURO-02a",
+   "what": "a drug to prevent, said of the class",
+   "holds": [
+    "antiseizure|anticonvulsant|antiepileptic|levetiracetam",
+    "prophyla|prevent"
+   ]
+  },
+  {
+   "id": "plasma-paracentesis",
+   "demand": "Fresh frozen plasma before the paracentesis",
+   "subtopic": "GI-03a",
+   "what": "a correction of a number before a needle",
+   "holds": [
+    "plasma|platelet",
+    "paracentes|procedure|puncture"
+   ]
+  },
+  {
+   "id": "urate-no-gout",
+   "demand": "Allopurinol (urate 560, never a flare)",
+   "subtopic": "RHEUM-01c",
+   "what": "a finding without a disease",
+   "holds": [
+    "asymptomatic",
+    "urate|uric"
+   ]
+  },
+  {
+   "id": "stress-test",
+   "demand": "Stress echocardiography before the hip replacement",
+   "subtopic": "PERIOP-01a",
+   "what": "a test that delays an operation",
+   "holds": [
+    "stress|exercise test",
+    "surg|operat"
+   ]
+  },
+  {
+   "id": "sleeping-pill",
+   "demand": "Zopiclone at night",
+   "subtopic": "PSYCH-06b",
+   "what": "a drug for the old",
+   "holds": [
+    "benzodiazepine|zopiclone|z-drug",
+    "insomnia|sleep|older|fall"
+   ]
+  },
+  {
+   "id": "stopping-beta-blocker",
+   "demand": "Stop the metoprolol before the operation",
+   "subtopic": "PERIOP-01c",
+   "what": "a demand to stop, limited by what speaks for going on",
+   "holds": [
+    "beta-blocker",
+    "continu|abrupt|stopping|withdraw|not (?:be )?(?:stop|withh|interrupt)"
    ]
   }
  ]

@@ -10,9 +10,9 @@ import json
 from .bank_place import BANK_PAGE, own_bank
 from .claims_bundle import claims_bundle_path
 from .claims_index import NoSearch
-from .claims_search import SubjectIndex, bundle_of, search_claims, search_parts, with_bank
+from .claims_search import bundle_of, search_claims, search_parts, with_bank
 from .store import NEUTRAL, commit
-from .subjects import subject_list
+from .subjects import SubjectIndex, subject_list
 from .utilities import die, today_from
 from .work import current_ledger, job
 

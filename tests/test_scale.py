@@ -30,8 +30,19 @@ FINDS = (
     "warfarin stroke",
     "gout prednisolone",
 )
+# actions a round may ask for (issue #937): each is looked for in the bank for what limits it
+DEMANDS = (
+    "Give potassium by mouth and repeat the potassium in the evening",
+    "Start apixaban before discharge",
+    "Stop metformin while the kidneys recover",
+    "Broad-spectrum antibiotics within the hour",
+    "Vancomycin for ten days",
+    "Imaging of the chest to look for another cause",
+    "Warfarin instead of aspirin to prevent stroke",
+    "Prednisolone 30 mg daily for five days, not an NSAID",
+)
 # seconds of processor time at 50,000 claims
-LIMITS = {"prepare": 20, "index": 20, "search": 5}
+LIMITS = {"prepare": 20, "index": 20, "search": 5, "demands": 5}
 
 
 def used():
@@ -88,6 +99,10 @@ def measured(tmp_path, n):
     with in_a_repository(w):
         out = step("search", lambda: json.loads(w.run(*base, *finds).stdout))
     sizes["found"] = [len(s["claims"]) for s in out["searches"]]
+    asked = [x for d in DEMANDS for x in ("--demand", d)] + ["--subtopic", largest[0]]
+    with in_a_repository(w):
+        out = step("demands", lambda: json.loads(w.run(*base, *asked).stdout))
+    sizes["limited"] = [len(s["claims"]) for s in out["searches"]]
     return seconds, sizes
 
 
@@ -96,7 +111,7 @@ def test_a_bank_of_fifty_thousand_claims_is_prepared_from_and_searched_within_th
     assert {k: v for k, v in seconds.items() if v > LIMITS[k]} == {}, (seconds, sizes)
     assert sizes["offered"] <= 7 * cme.CLAIMS_OFFER_MAX and sizes["more"] > 5000
     assert sizes["plan_file"] < 7 * 32000  # what the author reads does not grow with the bank
-    assert all(sizes["found"])
+    assert all(sizes["found"]) and any(sizes["limited"]) and max(sizes["limited"]) <= 5
 
 
 if __name__ == "__main__":
