@@ -1132,8 +1132,7 @@ class LimitSearch:
         return _Asked(part, beside, telling, self._names_of(part), self._given(part, beside))
 
     def _holders(self, asked, case):
-        """{claim: how it names the part, at best} of every claim worth a look, and those of them that
-        speak of treating the case's condition as such."""
+        """{claim: how it names the part, at best} of every claim worth a look."""
         out = {}
         if asked.part.labels:
             for how in ("own", "under", "over", "general"):
@@ -1142,21 +1141,18 @@ class LimitSearch:
                     out.setdefault(n, how)
         else:
             out = dict.fromkeys(self.holding(_asked_as(asked.part.words)), "own")
-        if not asked.given:
-            return out, set()
-        none = self.holding([(a, b) for a in ("no", "other", "any") for b in _NO_DRUG])
-        treating = [x for x in ("treatment", "drug") if x in self.names.words]
-        treated = (self.holding(self.names.phrases(treating)) & case.on) - none
-        for n in none | treated:
-            out.setdefault(n, "none")
-        return out, treated
+        if asked.given:  # `no drug helps`, and what is said of treating the condition as such
+            none = self.holding([(a, b) for a in ("no", "other", "any") for b in _NO_DRUG])
+            treating = [x for x in ("treatment", "drug") if x in self.names.words]
+            for n in none | (self.holding(self.names.phrases(treating)) & case.on):
+                out.setdefault(n, "none")
+        return out
 
     def _promising(self, asked, case):
         """[(claim, where it stands to the case, what it holds of the rest of the demand)] of the claims
         to read, the most promising first."""
         part, out = asked.part, {False: [], True: []}
-        holders, treated = self._holders(asked, case)
-        for n, how in holders.items():
+        for n, how in self._holders(asked, case).items():
             mark = self.bank.limits[n]
             strength = mark % CUE_TURNED
             if part.stops and mark >= CUE_TURNED:
@@ -1172,9 +1168,7 @@ class LimitSearch:
                 least = _CASE_OWN
             elif how == "general":
                 least = _CASE_NEAR if tells else _CASE_OWN
-            elif how == "none":
-                least = _CASE_OWN if n in treated else _CASE_NEAR
-            elif (part.general or how == "over") and not tells:
+            elif how == "none" or ((part.general or how == "over") and not tells):
                 least = _CASE_NEAR
             if near[1] < least:
                 continue
@@ -1207,12 +1201,11 @@ class LimitSearch:
                 out.append((first, last, "none"))
         return out
 
-    def _said_of(self, read, asked, near):
+    def _said_of(self, read, asked, own):
         """(worth, first word, cue, how it names the part) of what a claim says most against it, or
-        None."""
+        None. `own`: the claim is on the case's condition."""
         best = None
         for first, last, how in self._where(read, asked):
-            own = near[1] == _CASE_OWN
             worth, cue = _bearing(read, first, last, asked.part.stops, how != "none", own)
             if not worth or (how in ("general", "none") and worth < LIMIT_WORTH[2][0]):
                 continue
@@ -1227,7 +1220,7 @@ class LimitSearch:
         out, part = [], asked.part
         for n, near, extra in self._promising(asked, case):
             read = self.read(n)
-            said = self._said_of(read, asked, near)
+            said = self._said_of(read, asked, n in case.on)
             if said is None:
                 continue
             worth, first, cue, how = said
