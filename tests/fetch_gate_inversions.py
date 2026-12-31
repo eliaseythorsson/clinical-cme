@@ -4236,9 +4236,9 @@ KEPT_INVERSIONS = [
         "        self.deleted.pop()",
     ),
     (
-        "sections: a raised sign inside a link is counted twice",
-        "            self.raised[-1][1] += targets",
-        "            pass",
+        "sections: a link that is a sign alone is looked up as a sign too",
+        "        if 0 < len(text) <= 5:",
+        "        if False:",
     ),
     (
         "sections: a box ends nowhere",

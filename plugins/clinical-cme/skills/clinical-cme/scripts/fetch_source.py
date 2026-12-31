@@ -1041,14 +1041,12 @@ class _Marked(_Text):
 
     def link(self, name, given):
         """A link begins: a sign for each place it names. One to a list of references is told
-        apart, and so is a raised sign inside a link or round one."""
+        apart."""
         cited = name == "xref" and given.get("ref-type") == "bibr"
         targets = self.targets(name, given)
         for target in targets:
             self.put(REF, self.refs, ["cite", target] if cited else target)
         self.around.append([len(self.parts), targets])
-        if self.raised:
-            self.raised[-1][1] += targets
 
     def end_link(self):
         """A link ends: one that is a sign alone (`*`) has its note where it leads."""
