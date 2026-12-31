@@ -161,7 +161,9 @@ _ACTION_LABEL_RE = re.compile(
     r"|cardioversion|revascularisation|intervention|embolisation|filter|thrombolysis|thrombectomy"
     r"|supplement|feeding|cessation|referral|assessment|staging|planning|training|exercise"
     r"|injection|infusion|antidote|chelation|antibody|puncture|paracentesis|aspiration|debridement"
-    r"|sedation|analgesia|stewardship|contraception|deprescribing)$"
+    r"|sedation|analgesia|anaesthesia|stewardship|contraception|deprescribing|x-ray|defibrillation"
+    r"|pneumatic compression|stoma|prevention(?: .*)?|appendage occlusion|weight loss|fibrinolysis"
+    r"|sexual activity)$"
 )
 _CONDITION_LABEL_RE = re.compile(
     r"(?:disease|disorder|syndrome|failure|infection|itis|osis|aemia|oma|pathy|uria|penia|cytosis"
@@ -187,7 +189,34 @@ _CONDITION_LABEL_RE = re.compile(
     r"|incidental finding|risk factor|neoplasm|prolongation|staphylococcus aureus|streptococcus .*"
     r"|escherichia coli|klebsiella|pseudomonas aeruginosa|acinetobacter|haemophilus influenzae"
     r"|neisseria meningitidis|listeria monocytogenes|legionella|salmonella|candida|tetanus"
-    r"|pertussis|anthrax|rabies|dengue|mrsa|beta-lactamase|enterobacterales)$"
+    r"|pertussis|anthrax|rabies|dengue|mrsa|beta-lactamase|enterobacterales"
+    r"|asis|myolysis|phylaxis|nervosa|illness|sickness|thrombus|varices|goitre|fistula|stricture"
+    r"|(?:drug|transfusion) reaction|rejection|torsion|detachment|malformation|gangrene|necrosis"
+    r"|death|bite|intolerance|occlusion|megacolon|vein|polyp|cyst|gangrenosum|vulgaris|nodosa"
+    r"|nodosum|abruption|impairment|decline|deficit|phenomenon|.* of unknown origin)$"
+)
+# the conditions of the list that neither ending tells
+_CONDITIONS_TOO = _set_of(
+    "abnormal liver test|amenorrhoea|atlantoaxial subluxation|bartonella|bereavement"
+    "|bullous pemphigoid|campylobacter|scabies"
+    "|cerebral salt wasting|cerebral vasospasm|charcot foot|chikungunya|cholera|cidp"
+    "|clonal haematopoiesis|clubbing|coarctation of the aorta|dermatitis herpetiformis|drowning"
+    "|electrical storm|emphysema|epistaxis|erythema multiforme|erythroderma|excessive sweating"
+    "|extravasation|fever in the returning traveller|flushing|gastroparesis"
+    "|genital herpes|haemorrhagic transformation|haemorrhoid|haemothorax|heart murmur"
+    "|helicobacter pylori|hepatitis b reactivation|herpes zoster ophthalmicus"
+    "|hidradenitis suppurativa|hyperemesis gravidarum|hyperosmolar hyperglycaemic state|impetigo"
+    "|infection risk with biologic therapy|inoca|intoxication with alcohol|livedo reticularis"
+    "|macular degeneration|mallory-weiss tear|mild autonomous cortisol secretion|minoca|mumps"
+    "|mycobacterium avium complex|mycoplasma genitalium|mycoplasma pneumoniae|myoclonus"
+    "|osteonecrosis of the jaw|overactive bladder"
+    "|paget disease of bone|palpitation|polycythaemia vera|polymyalgia rheumatica"
+    "|post-covid condition|premature ventricular complex|red eye|rubella|scrub typhus|shigella"
+    "|siadh|small intestinal bacterial overgrowth|stillbirth"
+    "|stevens-johnson syndrome and toxic epidermal necrolysis|subacute combined degeneration"
+    "|suicide risk|tetralogy of fallot|tinnitus|tophus|torsades de pointes"
+    "|tremor|uterine fibroid|vasomotor symptom|vitiligo",
+    "|",
 )
 # the ending of a word that is another word than the stem without it
 _TURNING_RE = re.compile(
@@ -288,6 +317,8 @@ def _asked_as(words):
 
 def limit_condition(label):
     """Whether a label of the subject list names what a patient has, not something to be done."""
+    if label in _CONDITIONS_TOO:
+        return True
     return bool(_CONDITION_LABEL_RE.search(label)) and not _ACTION_LABEL_RE.search(label)
 
 
@@ -298,6 +329,8 @@ def _names_condition(label, words):
     if any(w.short for w in words):
         return True
     said, last = " ".join(w.low for w in words), words[-1].low
+    if _ACTION_LABEL_RE.search(said) and folded_words(said) != folded_words(label):
+        return False  # enteroscopy, under obscure bleeding
     if last.endswith("s") and not last.endswith(("ss", "is", "us")):
         last = last[:-1]
     return bool(
