@@ -635,6 +635,8 @@ def _cue_rows():
 
 
 _CUE_ROWS = {}
+# no other cue is looked for among the words of these: `not be delayed` holds `be delayed`
+_READ_WHOLE = ("only if", "if others fail", "neither", "not waited for", "must not delay")
 
 
 def plain_text(text):
@@ -688,7 +690,7 @@ def cues_of(text):
                 if not follows:
                     continue
                 stop = follows.end()
-            if not strength or turned or name in ("only if", "if others fail", "neither"):
+            if not strength or turned or name in _READ_WHOLE:
                 free = stop
             if (
                 not strength

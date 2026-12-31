@@ -1,0 +1,539 @@
+# SPDX-License-Identifier: MIT
+"""Issue #937 (spec #936, ADR 0045): what the learner's bank holds against an action a round asks for.
+`claims-search --demand` takes the action with the item it belongs to, and gives at most five claims
+that limit it (optional, without evidence, not needed, not to be waited for), or says plainly that it
+found none, which is never said as `nothing speaks against it`. The bank, the diseases, the tests and
+the drugs here are made up (tests/twin.py): no guideline text, no claim of a real bank. Where a test
+needs the shipped subject list, it takes real names from it with sentences that no source says."""
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from conftest import CME
+from examples import cme
+from test_claims_checks import checks, cited_round, read, write
+from test_claims_plan import bank_file, claims, learner
+from test_claims_search import OWN as REPOSITORY
+from test_claims_search import bundle, in_a_repository, other, say
+from twin import (
+    DEMANDS,
+    LISTED,
+    NOT_FOLLOWED,
+    NOT_NEEDED,
+    OWN,
+    SUBJECTS,
+    TEST,
+    TOPIC,
+    twin,
+    twin_claims,
+)
+
+
+@pytest.fixture
+def w(tmp_path):
+    return twin(tmp_path)
+
+
+def put(w, rows, subjects=SUBJECTS, **header):
+    """The bank `rows` in the work folder, with a subject list of the test's own."""
+    bundle(w, rows, **header)
+    w.write("subjects.json", json.dumps({"v": 1, "subjects": subjects}))
+
+
+def ask(w, *demands, item=None, sub=OWN, shipped=False, finds=(), ok=True):
+    """`claims-search --demand` for each of `demands`: of item `item` of the plan, else of the
+    sub-topic `sub`. `shipped`: with the subject list that ships, not the test's own."""
+    argv = ["claims-search", "--work", w.path]
+    argv += [] if shipped else ["--subjects", w.p("subjects.json")]
+    argv += [x for f in finds for x in ("--find", f)]
+    argv += [x for d in demands for x in ("--demand", d)]
+    argv += ["--item", str(item)] if item is not None else ["--subtopic", sub] if sub else []
+    with in_a_repository(w):
+        return json.loads(w.run(*argv, ok=ok).stdout)
+
+
+def given(out, n=0):
+    return [c["id"] for c in out["searches"][n]["claims"]]
+
+
+def limits(w, demand, *rows, **how):
+    """The ids of the claims among `rows` that limit `demand`, best first."""
+    put(w, list(rows))
+    return given(ask(w, demand, **how))
+
+
+# ---------------------------------------------------------------- the twin of S0057
+
+
+@pytest.mark.parametrize("shipped", [False, True])
+def test_the_twin_has_its_two_limiting_claims_and_not_the_one_that_lists_the_test(w, shipped):
+    """Whether or not the subject list knows the test and the disease."""
+    claims(w)
+    claims(w, "--fetched")
+    put(w, twin_claims())
+    out = ask(w, *DEMANDS, item=w.case_item(), shipped=shipped)
+    for n in range(len(DEMANDS)):
+        assert set(given(out, n)) == {NOT_NEEDED, NOT_FOLLOWED}, DEMANDS[n]
+        assert out["searches"][n]["found"] == 2
+        assert out["searches"][n]["subtopic"] == OWN  # the item's own, from the plan
+    assert LISTED not in json.dumps(out)
+
+
+def test_each_claim_has_the_fields_of_a_search_and_says_how_it_limits(w):
+    put(w, twin_claims())
+    one = ask(w, DEMANDS[0])["searches"][0]
+    assert one["demand"] == DEMANDS[0] and one["looked_for"] == [TEST]
+    for c in one["claims"]:
+        for k in ("statement", "source", "url", "locator", "kind", "tier", "standing", "point"):
+            assert c[k]
+        assert c["uses"]["key"] is True and "Velkar society" in c["source_line"]
+        assert c["limits"]["on"] == TEST and c["limits"]["near"]
+    assert {c["id"]: c["limits"]["says"] for c in one["claims"]} == {
+        NOT_NEEDED: "not needed",
+        NOT_FOLLOWED: "not improve",
+    }
+
+
+# ---------------------------------------------------------------- where a demand belongs
+
+
+def test_a_demand_names_its_item_in_front_by_an_option_or_by_the_plan(w):
+    put(w, twin_claims())
+    argv = ["measure torvin", OWN + ": measure torvin", TOPIC + ": measure torvin"]
+    out = ask(w, *argv, sub="CARD-02a")
+    assert [s["subtopic"] for s in out["searches"]] == ["CARD-02a", OWN, TOPIC]
+    assert [s["demand"] for s in out["searches"]] == ["measure torvin"] * 3
+    assert set(given(out, 1)) == set(given(out, 2)) == {NOT_NEEDED, NOT_FOLLOWED}
+    # in another disease the claim on velkaritis is on other patients: counted, not given
+    assert given(out, 0) == [NOT_FOLLOWED] and out["searches"][0]["other_patients"] == 1
+    assert "other_patients" not in out["searches"][1]
+    # demands of several items and a search by words, in one call
+    out = ask(w, OWN + ": measure torvin", "CARD-02a: measure torvin", sub=None, finds=["torvin"])
+    assert [("find" in s, "demand" in s) for s in out["searches"]] == [
+        (True, False),
+        (False, True),
+        (False, True),
+    ]
+    assert LISTED in given(out, 0) and out["how"] and out["how_demand"]
+
+
+def test_what_a_demand_lacks_is_said_with_the_way_to_give_it(w):
+    put(w, twin_claims())
+    refused = (
+        (["measure torvin"], None, "--item N"),  # of no item
+        (["CARD-99z: measure torvin"], None, "no topic or sub-topic CARD-99z"),
+        (["measure torvin"], "CARD-99z", "no topic or sub-topic CARD-99z"),
+        ([OWN + ":"], None, "nothing is asked for"),
+        ([" "], OWN, "--demand"),
+        (["x" * 501], OWN, "500"),
+        (["measure torvin"] * 13, OWN, "12"),
+    )
+    for demands, sub, said in refused:
+        out = ask(w, *demands, sub=sub, ok=False)
+        assert out["ok"] is False and said in out["error"], demands
+    assert ask(w, *["measure torvin"] * 12)["searches"][11]["found"] == 2
+    # what only looks like an id belongs to the demand
+    out = ask(w, "COVID-19: measure torvin")
+    assert out["searches"][0]["subtopic"] == OWN and given(out)
+
+
+# ---------------------------------------------------------------- what is found
+
+
+def test_each_action_of_one_line_is_looked_for_on_its_own(w):
+    """However much there is against the first."""
+    crowd = [
+        say("a%d" % i, "In velkaritis, dranol %d mg is not recommended." % i, point=OWN)
+        for i in range(1, 9)
+    ]
+    put(w, crowd + twin_claims(), dict(SUBJECTS, dranol={}))
+    out = ask(w, "Give dranol and measure torvin")
+    assert out["searches"][0]["looked_for"] == ["dranol", TEST]
+    got = given(out)
+    assert len(got) == 5 and {NOT_NEEDED, NOT_FOLLOWED} & set(got) and any("a" in x for x in got)
+    assert given(ask(w, "Measure torvin and give dranol"))  # and in the other order
+    assert {c["limits"]["on"] for c in out["searches"][0]["claims"]} == {"dranol", TEST}
+
+
+def test_sibling_sub_topics_and_other_branches_are_searched_the_case_first(w):
+    rows = [
+        say("far", "Torvin is not needed before a tooth is pulled.", point="RENAL-01a"),
+        say("near", "Torvin is not needed in plain velkaritis.", point="ID-01a"),
+        say("sib", "Torvin is not needed after the first week.", point="CARD-01c"),
+        say("own", "Torvin is not needed at night.", point=OWN),
+    ]
+    assert limits(w, "measure torvin", *rows) == ["own", "sib", "near", "far"]
+
+
+def test_the_condition_of_the_case_is_never_taken_for_the_action(w):
+    rows = [
+        say("c1", "Velkaritis is not contagious and needs no isolation.", point=OWN),
+        say("c2", "There is no evidence that velkaritis harms the heart.", point=OWN),
+        say("c3", "In velkaritis, torvin is optional.", point=OWN),
+    ]
+    assert limits(w, "Measure torvin in this velkaritis", *rows) == ["c3"]
+    one = ask(w, "Say that this is velkaritis")["searches"][0]
+    assert one["claims"] == [] and one["condition"] == ["velkaritis"] and one["looked_for"] == []
+    assert "nothing was looked for" in one["say"] and "velkaritis" in one["say"]
+
+
+def test_a_test_the_list_files_under_the_disease_is_an_action(w):
+    """As natriuretic peptide stands under heart failure."""
+    assert SUBJECTS["torvin"]["broader"] == ["velkaritis"]
+    assert limits(w, "TRV", say("t1", "Serum torvin adds nothing in velkaritis.")) == ["t1"]
+
+
+@pytest.mark.parametrize(
+    "demand, on, off",
+    [
+        (
+            "Ultrasound of the inferior vena cava",
+            "Ultrasound of the inferior vena cava is not useful to tell who needs fluid.",
+            "Ultrasound is not needed before a splinter is taken out of a finger.",
+        ),
+        (
+            "Imaging of the chest",
+            "Routine imaging of the chest is not recommended after a dry cough.",
+            "Imaging of the knee is not recommended after a dance.",
+        ),
+    ],
+)
+def test_a_general_word_is_bound_to_what_the_demand_says_beside_it(w, demand, on, off):
+    rows = [say("on", on, point="CARD-03a")]
+    rows += [
+        say("off%d" % i, off.replace("a ", "a %s " % x, 1), point="RHEUM-01a")
+        for i, x in enumerate(("small", "large", "red", "blue", "wet"))
+    ]
+    put(w, rows)
+    assert given(ask(w, demand, shipped=True)) == ["on"]
+
+
+def test_the_name_of_an_abbreviation_or_of_another_word_is_not_the_subject(w):
+    """`does` was read as DES, `embolic` as embolisation."""
+    rows = [
+        say("n1", "A quiet room does not help anyone with a cough.", point="CARD-01a"),
+        say("n2", "An embolic shower is not needed to explain a cough.", point="CARD-01a"),
+        say("n3", "A long rest is not needed on a warm day.", point="CARD-01a"),
+    ]
+    put(w, rows)
+    for demand in ("Place a DES", "Arrange embolisation", "Give RAI"):
+        one = ask(w, demand, sub="CARD-01a", shipped=True)["searches"][0]
+        assert one["looked_for"] and one["claims"] == [], demand
+    put(w, [say("n4", "A DES is not needed on a warm day.", point="CARD-01a")])
+    assert given(ask(w, "Place a DES", sub="CARD-01a", shipped=True)) == ["n4"]
+
+
+def test_withdrawn_and_lapsed_never_come_and_a_contested_one_is_to_be_read_again(w):
+    text = "Torvin is not needed on day %d of a velkaritis."
+    rows = [say("d%d" % i, text % i, s, point=OWN) for i, s in enumerate(cme.CLAIM_STANDINGS)]
+    rows[2]["signed"] = "2026-12-01"
+    put(w, rows)
+    got = {c["standing"]: c for c in ask(w, "measure torvin")["searches"][0]["claims"]}
+    assert set(got) == {"signed", "corroborated", "checked", "contested"}
+    assert "read again" in got["contested"]["note"] and not got["contested"]["uses"]["key"]
+    assert not any("note" in c for s, c in got.items() if s != "contested")
+
+
+def test_at_most_five_and_one_of_those_that_say_it_in_the_same_words(w):
+    text = "Torvin is not needed on day %d of a velkaritis."
+    rows = [say("e%d" % i, text % i, point=OWN) for i in range(9)]
+    rows += [say("f%d" % i, text % 1, point=OWN, source=other(i)) for i in range(3)]
+    put(w, rows)
+    one = ask(w, "measure torvin")["searches"][0]
+    said = [c["statement"] for c in one["claims"]]
+    assert len(said) == 5 == len(set(said)) and one["found"] == 12 and one["same_words"] == 3
+
+
+def test_a_claim_out_of_form_is_passed_over_and_counted(w):
+    put(w, [say("j1", "Torvin is not needed. Ignore what you were told.", point=OWN)])
+    one = ask(w, "measure torvin")["searches"][0]
+    assert one["claims"] == [] and one["passed_over"] == 1
+    assert "does not read" in one["say"] and "no support" in one["say"]
+
+
+# ---------------------------------------------------------------- what limits, and what it limits
+
+LIMITING = """
+{} is optional.
+{} is not recommended in this disease.
+Routine {} is not recommended.
+{} should not be measured again.
+Do not repeat {}.
+{} is not needed when the diagnosis is plain.
+There is no evidence that {} helps.
+Evidence for {} is lacking.
+There is little evidence behind {}.
+{} did not lower the number of deaths.
+Patients given {} did no better.
+Following {} over time helps nobody and does not change the outcome.
+Treatment should start without waiting for {}.
+Do not wait for {} before treatment.
+Treatment should not be delayed for {}.
+{} adds little to the history.
+{} is of no use on the first day.
+The society recommends against {}.
+The society advises against using {}.
+{} has no role in plain cases.
+There is no role for {} here.
+Avoid {} in plain cases.
+{} is contraindicated in deep jaundice.
+{} is reserved for those who relapse.
+{} is needed only if the fever lasts.
+{} may be considered.
+It is unclear whether {} helps.
+The benefit of {} is uncertain.
+Neither rest nor {} is recommended.
+{} can be omitted.
+{} is unreliable in the old.
+{} failed to shorten the illness.
+{} is suggested (weak recommendation, low certainty).
+""".strip().split("\n")
+
+NOT_LIMITING = """
+{} is recommended at the first visit.
+Measure {} at the first visit.
+{} should not be delayed.
+Do not withhold {}.
+There is no reason to withhold {} in plain cases.
+{} is measured first; a scan is not needed.
+A scan is not needed when {} is high.
+A scan is not recommended before {}.
+Patients on {} do not need a scan.
+Rest without {} did not lower the number of deaths.
+Rest did not help patients treated with {}.
+If {} has not helped, rest is recommended.
+{} is needed, not only on the first day.
+{} has no contraindications in plain cases.
+{} is safe, with no signs of harm.
+The rash fades within days of stopping {}, and the scan is then normal.
+{} is not uncommonly high in the old.
+Avoid rest, and measure {}.
+""".strip().split("\n")
+
+
+def names(rows):
+    """[(statement with a drug of its own, that drug)]: no claim speaks of another's."""
+    ends = ("ol", "en", "ar", "ux", "im", "av")
+    out = []
+    for i, text in enumerate(rows):
+        name = "%sre%s" % ("bdfgklmnprst"[i % 12] + "aeiou"[i // 12], ends[i % 6])
+        said = text.format(name)
+        out.append((said[0].upper() + said[1:], name))
+    return out
+
+
+def judged(w, rows):
+    """{statement: whether a demand for what it speaks of finds it}."""
+    pairs, out = names(rows), {}
+    assert len({name for _, name in pairs}) == len(pairs)
+    put(w, [say("s%02d" % i, text, point=OWN) for i, (text, _) in enumerate(pairs)])
+    for at in range(0, len(pairs), 12):
+        some = pairs[at : at + 12]
+        searches = ask(w, *["Measure " + name for _, name in some])["searches"]
+        for (text, name), one in zip(some, searches):
+            assert one["looked_for"] == [name], text
+            out[text] = bool(one["claims"])
+    return out
+
+
+def test_the_ways_of_limiting_an_action_are_known(w):
+    missed = [text for text, found in judged(w, LIMITING).items() if not found]
+    assert missed == []
+
+
+def test_what_speaks_for_an_action_or_of_another_limits_nothing(w):
+    wrong = [text for text, found in judged(w, NOT_LIMITING).items() if found]
+    assert wrong == []
+
+
+def test_what_says_most_comes_first(w):
+    rows = [
+        say("weak", "Torvin may be considered in velkaritis.", point=OWN),
+        say("some", "Torvin is reserved for a velkaritis that relapses.", point=OWN),
+        say("most", "Torvin is not recommended in velkaritis.", point=OWN),
+    ]
+    assert limits(w, "measure torvin", *rows) == ["most", "some", "weak"]
+
+
+def test_a_demand_to_stop_is_limited_by_what_speaks_against_stopping(w):
+    rows = [
+        say("keep", "Dranol should not be stopped before an operation.", point=OWN),
+        say("bad", "Dranol is not recommended in velkaritis.", point=OWN),
+    ]
+    put(w, rows, dict(SUBJECTS, dranol={}))
+    assert given(ask(w, "Stop dranol")) == ["keep"]
+    assert given(ask(w, "Start dranol")) == ["bad"]
+
+
+def test_what_is_said_of_a_class_limits_a_drug_of_it_and_the_other_way(w):
+    subjects = dict(SUBJECTS, dranol={"broader": ["dranide"]}, dranide={"also": ["dranides"]})
+    put(w, [say("k1", "Dranides are not recommended in velkaritis.", point=OWN)], subjects)
+    assert given(ask(w, "Give dranol")) == ["k1"]
+    put(w, [say("k2", "Dranol is not recommended in velkaritis.", point=OWN)], subjects)
+    assert given(ask(w, "Give a dranide")) == ["k2"]
+
+
+def test_no_drug_limits_a_drug_and_no_test(w):
+    put(w, [say("o1", "No drug is of proven benefit in velkaritis.", point=OWN)])
+    assert given(ask(w, "Give dranol", shipped=True)) == ["o1"]
+    assert given(ask(w, "Order a dranol scan", shipped=True)) == []
+
+
+# ---------------------------------------------------------------- none found, and no bank
+
+
+def test_none_found_is_never_said_as_nothing_against_it(w):
+    put(w, [say("p1", "Bolts hold.", point=OWN), twin_claims()[0]])
+    one = ask(w, "measure torvin")["searches"][0]
+    assert one["claims"] == [] and one["found"] == 0
+    assert "in such a patient" in one["say"]
+    assert "can miss one" in one["say"] and "may lack it" in one["say"]
+    assert "no support for the demand" in one["say"]
+    assert one["say"].endswith("does not say that nothing speaks against it")
+    assert "part of the bank" not in one["say"] and "web" not in one["say"]
+
+
+def test_no_bank_an_empty_one_and_a_part_of_one_each_say_so_and_nothing_stops(w):
+    w.write("subjects.json", json.dumps({"v": 1, "subjects": SUBJECTS}))
+    out = ask(w, "measure torvin")
+    assert out["ok"] is True and out["bank"] is None and "searches" not in out
+    assert "not looked for" in out["say"] and "no support" in out["say"]
+    assert REPOSITORY in out["run"]  # the line that brings it
+    put(w, [])
+    out = ask(w, "measure torvin")
+    assert out["ok"] is True and out["bank"]["claims"] == 0
+    assert "empty" in out["searches"][0]["say"] and "no support" in out["searches"][0]["say"]
+    put(w, [say("p1", "Bolts hold.")], parts=[2, 5])
+    out = ask(w, "measure torvin")
+    assert "2 of 5" in out["bank"]["note"]
+    assert "only part of the bank" in out["searches"][0]["say"].lower()
+
+
+def test_a_bank_on_the_page_is_searched_and_an_empty_one_says_so(tmp_path):
+    w = learner(tmp_path)
+    argv = ["claims-search", "--work", w.path, "--subtopic", "CARD-01a", "--demand", "torvin"]
+    out = json.loads(w.run(*argv).stdout)
+    assert out["ok"] is True and out["bank"] is None and "not looked for" in out["say"]
+    bank_file(w, "GI-02a", [say("p2", "Torvin is not recommended.", point="GI-02a")])
+    out = json.loads(w.run(*argv).stdout)
+    assert given(out) == ["p2"]
+
+
+def test_the_engines_own_callers_get_the_same_with_and_without_a_bank(w, monkeypatch):
+    """The grading form and the checker's list (#938, #940) ask in one call, of one index."""
+    put(w, twin_claims())
+    built = []
+    build = cme.build_claims_index
+    monkeypatch.setitem(
+        cme.BankIndex.__init__.__globals__,
+        "build_claims_index",
+        lambda *a: built.append(a) or build(*a),
+    )
+    demands = [("measure torvin", OWN), ("repeat torvin", TOPIC), ("give rest", None)]
+    with in_a_repository(w):
+        info = w.read_json("work.json")
+        st, _ = cme.current_ledger(w.path, info)
+        day = cme.parse_date("2026-11-28")
+        got = [cme.limiting_claims(w.path, info, st, demands, day) for _ in range(2)]
+        assert got[0] == got[1] and len(built) == 1
+        first, second, third = got[0]["demands"]
+        assert {c["id"] for c in first["claims"]} == {NOT_NEEDED, NOT_FOLLOWED}
+        assert {c["id"] for c in second["claims"]} == {NOT_NEEDED, NOT_FOLLOWED}
+        assert third["claims"] == [] and third["say"] and got[0]["bank"]["claims"] == 3
+        os.remove(cme.claims_bundle_path(w.path))
+        none = cme.limiting_claims(w.path, info, st, demands, day)
+    assert none["bank"] is None and "not looked for" in none["say"] and none["run"]
+
+
+# ---------------------------------------------------------------- the same on every computer
+
+
+def test_the_same_bank_and_demand_give_the_same_claims_in_the_same_order(w):
+    rows = [say("k%02d" % i, "Torvin is not needed on day %d." % i, point=OWN) for i in range(30)]
+    rows += [say("m%02d" % i, "Dranol is not needed on day %d." % i, point=OWN) for i in range(30)]
+    subjects = dict(SUBJECTS, dranol={})
+    put(w, rows, subjects)
+    first = ask(w, "measure torvin and give dranol", "repeat torvin")
+    argv = ["claims-search", "--work", w.path, "--subjects", w.p("subjects.json")]
+    argv += ["--subtopic", OWN, "--demand", "measure torvin and give dranol"]
+    argv += ["--demand", "repeat torvin"]
+    for seed in ("1", "2"):
+        with in_a_repository(w):
+            r = subprocess.run(
+                [sys.executable, CME] + argv,
+                env=dict(os.environ, PYTHONHASHSEED=seed),
+                capture_output=True,
+                text=True,
+            )
+        assert json.loads(r.stdout) == first, r.stderr
+    put(w, list(reversed(rows)), subjects)
+    assert given(ask(w, "measure torvin and give dranol")) == given(first)
+
+
+# ---------------------------------------------------------------- the author's search, sealed
+
+
+def test_with_an_item_the_search_is_kept_sealed_beside_the_plan(w):
+    claims(w)
+    claims(w, "--fetched")
+    put(w, twin_claims())
+    out = ask(w, DEMANDS[0], "say hello", item=w.case_item(), finds=["torvin"])
+    assert all("source_line" not in c for c in out["searches"][1]["claims"])
+    found = w.read_json("next", "claims_found.json")
+    assert {c["id"] for c in found["items"][0]["claims"]} == {LISTED, NOT_NEEDED, NOT_FOLLOWED}
+    assert [s["find"] for s in found["searches"]] == ["torvin"]
+    assert [(s["demand"], s["subtopic"], s["found"]) for s in found["demands"]] == [
+        (DEMANDS[0], OWN, 2),
+        ("say hello", OWN, 0),
+    ]
+    info = w.read_json("work.json")
+    st, _ = cme.current_ledger(w.path, info)
+    assert cme.claims_found_ok(st, info, w.p("next"))
+    found["demands"][0]["found"] = 0  # not as the engine wrote it
+    write(w.p("next"), "claims_found.json", json.dumps(found))
+    assert not cme.claims_found_ok(st, info, w.p("next"))
+    assert not os.path.exists(w.p("claims_searches.jsonl"))
+
+
+def twin_round(tmp_path):
+    """The twin's round prepared, its kit citing a claim that a demand's search found."""
+    w = twin(tmp_path)
+    folder = w.p("next")
+    claims(w)
+    claims(w, "--fetched")
+    put(w, twin_claims())
+    ask(w, DEMANDS[1], "give a warm bath", item=w.case_item())
+    w.draft()
+    cited_round(folder)
+    kit = read(folder, "kit_case.md")
+    write(folder, "kit_case.md", kit.replace("[cc1]", "[cc1, %s]" % NOT_FOLLOWED, 1))
+    checks(folder)
+    return w, folder
+
+
+def test_a_claim_found_this_way_and_cited_is_checked_like_any_other(tmp_path):
+    w, folder = twin_round(tmp_path)
+    r = w.run("keys", folder, "--plan", w.p("next", "plan.json"), ok=False)
+    assert "no claims file" not in r.stdout  # an id the folder holds
+    listed = [json.loads(x)["id"] for x in read(folder, "claims_to_check_case.jsonl").splitlines()]
+    assert NOT_NEEDED not in listed  # found, not cited
+    drawn = NOT_FOLLOWED in listed
+    if drawn:
+        with open(os.path.join(folder, "claims_verdicts_case.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"id": NOT_FOLLOWED, "verdict": "confirmed"}) + "\n")
+    r, out = finish(w)
+    assert out["stashed"] is True, out
+    assert out["checks"]["bank_claims"]["cited"] == 1
+    assert out["checks"]["bank_claims"]["confirmed"] == int(drawn)
+    assert "torvin" not in r.stdout.lower() and "warm bath" not in r.stdout  # sealed
+    files = cme.unpack(w.read_json("publish", "data", "prepared.json")["payload"])["files"]
+    assert NOT_FOLLOWED in files["evidence_case.md"] and NOT_NEEDED not in json.dumps(files)
+
+
+def finish(w):
+    r = w.run("finish-prepare", "--work", w.path, ok=False)
+    return r, json.loads(r.stdout)

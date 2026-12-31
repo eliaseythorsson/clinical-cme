@@ -558,6 +558,11 @@ _SAYS = _set_of(
     " favour favours favoured"
 )
 _WHOLE_SENTENCE = ("class iii", "weak grade")
+_OUTCOMES = ("does not help", "no better", "no benefit", "failed to", "raises the risk", "worsens")
+_GIVEN = _set_of("given receiving received taking treated assigned randomised randomized allocated")
+_KINDS_OF = _set_of(
+    "specific effective particular available approved licensed proven known curative"
+)
 _SAYS_STUDIED = ("not shown", "no such")
 # said for a demand to stop it, not against
 _FOR_STOPPING = ("stopped", "left out", "held back", "avoided", "contraindicated")
@@ -710,16 +715,18 @@ def _bearing(read, first, last, stops, whole=True):
             continue
         if stops and cue.name in _FOR_STOPPING:
             continue
-        if not whole and not (
-            cue.name in _NONE_CUES
-            and (cue.start < start < cue.end or abs(first - read.word_at(cue.end)) <= 4)
-        ):
+        if cue.name == "without" and _fails_after(read, cue):  # `Y without X did not help`
             continue
+        none = _said_none(read, cue, first)
+        if not whole and not none:
+            close = cue.start < start < cue.end or abs(first - read.word_at(cue.end)) <= 4
+            if cue.name not in _NONE_CUES or not close:
+                continue
         if halted and not stops and cue.name != "stopped":
             continue  # against stopping it: for the thing
         if cue.start < end and start < cue.end:  # within the cue's own words
             loose = 0
-            if cue.side == BEFORE and cue.start < start:
+            if cue.side == BEFORE and cue.start < start and not none:
                 continue
             if cue.name in _SAYS_STUDIED and end == cue.end:  # `has not been tested` is no test
                 continue
@@ -734,13 +741,17 @@ def _bearing(read, first, last, stops, whole=True):
                 far = read.word_at(cue.start) - last
                 if with_other is None:
                     with_other = _comes_with(read, first)
-                away = with_other
+                away = with_other and not (
+                    cue.name in _OUTCOMES and _group_of(read, first, last, cue)
+                )
             else:
                 far = first - read.word_at(cue.end - 1)
                 away = cue.name not in _WHOLE_SENTENCE and _led_away(read, cue, first)
             if not away and clause:
                 loose = 0 if far <= cue.reach else 1
             elif not away and sentence and far <= cue.reach:
+                if not before and _begins_anew(read, first):
+                    continue
                 loose = 1
             elif before and not clause and _goes_on(read, first, cue):
                 loose = 1
@@ -752,6 +763,51 @@ def _bearing(read, first, last, stops, whole=True):
         if worth > best[0]:
             best = (worth, cue)
     return best
+
+
+def _said_none(read, cue, first):
+    """Whether the `no` a cue opens with is said of the thing itself: `no X is of proven benefit`."""
+    k = first - 1
+    while k > 0 and (read.low[k] in _PLAIN_BEFORE or read.low[k] in _KINDS_OF):
+        k -= 1
+    return k >= 0 and read.low[k] == "no" and read.words[k].start == cue.start
+
+
+def _group_of(read, first, last, cue):
+    """Whether what `cue` tells is the outcome of those given the thing: `patients given X did no
+    better`, not `patients given X were not helped by Y`."""
+    k = first - 1
+    while k > 0 and (read.low[k] in _PLAIN_BEFORE or read.low[k] in ("with", "to", "by")):
+        k -= 1
+    between = (read.words[last].end, cue.start)
+    return (
+        k >= 0
+        and read.low[k] in _GIVEN
+        and not _MARK_RE.search(read.text, *between)
+        and not any(last < a and read.words[b].end <= cue.start for a, b, _ in read.spots)
+    )
+
+
+def _fails_after(read, cue):
+    """Whether the clause of `cue` goes on to say that nothing came of it."""
+    return any(
+        c.start > cue.end
+        and c.name in _OUTCOMES
+        and not read.parted(read.clauses, cue.end, c.start)
+        for c in read.cues
+    )
+
+
+def _begins_anew(read, first):
+    """Whether the clause of the thing at word `first` is an instruction of its own: `avoid Y, and
+    measure X`."""
+    i = bisect.bisect_left(read.clauses, read.words[first].start)
+    if not i:
+        return False
+    start = read.word_at(read.clauses[i - 1]) + 1
+    while start < first and read.low[start] in ("and", "or", "so", "but", "then", "instead"):
+        start += 1
+    return start < first and read.low[start] in _DOING
 
 
 def _goes_on(read, first, cue):
@@ -886,6 +942,8 @@ class LimitSearch:
         rest += [p for p in plain if not p.action and rare(p, 1000 if named else 200)]
         if not first and not rest:
             first = [p for p in parts if thing(p) and p.general]
+        if not first and not rest:  # a drug that neither the list nor the bank knows
+            first = [p for p in plain if p.action and not p.held]
         return first + rest
 
     def _names_of(self, part):
@@ -940,8 +998,9 @@ class LimitSearch:
                 out.append((first, last, "none"))
         return out
 
-    def _of_part(self, part, parts, sid, case):
-        """What limits one thing asked for: [(rank, claim number, note)], the best first."""
+    def _of_part(self, part, parts, sid, case, others):
+        """What limits one thing asked for: [(rank, claim number, note)], the best first. A claim that
+        limits it in other patients only is put in `others`."""
         labels = self._names_of(part)
         some = {}
         for how in ("own", "under", "over", "general"):
@@ -961,7 +1020,7 @@ class LimitSearch:
             for p in beside
             if not p.general
             and not (p.own and set(p.labels) & case["title"])
-            and (p.labels or p.under or len(p.held) * 50 <= self.bank.total)
+            and (p.labels or p.under or len(p.held) <= max(LIMIT_FEW, self.bank.total // 50))
         ]
         rough = []
         for n, how in some.items():
@@ -1000,9 +1059,10 @@ class LimitSearch:
                 worth_it = (how != "none", bears, LIMIT_NAMED[how])
                 if bears and (best is None or worth_it > best[0]):
                     best = (worth_it, first, cue, how)
-            if best is None or self._other_patients(
-                read, n, how=best[3], worth=worth, case=case, beside=beside, telling=telling
-            ):
+            if best is None:
+                continue
+            if self._other_patients(read, n, best[3], worth, case, beside, telling):
+                others.add(n)
                 continue
             (_, bears, named), first, cue, how = best
             if part.general and telling and not any(n in p.held for p in telling):
@@ -1036,13 +1096,15 @@ class LimitSearch:
     def against(self, demand, sid):
         """What limits `demand`, of an item on sub-topic `sid`: {"looked_for": the names of what was
         looked for, "condition": what was not, as the item's own condition, "rows": [(claim number,
-        {"on", "says", "near"}, the words of the sentence that limits)], the best first}."""
+        {"on", "says", "near"}, the words of the sentence that limits)], the best first, "others": how
+        many limit it in other patients only}."""
         case = self.case(sid)
         parts = self.parts(demand, case)
         asked = self._asked_for(parts)
-        ranked = []
+        ranked, others = [], set()
         for part in asked:
-            for k, (score, n, note, words) in enumerate(self._of_part(part, parts, sid, case)):
+            found = self._of_part(part, parts, sid, case, others)
+            for k, (score, n, note, words) in enumerate(found):
                 ranked.append((-(score - LIMIT_STEP * k), k, n, note, words))
         ranked.sort(key=lambda x: x[:3])
         rows, seen = [], set()
@@ -1054,4 +1116,5 @@ class LimitSearch:
             "looked_for": [p.name for p in asked],
             "condition": [p.name for p in parts if p.own],
             "rows": rows,
+            "others": len(others - seen),
         }
