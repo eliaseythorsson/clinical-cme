@@ -447,8 +447,8 @@ def read_phase(E, work):
         out["phase"] = CLOSING
     elif saved:
         out["phase"] = REFLECTION
-    elif E.in_work(work, E.FEEDBACK_FILE):
-        out["phase"] = SAVING
+    elif E.in_work(work, E.FEEDBACK_FILE) and not pieces_open(E, work, part="feedback"):
+        out["phase"] = SAVING  # not while it goes out in pieces: the save waits for the last (#928)
     elif E.in_work(work, E.DRAFT_FILES["final"]):
         out["phase"] = FEEDBACK
     elif ended:  # graded on the short questions answered, or nothing to grade: nothing is recorded
@@ -483,7 +483,11 @@ def run(E, args):
     if args.label and args.sent:
         E.die("give --label or --sent, not both")
     if getattr(args, "piece", False) and not args.sent:
-        E.die("--piece goes with --sent: one item's feedback sent ahead of the rest")
+        E.die("--piece goes with --sent: a part of the feedback sent ahead of the rest")
+    # the examiner's word on a piece of the final feedback, no text needed (#928)
+    sure = getattr(args, "sure", False) is not False or getattr(args, "reply", None) is not None
+    if sure and not args.sent:
+        E.die("--sure and --reply go with --sent: your word on a piece of the final feedback")
     printed = getattr(args, "printed", False)
     if printed and (not args.sent or getattr(args, "piece", False)):
         E.die(
@@ -496,8 +500,10 @@ def run(E, args):
             "--as-sent goes with --label or --sent: the message filed from the app's own copy of it"
         )
     if (args.label or (args.sent and not printed)) and not as_sent:
-        message = sys.stdin.read()
+        message = "" if sure and sys.stdin.isatty() else sys.stdin.read()
         if not message.strip():
+            message = ""
+        if not (message or sure):
             E.die(
                 "turn %s needs the text on standard input"
                 % ("--label " + args.label if args.label else "--sent")
@@ -563,6 +569,10 @@ def run(E, args):
         note_engine(E, work, nxt)
     now = read_phase(E, work)
     nxt.setdefault("then", AFTER[now["phase"]])
+    if now["phase"] == FEEDBACK and not (
+        filed == "sent:feedback" or ph["phase"] != FEEDBACK and "draft" in nxt
+    ):  # neither the call that wrote the draft nor the one that filed a piece of it (#928)
+        SENT.name_unsent(E, work, nxt)
     if nxt["then"] == "wait" and now["phase"] in EXPECT:
         nxt.setdefault("expect", takes(E, work, now))
     if args.sent:  # the round's usage (#669): the words sent, under the phase they went out in
@@ -1379,6 +1389,8 @@ def drafted(E, work, part="questions", at=None):
             "piece sent as soon as it is written and given to `turn --sent --piece`, the last (the case "
             "sent after it) to `turn --sent`, without the case"
         )
+    if out.get("final"):
+        nxt = SENT.in_pieces(E, work, nxt, out)
     if out.get("cards_unverified"):
         nxt.setdefault("fix", []).append(
             "%d card(s) of these items have no verdict in the evidence file: check them "
@@ -1911,6 +1923,7 @@ def turn_message(E, args, ph, label, message):
     p, work = ph["phase"], args.work
     allowed = takes(E, work, ph)
     if label not in allowed:
+        unsent = SENT.unsent_pieces(E, work) if p == FEEDBACK else []  # (#928)
         E.die(
             "a message labelled %s does not fit the round now (phase %s): %s; this phase takes: %s"
             % (label, p, why_not(ph, label), ", ".join(allowed) or "no message")
@@ -1919,6 +1932,7 @@ def turn_message(E, args, ph, label, message):
                 if p in SENT_ALREADY
                 else ""
             )
+            + "".join("; " + line for line in unsent)
         )
     if label == "end-round":
         return "end-round:notes", ending(E, args, ph, message)

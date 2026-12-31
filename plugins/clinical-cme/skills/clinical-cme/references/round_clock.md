@@ -19,9 +19,9 @@ What `waiting` is made of, by name, and the save and the close: `round_waits.md`
 
 Each of these commands takes `--at <ISO time>` for another time than now (a step filed
 late); with `--at` the files' own times are not used, and `sent --part … --at …` gives
-them. A command run again keeps its first time. The questions' feedback sent in pieces
-(`--piece`) is stamped at its first piece, with `pieces` and `complete_at` (the case's piece);
-the time between is `delivering`, a part of its own; answering starts at
+them. A command run again keeps its first time. A feedback message sent in pieces
+(`--piece`) is stamped at its first piece, with `pieces` and `complete_at` (its last);
+the time between is `delivering`, a part of its own; answering or reading starts at
 `complete_at`; `timing.questions_feedback`, `timing.feedback`: `state_session.md`. A first
 message never filed gets, when its answer is labelled, its earliest print time. A stamp
 from the app's copy (ADR 0047) is when it went; else it follows the typing: `answer:`

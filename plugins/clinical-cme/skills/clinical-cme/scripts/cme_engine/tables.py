@@ -171,7 +171,9 @@ COMMANDS = (
         "block whose claim the evidence file does not confirm or whose sentence was narrowed, taken "
         "out or left in doubt (ADR 0051), and a `repeat` line above one whose "
         "claims an earlier block carries; the final message also gets the "
-        "kit's reading and listening notes. Writes `W/draft_questions.md` (the questions' "
+        "kit's reading and listening notes, and a `piece` line where each of its pieces begins "
+        "(`pieces`: how many; #928, #929), as it goes out as it is written (`turn --sent --piece`). "
+        "Writes `W/draft_questions.md` (the questions' "
         "feedback, "
         "with a case still to come) or `W/draft.md` (the final feedback; `all`: every item, as "
         "with "
@@ -203,17 +205,18 @@ COMMANDS = (
         "Not part of a normal round. Notes when a message went out, where the engine cannot tell "
         "(`round_clock.md` §6.2): no file was written as sent, or it was written late. Its stamp "
         "carries `by: sent` (said "
-        "to be out, not only printed), which `turn` reads, whoever ran it.",
+        "to be out, not only printed), which `turn` reads, whoever ran it. Refused for a feedback that "
+        "is going out in pieces: `turn` times each.",
     ),
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent [--piece \\| --printed] [--as-sent] \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece [NAME] [--sure [N]] \\| --reply N \\| --printed] [--as-sent] "
+        "\\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
         "[--helper-tokens ID=N[,MS]]`",
-        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape. Reads the "
-        "round's **phase** from the work "
+        "One step of a round of any shape (ADR 0020; `scripts/turn.py`). Reads its **phase** from the work "
         "folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send "
         "after "
         "Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` "
@@ -227,11 +230,9 @@ COMMANDS = (
         "`late_closed`: below), whatever started it: the older commands included, the "
         "first message counted as out once `sent` stamped it or the learner answered it. With "
         "`--store` it "
-        "starts the round (`start`, with its one-off options: `--mcqs`, `--focused`, `--domain`, "
-        "`--case`, "
-        "`--no-case`, `--no-prepared` and the rest; `--resume` when the learner says a round "
+        "starts the round (`start`, with its one-off options, `start.md`; `--resume` when the learner says a round "
         "stopped before its "
-        "end, a usage limit or a closed chat: `say` opens with one line, read from the store: the "
+        "end (usage limit, closed chat): `say` opens with one line from the store: the "
         "last round saved "
         "(in full, or without its reflection) and whether a round after it comes back with the "
         "same prepared "
@@ -243,9 +244,8 @@ COMMANDS = (
         "with `--label "
         "reflection` and closed by `turn` (`late_closing`, then `late_closed`: publish), and the "
         "next `turn` "
-        "starts the round with the options given, its first `say` line that the reflection is "
-        "saved, "
-        "`store.md` §6); with `--label` it files the learner's message on standard input (`--as-sent`, "
+        "starts the round as given, its first `say` line that the reflection is saved); "
+        "with `--label` it files the learner's message on standard input (`--as-sent`, "
         "or with `--sent`: the app's copy, ADR 0047) under that label, "
         "refused in one line (why, and the labels the phase takes) where the phase "
         "does not take "
@@ -268,10 +268,12 @@ COMMANDS = (
         "text just "
         "sent (standard input): the first message and the "
         "questions after Stage 1 are filed from `present`'s text (`--printed`), the questions' "
-        'feedback, given up to "The case follows.", as `W/feedback_questions.md` (`--piece`: one '
-        "item's, added, the phase held for the rest, `feedback_live.md` §2), Stage 2 as "
+        'feedback, given up to "The case follows.", as `W/feedback_questions.md`, Stage 2 as '
         "`W/stage2.md`, "
-        "the final feedback as `W/feedback.md`, and the time each went out noted (`sent`); with "
+        "the final feedback as `W/feedback.md` (`--piece`: a part of either, added, the phase held; of the "
+        "final one by name, as in `then`; no text: `--sure N` files text N in doubt as it, `--reply N` says "
+        "that was a reply, `--sure` alone that nothing of it is left to send; `counted`: the pieces "
+        "counted), and the time each went out noted (`sent`); with "
         "neither "
         "it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its "
         "own command "
@@ -362,8 +364,7 @@ COMMANDS = (
         "`turn --prepare`, with `--deck '<json>'` while a round that rewrites "
         "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints "
         "the publish "
-        "set as it stands. Its one mark: `W/next/turn_prepare.json`, tied to the plan by its "
-        "checksum. `--helper-tokens ID=N`: a finished helper's id (`helpers`) and tokens (`state_usage.md`).",
+        "set as it stands. `--helper-tokens ID=N`: a finished helper's id (`helpers`) and tokens (`state_usage.md`).",
     ),
     (
         "`request-card --work W`",
@@ -1147,8 +1148,8 @@ COMMANDS = (
     ),
     (
         (
-            "`claims-search --work W --find WORDS… \\| --fact SENTENCE… [--item N] [--subtopic S] \\| "
-            "--index \\| --used ID WHY…`"
+            "`claims-search --work W --find WORDS… \\| --fact SENTENCE… \\| --demand ACTION… [--item N] "
+            "[--subtopic S] \\| --index \\| --used ID WHY…`"
         ),
         "The best claims of the whole claims bank, from any branch, for each `--find`: a few words "
         "of one side problem or question (`potassium repletion`), up to 12 in a call (issue #801, "
@@ -1164,7 +1165,17 @@ COMMANDS = (
         "say the same in the same words as two of those given; `passed_over`: so many are in a form "
         "this version does not read. `--fact` (#914): one fact as a sentence, at most 500 characters, looked "
         "for by all its words, each by its rarity: `fact`, `found`, at most four `claims` that hold much of it, "
-        "`lacks` the rarest words each does not hold, and `say`. Never a withdrawn or lapsed "
+        "`lacks` the rarest words each does not hold, and `say`. `--demand` (#937): an action the round "
+        "asks for, at most 500 characters, with the topic or sub-topic of its item in front (`CARD-02a: "
+        "repeat the test before discharge`), in `--subtopic S`, or from `--item N`: the claims of any "
+        "branch that limit it, being optional, without evidence, not needed or not to be waited for. "
+        "Prints `demand`, `subtopic`, `looked_for` (each thing it names is looked for on its own), "
+        "`condition` (what was not, being what the case is about), `found`, at most five `claims`, best "
+        "first, each with `limits` (`on` what, in which words it `says` so, how "
+        "`near` the case), `nothing_for` (what of several things no claim limits, which is no support "
+        "for it), `same_words` as those of one already given, and `other_patients` (so many "
+        "limit it in other patients only, not given); `how_demand`; and with none `say`, which is never "
+        "that nothing speaks against it. Never a withdrawn or lapsed "
         "claim. The same bank and words give the same claims in the same order. With `--item N`, "
         "an item of the plan prepared ahead (`--plan`, by default `W/next/plan.json`): also "
         "`in_plan` (the item's own claims hold it), `reread`, `reread_why` and `if_confirmed` as "
@@ -1182,7 +1193,8 @@ COMMANDS = (
         "repository by the bundle `bank_repo.py` makes of it; on the page, or in a folder, the parts "
         "that are here, `bank.note` saying so when not all are. "
         "`--subtopic S`: among claims that say as much, those of that "
-        "sub-topic first (with `--item`, the item's own). `--subjects FILE` reads another subject list in "
+        "sub-topic first (with `--item`, the item's own); the item of each demand that names none. "
+        "`--subjects FILE` reads another subject list in "
         "place of the shipped one. Writes nothing to the publish set.",
     ),
     (

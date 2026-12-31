@@ -26,8 +26,10 @@ from . import (
     claims,
     claims_bundle,
     claims_checks,
+    claims_cues,
     claims_format,
     claims_index,
+    claims_limits,
     claims_offer,
     claims_search,
     claims_signing,
@@ -491,7 +493,9 @@ MODULES = (
     bank_own,
     bank_move,
     claims,
+    claims_cues,
     claims_index,
+    claims_limits,
     claims_search,
     claims_checks,
     claims_used,
@@ -627,7 +631,11 @@ def build_parser():
     s = command("turn", cmd_turn)
     s.add_argument("--label", choices=TURN_LABELS)
     s.add_argument("--sent", action="store_true")
-    s.add_argument("--piece", action="store_true")  # with --sent: one item's feedback ahead (#667)
+    # with --sent: one item's feedback ahead (#667); of the final feedback, which pieces (#928)
+    s.add_argument("--piece", nargs="?", const=True, default=False)
+    # the examiner's word, no text: a piece has nothing left to send, or text N in doubt is that piece
+    s.add_argument("--sure", nargs="?", const=True, default=False, type=int)
+    s.add_argument("--reply", type=int)  # with --sent: text N in doubt was a reply to the learner
     # with --sent: the message is `present`'s text, filed without being typed again (#714)
     s.add_argument("--printed", action="store_true")
     # with --label or --sent: from the app's own copy, nothing typed (#705)
@@ -697,6 +705,7 @@ def build_parser():
     s = command("claims-search", cmd_claims_search)
     s.add_argument("--find", action="append")
     s.add_argument("--fact", action="append")
+    s.add_argument("--demand", action="append")
     s.add_argument("--item", type=int)
     s.add_argument("--plan")
     s.add_argument("--subjects")

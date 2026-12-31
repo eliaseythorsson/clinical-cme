@@ -22,7 +22,7 @@ from conftest import ROOT
 from test_draft_per_item import mark_only, to_marking
 from test_forms import fill
 from test_keys import Q_KEYS
-from test_turn import ANSWERS, FEEDBACK, REFLECTION, Turns, at, fill_reflection, load_turn
+from test_turn import ANSWERS, PROMPT, REFLECTION, Turns, at, fill_reflection, load_turn
 from test_turn_case import STAGE1, authored, learner
 
 HOOKS = os.path.join(ROOT, "plugins", "clinical-cme", "hooks")
@@ -30,11 +30,21 @@ HOOK = os.path.join(HOOKS, "round_copy.py")
 SESSION = "0f8e7d6c-1111-2222-3333-444455556666"
 NOTE = "<system-reminder>The user's time zone is Atlantic/Reykjavik. Sent 2026-11-01 08:10.</system-reminder>\n"
 TYPED = "turn --sent"
+FIRST_PIECE = "turn --sent --piece Q1"  # `then` where the final feedback is drafted (#929)
 LONG = (
     "Lumbar puncture remains necessary after a normal scan once six hours have passed since the "
     "headache began, because the sensitivity of the scan falls with every hour that goes by."
 )
-SENT = "Abbreviations: none.\n\n%s\n\n**Q2** Well reasoned.\n\n  kept: ≥ ⁹\n" % LONG
+# a final feedback that shows its pieces (#928): each question's heading with what its draft says, and
+# the reflection prompt
+SENT = (
+    "Abbreviations: none.\n\n**Q1** Right.\n\n%s\n\n**Q2** Well reasoned.\n\n%s\n\n  kept: ≥ ⁹\n"
+    % (
+        LONG,
+        PROMPT,
+    )
+)
+FEEDBACK = "**Q1** Correct.\n\n%s\n\n**Q2** Well argued.\n\n%s\n" % (LONG, PROMPT)
 
 hook = types.ModuleType("round_copy_hook")  # run from its source: no bytecode beside it
 with open(HOOK, encoding="utf-8") as source:
@@ -333,7 +343,7 @@ def to_feedback(t, chat, copy=True, kit=True):
     finished block, by which the feedback is known."""
     first(t, chat, copy)
     if kit:
-        t.write("kit_questions.md", "<!-- block: Q1 reveal -->\n%s\n<!-- /block -->\n" % LONG)
+        t.write("kit_questions.md", "<!-- block: Q1 model -->\n%s\n<!-- /block -->\n" % LONG)
     if copy:
         chat.learner(ANSWERS, "08:10")
     t.turn("--label", "answer", input=ANSWERS)
@@ -351,8 +361,8 @@ def test_a_round_proves_its_copies_and_then_types_nothing_more(t, chatting):
     assert stamps(t)["answer:questions"].startswith("2026-11-01T08:10:")
     assert copies(t) == {"same": ["learner", "sent"], "typed": 1}
     t.write("round.json", fill(t.read_json("round.json")))
-    t.write("kit_questions.md", "<!-- block: Q1 reveal -->\n%s\n<!-- /block -->\n" % LONG)
-    assert t.turn()["next"]["then"] == TYPED + " --as-sent"
+    t.write("kit_questions.md", "<!-- block: Q1 model -->\n%s\n<!-- /block -->\n" % LONG)
+    assert t.turn()["next"]["then"] == FIRST_PIECE + " --as-sent"
     chatting.sent(SENT, "08:14")
     out = t.turn("--sent", "--as-sent")
     copied = out["next"]["copied"]  # shown, so that the examiner sees what was filed
@@ -381,7 +391,7 @@ def test_a_round_proves_its_copies_and_then_types_nothing_more(t, chatting):
 
 def test_without_the_hook_or_a_session_id_the_round_is_typed_as_before(t, chatting, monkeypatch):
     drafted = to_feedback(t, chatting, copy=False)
-    assert drafted["next"]["then"] == TYPED and copies(t) == {"typed": 1}
+    assert drafted["next"]["then"] == FIRST_PIECE and copies(t) == {"typed": 1}
     r = t.turn("--sent", "--as-sent", ok=False)
     assert (
         r.returncode == 2
@@ -407,7 +417,7 @@ def test_a_missing_copy_is_refused_and_the_round_goes_back_to_typing(t, chatting
     r = t.turn("--sent", "--as-sent", ok=False)
     assert r.returncode == 2 and "no copy" in r.stdout and "`turn --sent`" in r.stdout
     assert not os.path.exists(t.p("feedback.md")) and copies(t)["same"] == ["learner"]
-    assert t.turn()["next"]["then"] == TYPED
+    assert t.turn()["next"]["then"] == FIRST_PIECE
     t.turn("--sent", input=FEEDBACK)
     assert log(t, "feedback.md") == FEEDBACK
 
@@ -450,14 +460,14 @@ def test_a_typed_text_that_differs_is_filed_as_typed_and_proves_nothing(t, chatt
 
 def test_a_draft_with_nothing_to_know_the_feedback_by_is_typed(t, chatting):
     out = to_feedback(t, chatting, kit=False)
-    assert out["next"]["then"] == TYPED
+    assert out["next"]["then"] == FIRST_PIECE
     chatting.sent("One moment, I am checking.", "08:14")
     r = t.turn("--sent", "--as-sent", ok=False)
     assert "does not read as" in r.stdout and not os.path.exists(t.p("feedback.md"))
 
 
 def test_the_only_copy_waiting_is_not_filed_when_it_is_another_message(t, chatting):
-    assert to_feedback(t, chatting)["next"]["then"] == TYPED + " --as-sent"
+    assert to_feedback(t, chatting)["next"]["then"] == FIRST_PIECE + " --as-sent"
     chatting.sent(
         "One moment, I am checking one more source before I write this up for you.", "08:14"
     )
@@ -621,7 +631,8 @@ def drafted_with_text(t, chat, name="draft.md"):
     text = log(t, name) + "\n<!-- block: Q2 missed -->\n%s\n<!-- /block -->\n" % LONG
     with open(t.p(name), "w", encoding="utf-8") as fh:
         fh.write(text)
-    return "**Q2** Well argued, with one point left.\n\n" + LONG + "\n\nHow comfortable are you?"
+    text = "**Q2** Well argued, with one point left.\n\n" + LONG + "\n\nHow comfortable are you?"
+    return "**Q1** Right.\n\n" + text if name == "draft.md" else text
 
 
 def test_a_round_that_ended_between_the_reply_and_the_filing_is_mended(t, chatting):
@@ -675,7 +686,8 @@ def test_a_message_that_is_not_the_feedback_is_not_filed_as_it_and_the_gap_is_na
     chatting.learner("take your time", "08:16")
     out = t.turn("--label", "notes", input="take your time")
     assert out["phase"] == "feedback" and not os.path.exists(t.p("feedback.md"))
-    assert "not filed as sent" in out["next"]["fix"][0]
+    fix = out["next"]["fix"]
+    assert "are not filed: 2026-11-01T08:14:" in fix[0] and "not filed as sent" in fix[1]
     assert any("sent" in n for n in chatting.names())  # it may be part of it: kept
     # and `--as-sent` does not take it either
     chatting.sent(

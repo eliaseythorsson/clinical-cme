@@ -1,7 +1,7 @@
 # Commands
 
 Every `scripts/cme.py` command with its options (generated). What one command reads, writes
-and prints is its own file, `commands/<command>.md`: read that one.
+and prints: its own file, `commands/<command>.md`.
 The work folder's files are in `work_folder.md`, the round's clock in `round_clock.md`.
 Section numbers are the old `state_schema.md`'s; a bare § is this file's.
 
@@ -21,7 +21,7 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `answer --work W --part questions\|case\|final\|notes\|reflection [--file F \| --text T]` |
 | `draft --work W --part questions\|case\|all [--item K]` |
 | `sent --work W --part questions\|questions_feedback\|case\|stage2\|feedback\|close [--at T]` |
-| `turn --work W [--label answer\|notes\|reflection\|end-round\|dispute\|set-score\|topic-stop\|card-request \| --sent [--piece \| --printed] [--as-sent] \| --prepare [--no-evidence] [--replace]] [--store DIR [--version V] [--prefs J] [--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] [--helper-tokens ID=N[,MS]]` |
+| `turn --work W [--label answer\|notes\|reflection\|end-round\|dispute\|set-score\|topic-stop\|card-request \| --sent [--piece [NAME] [--sure [N]] \| --reply N \| --printed] [--as-sent] \| --prepare [--no-evidence] [--replace]] [--store DIR [--version V] [--prefs J] [--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] [--helper-tokens ID=N[,MS]]` |
 | `request-card --work W` |
 | `save --work W [--deck J]` |
 | `close --work W [--reflection J] [--session ID] [--deck J]` |
@@ -38,7 +38,7 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `topic-cards --work W [--plan PLAN] [--subtopic ID]…` |
 | `bank --work W [--bring \| --export FILE \| --copy-to OWNER/NAME \| --switch OWNER/NAME \| --drop-page]` |
 | `claims --work W [--plan PLAN] [--fetched]` |
-| `claims-search --work W --find WORDS… \| --fact SENTENCE… [--item N] [--subtopic S] \| --index \| --used ID WHY…` |
+| `claims-search --work W --find WORDS… \| --fact SENTENCE… \| --demand ACTION… [--item N] [--subtopic S] \| --index \| --used ID WHY…` |
 | `claims-wanted --work W [--dismiss SUBJECT]…` |
 | `listen-match --work W [--focus F]… [--done J] \| [--pick FOCUS=N]… [--doubt F]…` |
 | `publish --work W [--to DIR]` |
@@ -68,8 +68,8 @@ Maintenance tools, outside the protocol; they take their own files and folders:
 | `validate STATE` (or `validate --work W`) |
 <!-- /command-table -->
 
-The maintainer's tools (these tables, converting a Markdown blueprint, the central guideline
-checks) are `maintain.py` at the root of the plugin's repo, which does not ship.
+The maintainer's tools (these tables among others) are `maintain.py` at the root of the plugin's
+repo, which does not ship.
 
 Put `--today YYYY-MM-DD` (the learner's local date, `state_layout.md` §1) before `open`, `start` or
 `init`: it dates the job, and later commands read it from `work.json`. No command writes over a file

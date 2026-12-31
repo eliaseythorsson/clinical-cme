@@ -54,6 +54,19 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   question, a model answer, a second right answer, and any dose, threshold, contraindication or change of a dose
   that its source gives otherwise. Whoever writes your feedback is told of every such sentence, with what its
   source says, and your statistics count them.
+- **The final feedback of a round with a case arrives in pieces** (#928), so that you read sooner: first the case step by
+  step as marked, then its points, then the summary, the reading and the reflection prompt. What it says and its order are
+  the same, every mark is set before the first piece is written, and the log holds the feedback as one message. A
+  conversation that stops between two pieces goes on with the next one. Where the assistant cannot send while it works, you
+  get one message as before. Your statistics give the time to the first words and to the last.
+- **A round without a case, or with the case first, gets its feedback in pieces too** (#929): item by item, then the
+  summary, the reading and the reflection prompt, in the order you know. A round you end early gets what is left of its
+  feedback the same way, with the line on the case.
+- **Your claims bank can be asked what speaks against an action** (#937): the search behind a round now also finds the
+  facts that limit a test, a treatment or a step that a round asks for, being optional, without evidence, not needed or
+  not to be waited for. It is the first part of a larger change (#936), after which a round takes marks for an action
+  only when a source supports it for the patient in front of you; until then nothing in a round is different. The
+  bank's index is built anew once after the update, which takes a few seconds behind the scenes.
 
 ## Page update 6.4.0
 

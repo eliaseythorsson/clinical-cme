@@ -167,8 +167,13 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the best claims of a sub-topic
 #   claims.py
 #     the plan's claims (issue #401) -> claims
+#   claims_cues.py
+#     the words that limit an action
 #   claims_index.py
 #     the bank's index (issue #801)
+#   claims_limits.py
+#     the words of a demand
+#     the claims that limit a demand
 #   claims_search.py
 #     a search's words
 #     the claims found
