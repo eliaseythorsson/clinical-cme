@@ -1080,6 +1080,8 @@ class LimitSearch:
         plain = [p for p in parts if not p.labels and not p.under and not p.own]
         plain = [p for p in plain if p.words[0].low not in _ORGANS]
         first += [p for p in plain if p.action and rare(p, 1000 if named else 100)]
+        if not named:  # a drug that neither the list nor the bank knows
+            first += [p for p in plain if p.action and not p.held]
         rest = [p for p in parts if thing(p) and p not in first and not p.general]
         if first:  # `vitamin K (INR 6)`
             rest = [p for p in rest if not p.aside]
@@ -1088,8 +1090,6 @@ class LimitSearch:
         rest += [p for p in plain if not p.action and rare(p, 1000 if named else 200)]
         if not first and not rest:
             first = [p for p in parts if thing(p)]
-        if not first and not rest:  # a drug that neither the list nor the bank knows
-            first = [p for p in plain if p.action and not p.held]
         return first + rest
 
     def _names_of(self, part):

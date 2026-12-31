@@ -83,6 +83,8 @@ def test_the_twin_has_its_two_limiting_claims_and_not_the_one_that_lists_the_tes
         assert out["searches"][n]["found"] == 2
         assert out["searches"][n]["subtopic"] == OWN  # the item's own, from the plan
     assert LISTED not in json.dumps(out)
+    near = {c["id"]: c["limits"]["near"] for c in out["searches"][0]["claims"]}
+    assert near == {NOT_NEEDED: "this condition, own topic", NOT_FOLLOWED: "own topic"}
 
 
 def test_each_claim_has_the_fields_of_a_search_and_says_how_it_limits(w):
@@ -168,7 +170,16 @@ def test_sibling_sub_topics_and_other_branches_are_searched_the_case_first(w):
         say("sib", "Torvin is not needed after the first week.", point="CARD-01c"),
         say("own", "Torvin is not needed at night.", point=OWN),
     ]
-    assert limits(w, "measure torvin", *rows) == ["own", "sib", "near", "far"]
+    rows += [say("field", "Torvin is not needed in the rain.", point="CARD-03a")]
+    put(w, rows)
+    got = ask(w, "measure torvin")["searches"][0]["claims"]
+    assert [(c["id"], c["limits"]["near"]) for c in got] == [
+        ("own", "own sub-topic"),
+        ("sib", "own topic"),
+        ("near", "this condition"),
+        ("field", "same field"),
+        ("far", "elsewhere"),
+    ]
 
 
 def test_the_condition_of_the_case_is_never_taken_for_the_action(w):
@@ -212,6 +223,79 @@ def test_a_general_word_is_bound_to_what_the_demand_says_beside_it(w, demand, on
     ]
     put(w, rows)
     assert given(ask(w, demand, shipped=True)) == ["on"]
+
+
+READ = (
+    # the demand, the sub-topic of its item, what is looked for in it
+    ("Propranolol for the tremor", "NEURO-07a", ["propranolol"]),  # a condition is a patient
+    ("Look for tremor", "CARD-02b", ["tremor"]),  # unless it is all there is
+    ("Treat the tremor", "CARD-02b", ["treatment", "tremor"]),
+    (
+        "Enteroscopy",
+        "GI-01c",
+        ["Enteroscopy"],
+    ),  # filed under the case's condition, and no condition
+    ("Start a vitamin K antagonist", "CARD-02b", ["warfarin"]),  # not vitamin K
+    ("Follow-up: give furosemide", "CARD-02b", ["furosemide"]),  # what a rubric line opens with
+    (
+        "After the statin; furosemide",
+        "CARD-02b",
+        ["furosemide", "statin"],
+    ),  # what is asked for first
+    ("After the statin switch to furosemide", "CARD-02b", ["furosemide", "statin"]),
+    ("Stop (INR 6) warfarin", "CARD-02b", ["warfarin"]),
+    ("Furosemide for symptom relief", "CARD-02b", ["furosemide"]),  # too wide a word
+    ("Ultrasound of the liver", "CARD-02b", ["ultrasound"]),  # the liver, not liver disease
+    ("Furosemide for the kidney", "CARD-02b", ["furosemide"]),
+    ("The test is lung ultrasound", "CARD-02b", ["lung ultrasound"]),
+    ("Screen for depression", "CARD-02b", ["screening", "depression"]),
+    ("Give a warm bath", "CARD-02b", ["warm bath"]),  # words of no subject, together
+    ("Give zorvin warmol", "CARD-02b", ["warmol", "zorvin"]),  # or apart, when no claim has both
+    ("Say that this is velkaritis", OWN, []),
+)
+
+
+def test_what_a_demand_asks_for_is_told_from_the_rest_of_it(w):
+    rows = [
+        say("a", "A warm bath is not needed on a cold day.", point="CARD-02b"),
+        say("b", "Warmol is not needed on a cold day.", point="CARD-02b"),
+        say("c", "The kidney is not needed on a cold day.", point="CARD-02b"),
+    ]
+    put(w, rows)
+    for at in range(0, len(READ), 12):
+        some = READ[at : at + 12]
+        out = ask(w, *["%s: %s" % (sid, text) for text, sid, _ in some], sub=None, shipped=True)
+        for (text, _, wanted), one in zip(some, out["searches"]):
+            assert one["looked_for"] == wanted, text
+    assert out["searches"][-1]["condition"] == ["velkaritis"]  # a disease the list lacks
+    assert given(ask(w, "Give a warm bath", "Give zorvin warmol", shipped=True), 0) == ["a"]
+
+
+def test_a_plural_that_is_folded_otherwise_is_found(w):
+    """`culture` and `cultures` have two stems in the index."""
+    put(w, [say("c", "Blood cultures are not needed on day 3.", point=OWN)])
+    assert given(ask(w, "Take a blood culture", shipped=True)) == ["c"]
+    put(w, [say("c", "A blood culture is not needed on day 3.", point=OWN)])
+    assert given(ask(w, "Take blood cultures", shipped=True)) == ["c"]
+
+
+def test_a_level_asked_for_is_what_the_claim_should_speak_of(w):
+    rows = [
+        say("a", "Dranol is not needed on a cold day.", point=OWN),
+        say("b", "Dranol levels are not needed on a cold day.", point=OWN),
+    ]
+    put(w, rows, dict(SUBJECTS, dranol={}))
+    assert given(ask(w, "Measure the dranol level")) == ["b", "a"]
+
+
+def test_a_class_named_in_the_circumstances_says_which_use_is_meant(w):
+    rows = [
+        say("a", "An ultrasound is not needed before a statin.", point="CARD-03a"),
+        say("b", "An ultrasound is not needed before a long walk.", point="CARD-03a"),
+    ]
+    put(w, rows)
+    demand = "Ultrasound before the atorvastatin"
+    assert given(ask(w, demand, sub="CARD-02a", shipped=True)) == ["a"]
 
 
 def test_the_shipped_list_is_sorted_into_what_a_patient_has_and_what_is_done(w):
@@ -259,8 +343,15 @@ def test_the_name_of_an_abbreviation_or_of_another_word_is_not_the_subject(w):
     for demand in ("Place a DES", "Arrange embolisation", "Give RAI"):
         one = ask(w, demand, sub="CARD-01a", shipped=True)["searches"][0]
         assert one["looked_for"] and one["claims"] == [], demand
-    put(w, [say("n4", "A DES is not needed on a warm day.", point="CARD-01a")])
+    rows = [
+        say("n4", "A DES is not needed on a warm day.", point="CARD-01a"),
+        say("n5", "A long walk does not help before a DES is placed.", point="CARD-01a"),
+        say("n6", "An embolic shower is not needed before embolisation.", point="CARD-01a"),
+        say("n7", "An arthritic knee is not needed for this.", point="CARD-01a"),
+    ]
+    put(w, rows)
     assert given(ask(w, "Place a DES", sub="CARD-01a", shipped=True)) == ["n4"]
+    assert given(ask(w, "Arrange embolisation", sub="CARD-01a", shipped=True)) == []
 
 
 def test_withdrawn_and_lapsed_never_come_and_a_contested_one_is_to_be_read_again(w):
@@ -505,7 +596,8 @@ def test_what_is_said_of_a_class_limits_a_drug_of_it_and_the_other_way(w):
 def test_no_drug_limits_a_drug_and_no_test(w):
     put(w, [say("o1", "No drug is of proven benefit in velkaritis.", point=OWN)])
     assert given(ask(w, "Give dranol", shipped=True)) == ["o1"]
-    assert given(ask(w, "Order a dranol scan", shipped=True)) == []
+    demands = ("Order a dranolgram", "Order a lung ultrasound", "Measure the dranol")
+    assert [one["claims"] for one in ask(w, *demands, shipped=True)["searches"]] == [[]] * 3
 
 
 # ---------------------------------------------------------------- none found, and no bank
