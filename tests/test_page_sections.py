@@ -274,6 +274,9 @@ def test_a_section_goes_on_after_a_box_with_a_heading_in_it():
     assert "Never in" not in section(text, "Dosing > Did you know")
     assert "Not studied." in section(text, "Dosing > Children")
     assert "going on" in text.split("[section")[0]  # in the headings too
+    long = BOX.replace("daily.", "daily. " + "More words. " * 100) + filler("Else", 160)
+    text = run(long, "--find", "give 10 mg")[2]  # not short: it brings none of those beside it
+    assert "Never in kidney failure." in section(text, "Dosing, going on from section 1")
     # and from the other side of the box
     text = run(BOX + filler("Else", 160), "--find", "never in kidney")[2]
     assert "Give 10 mg daily." in text
@@ -311,6 +314,7 @@ def test_a_heading_alone_in_its_section_element_keeps_the_text_after_it():
         ('<a href="#n1">a</a>', '<div id="n1"><p>a</p><p>Not with lithium.</p></div>'),
         ("<sup>b</sup>", "<p><sup>b</sup> Not with lithium.</p>"),
         ("\u2020", "<p>\u2020Not with lithium.</p>"),
+        ("\u2020", "<p>\u2020</p><p>Not with lithium.</p>"),
     ],
 )
 def test_a_note_at_the_end_of_the_page_is_printed_with_the_figure_that_points_to_it(link, note):
@@ -321,7 +325,7 @@ def test_a_note_at_the_end_of_the_page_is_printed_with_the_figure_that_points_to
     )
     text = run(body, "--find", "give daily")[2]
     assert "Not with lithium." in section(text, "Dosing")
-    assert "Another line." not in text
+    assert "Another line." not in text and "NO NOTE FOUND" not in text
 
 
 NOTES = {"a": "Not with lithium.", "b": "Halve in the old.", "c": "Not at night."}
@@ -373,9 +377,10 @@ def test_a_sign_with_several_notes_brings_all_and_says_so():
     text = run(body, "--find", "give 7 mg")[2]
     assert "Not in children." in text and "Not in pregnancy." in text
     assert text.count("one of 2 lines with its sign: which is meant is not told]") == 2
-    many = body + "".join("<h2>N%d</h2><p>* Note %d.</p>" % (n, n) for n in range(9))
+    many = body.replace("daily.", "daily. " + "More words. " * 100)  # not short: none beside it
+    many += "".join("<h2>N%d</h2><p>* Note %d.</p>" % (n, n) for n in range(9))
     text = run(many, "--find", "give 7 mg")[2]
-    assert "* Note 3." not in text and "not printed: section " in text
+    assert "* Note 3." not in text and "above it, and not printed: section 3-13]" in text
 
 
 def test_a_sign_without_a_note_is_said_to_have_none():
@@ -406,6 +411,10 @@ def test_a_section_headed_as_footnotes_comes_with_the_one_before_it():
         "<h2>Other drug</h2><h3>Dose</h3><p>5 mg.</p><h3>Notes</h3><p>With food.</p><h2>End</h2>"
     ) + filler("End", 150)
     text = run(body, "--find", "give 10 mg")[2]
+    assert "By mouth only." in text and "With food." not in text
+    # with a section that is not short too, which brings none of those beside it
+    long = body.replace("Give 10 mg.", "Give 10 mg. " + "More words. " * 100)
+    text = run(long, "--find", "give 10 mg")[2]
     assert "By mouth only." in text and "With food." not in text
     # the notes of another section are not taken for this one's
     text = run(body.replace("<h2>Footnotes</h2>", "<h2>Route</h2>"), "--find", "give 10 mg")[2]
@@ -798,6 +807,7 @@ def test_another_address_an_old_copy_and_a_broken_one_are_asked_for(tmp_path):
     assert web.asked == [URL, URL + "2"]
     path = keep / fs.kept_name(URL)
     kept = json.loads(path.read_text(encoding="utf-8"))
+    odd = dict(kept, line="read: www.nice.org.uk text/html 1\nmore")
     broken = [
         "",
         "[]",
@@ -806,7 +816,7 @@ def test_another_address_an_old_copy_and_a_broken_one_are_asked_for(tmp_path):
         json.dumps(dict(kept, form=0)),
         json.dumps(dict(kept, at=kept["at"] - 13 * 3600)),
         json.dumps(dict(kept, at=kept["at"] + 3600)),
-        json.dumps(dict(kept, line="read: x y 1\nmore")),
+        json.dumps(dict(odd, sum=fs.kept_sum(odd))),
         json.dumps(dict(kept, page={"lines": ["x"]})),
         json.dumps(dict(kept, page=dict(kept["page"], units=[["x", 1, 0, "0"]]))),
         json.dumps(dict(kept, page=dict(kept["page"], tables=None))),

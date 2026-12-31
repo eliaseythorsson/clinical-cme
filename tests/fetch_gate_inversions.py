@@ -3975,12 +3975,12 @@ SECTION_INVERSIONS = [
     ),
     (
         "sections: notes told by a sign are left out",
-        "            out.notes.setdefault((line, line), len(lines))",
+        "            out.notes.setdefault((line, end), len(lines))",
         "            pass",
     ),
     (
         "sections: several notes of one sign are one",
-        "            out.notes.setdefault((line, line), len(lines))",
+        "            out.notes.setdefault((line, end), len(lines))",
         "            out.notes.setdefault((lines[0], lines[0]), len(lines))",
     ),
     (

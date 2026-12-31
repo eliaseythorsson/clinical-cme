@@ -1008,7 +1008,7 @@ class _Marked(_Text):
         elif self.deleted and name not in _VOID:
             self.deleted[-1][0].open(name)
         if name == "sup":
-            self.raised.append([len(self.parts), list(self.around[-1]) if self.around else []])
+            self.raised.append([len(self.parts), list(self.around[-1][1]) if self.around else []])
         elif self.tables and name in ("td", "entry", "thead"):
             table = self.tables[-1]
             if name == "thead":
@@ -1046,9 +1046,16 @@ class _Marked(_Text):
         targets = self.targets(name, given)
         for target in targets:
             self.put(REF, self.refs, ["cite", target] if cited else target)
-        self.around.append(targets)
+        self.around.append([len(self.parts), targets])
         if self.raised:
             self.raised[-1][1] += targets
+
+    def end_link(self):
+        """A link ends: one that is a sign alone (`*`) has its note where it leads."""
+        start, targets = self.around.pop()
+        text = self.bare(self.parts[start:]).strip() if targets else ""
+        if 0 < len(text) <= 5:
+            self.put(REF, self.refs, ["sup", text, targets, False])
 
     def end_raised(self):
         """A raised part ends: what it says (`a`, `a,b`, `(1)`), the places it links to, and
@@ -1146,7 +1153,7 @@ class _Marked(_Text):
         if name == "sup" and self.raised:
             self.end_raised()
         elif (name == "a" or name == "xref") and self.around:
-            self.around.pop()
+            self.end_link()
         while self.deleted:
             ended = self.deleted[-1][0].ends(name)
             if ended == "own":

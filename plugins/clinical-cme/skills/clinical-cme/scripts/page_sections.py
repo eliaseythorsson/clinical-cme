@@ -89,7 +89,7 @@ _IN_TEXT = re.compile(r"\^([(\[]?%s(?:[,;]%s){0,9}[)\]]?)(?![0-9a-zA-Z])" % (_IT
 # how a note begins: with a raised sign, a sign in brackets, a letter and a point, a symbol
 _NOTE_LINE = re.compile(
     r"(?:\^(%s)(?![0-9a-zA-Z])|([(\[]%s[)\]])|([a-zA-Z])[.):](?=\s)|([a-z])(?=\s(?:\|\s)?[A-Z(<>=0-9])"
-    r"|((?:[%s]{1,3}\s*,?\s*)+))[\s:.)|\]]*(?=\S)" % (_ITEMS, _ITEMS, re.escape(_SYMBOL))
+    r"|((?:[%s]{1,3}\s*,?\s*)+))[\s:.)|\]]*(?=\S|\Z)" % (_ITEMS, _ITEMS, re.escape(_SYMBOL))
 )
 _DASH = "\\-\u2010\u2011\u2012\u2013\u2014\u2212"
 
@@ -682,7 +682,11 @@ class Sections:
             out.others.update((self.at[line], True) for line in lines)
             return
         for line in lines:
-            out.notes.setdefault((line, line), len(lines))
+            alone = not re.search(
+                r"[^\W\d_]{2}", self.lines[line]
+            )  # its words are on the next line
+            end = line + 1 if alone and line < self.unit_at(line).last else line
+            out.notes.setdefault((line, end), len(lines))
 
     def notes_after(self, number):
         """The sections headed as notes (`Footnotes`, `Abbreviations`) that are not another
