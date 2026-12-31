@@ -12,7 +12,7 @@ import os
 import pytest
 
 import test_own_bank
-from conftest import BLUEPRINT
+from conftest import BLUEPRINT, SKILL
 from examples import cme
 from test_bank_start import SAID, before
 from test_claims_submit import PLAYED_DAY, save
@@ -213,10 +213,10 @@ def test_signing_turned_off_stays_off_and_comes_back_on_a_word(tmp_path):
 # ---------------------------------------------------------------- what is in use and unsigned
 
 
-def with_a_dose(monkeypatch, tmp_path, twice=True, changes=()):
+def with_a_dose(monkeypatch, tmp_path, twice=True, changes=(), signing=("--signing", SINCE)):
     """A new learner's first round, with a dose on a card, saved and closed."""
     keyed(monkeypatch)
-    w, _ = new_learner(tmp_path, "--signing", SINCE)
+    w, _ = new_learner(tmp_path, *signing)
     page = Page(tmp_path, w)
     page.open()
     plain = test_own_bank.write_round
@@ -747,6 +747,37 @@ def test_entries_of_an_earlier_set_up_stop_the_asking_and_are_told_of(tmp_path):
     assert out["signing"] == {"on": True}
     page.publish()
     assert page.json("data/page.json")["bank"]["signing_old"] is False
+
+
+@pytest.mark.parametrize("old", [True, False])
+def test_a_close_that_sends_the_deck_asks_for_no_set_up_while_old_entries_stand_there(
+    tmp_path, monkeypatch, old
+):
+    """#905: only the learner's word goes on from there, so neither line of the close may ask."""
+    if old:
+        plain = Page.__init__
+
+        def with_old_entries(self, folder, w):
+            plain(self, folder, w)
+            self.open(day=DAY)
+            w.run_json("settings", "--work", w.path, "--signing", "entries")
+            self.publish()
+
+        monkeypatch.setattr(Page, "__init__", with_old_entries)
+    _, page, _, closed = with_a_dose(monkeypatch, tmp_path, signing=())
+    assert page.json("data/state.json")["deck"]["sessions"] == ["S0001"]  # the deck is there
+    assert ("signing" in closed["deck"]) is ("signing_setup" in closed) is (not old)
+    assert "signing" not in page.json("cards/index.json")
+
+
+def test_before_old_signatures_are_deleted_a_copy_is_offered_and_what_the_bank_took_is_told():
+    path = os.path.join(SKILL, "references", "signing_setup.md")
+    with open(path, encoding="utf-8") as fh:
+        text = " ".join(fh.read().split())
+    asked = text.index('When they say "delete my old signatures and set up signing"')
+    told = text[asked : text.index("After their yes delete every document", asked)]
+    assert "what their bank has taken stays signed" in told
+    assert "cannot be brought back" in told and "offer to save a copy first" in told
 
 
 def test_the_view_says_why_signing_is_off_when_old_entries_stand_there(tmp_path):

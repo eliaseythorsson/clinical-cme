@@ -888,7 +888,8 @@ def test_the_banks_judgement_in_the_authors_folder_is_known_by_its_digest(tmp_pa
     assert not cme.engine_file_changed({}, str(folder), cme.CARDS_SIGNED_FILE)
 
 
-def test_claims_keeps_the_digests_and_finish_prepare_refuses_a_changed_plan(tmp_path):
+@pytest.mark.parametrize("name", ["claims_plan.json", "claims_doubt.json"])
+def test_claims_keeps_the_digests_and_finish_prepare_refuses_a_changed_file(tmp_path, name):
     w = Learner(tmp_path / "w").setup(
         tmp_path, config=dict({"mcqs": 1, "claims_first": True}, **ON)
     )
@@ -898,10 +899,12 @@ def test_claims_keeps_the_digests_and_finish_prepare_refuses_a_changed_plan(tmp_
     claims(w)
     claims(w, "--fetched")
     info = w.read_json("work.json")
-    assert set(info["engine_files"]) == {"claims_plan.json", cme.CARDS_SIGNED_FILE}
-    path = Path(w.p("next", "claims_plan.json"))
+    ours = {"claims_plan.json", "claims_doubt.json", cme.CARDS_SIGNED_FILE}
+    assert set(info["engine_files"]) == ours
+    path = Path(w.p("next", name))
     path.write_text(path.read_text(encoding="utf-8").replace("{", "{ ", 1), encoding="utf-8")
     r = w.run("--today", PLAN_DAY, "finish-prepare", "--work", w.path, ok=False)
+    assert name + " in" in r.stdout + r.stderr
     assert "not as the engine wrote it" in r.stdout + r.stderr
 
 

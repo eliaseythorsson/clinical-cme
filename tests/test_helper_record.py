@@ -5,6 +5,7 @@ helpers were given. Noted while the round is prepared, carried inside the prepar
 the usage of the round once it is played, and shown by `stats`. The tests run what the assistant runs
 and read what is printed, written and published. All text and figures are made up."""
 
+import datetime
 import io
 import json
 import os
@@ -30,6 +31,32 @@ from test_turn_prepare import roles, take_aside, turn
 FIRST = {"role": "author", "reason": "first_writing"}
 CHECKED = {"role": "checker", "reason": "first_check"}
 STAMP = re.compile(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+NOON = DAY + "T12:00:00Z"  # what the clock says all through a test: never the machine's own time
+STOPPED = """import datetime
+
+
+class Stopped(datetime.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls.fromisoformat(%r).astimezone(tz).replace(tzinfo=tz)
+
+
+datetime.datetime = Stopped
+""" % NOON.replace("Z", "+00:00")
+
+
+@pytest.fixture(autouse=True)
+def stopped_clock(tmp_path_factory, monkeypatch):
+    """The clock stands still, and time passes by `later` alone: the seconds the calls themselves
+    take on a slow machine were counted too, and made 12.0 minutes 12.1. For an engine call in this
+    process, and for one that is a process of its own (CME_TEST_SUBPROCESS=1), which runs
+    `sitecustomize` as it starts."""
+    folder = tmp_path_factory.mktemp("clock")
+    (folder / "sitecustomize.py").write_text(STOPPED, encoding="utf-8")
+    before = os.environ.get("PYTHONPATH")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(folder)] + ([before] if before else [])))
+    monkeypatch.setattr(datetime, "datetime", datetime.datetime)  # put back after the test
+    exec(STOPPED, {})
 
 
 def later(w, minutes):
@@ -72,6 +99,15 @@ def fetched(*reads):
 @pytest.fixture
 def learner(tmp_path):
     return Learner(tmp_path / "w").setup(tmp_path)
+
+
+@pytest.mark.parametrize("process", [None, True])  # as the suite runs, and as a real process
+def test_the_engine_reads_the_stopped_clock(learner, process):
+    learner.process = process
+    turn(learner, "--store", learner.store())
+    noted = learner.read_json("next", cme.PREP_COST_FILE)
+    assert [noted["began"]] + [e["at"] for e in noted["asked"].values()] == [NOON, NOON]
+    assert cme.now_ts() == NOON
 
 
 def written(w, tags=None):

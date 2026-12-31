@@ -302,6 +302,9 @@ def test_no_mark_without_both_reviewers_of_the_final_wording(own, capsys, how):
         own.write("amend.jsonl", [row])
     assert close(own, capsys)[0] == 0 and file(own) == 0
     assert marked(own) == []
+    # each says all the same which words it was made on (#906)
+    (dose,) = in_bank(own)
+    assert {r["digest"] for r in readings(own)} <= {base.cf().claim_exact(dose)}
 
 
 def test_a_verdict_changed_afterwards_is_no_agreement(own, capsys):

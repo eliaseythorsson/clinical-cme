@@ -194,8 +194,8 @@ in with next week's signatures. Its report is counts.
 
 ### 7. Points to propose
 
-[point-proposals.md](point-proposals.md), "Filing" and then "Proposing" (#808), when
-`$W/bank/tools/point_proposals.py` is there; without it, leave the step out. Both write in `$W/bank` on
+[point-proposals.md](point-proposals.md), "His answers on the page", "Filing" and then "Proposing" (#808), when
+`$W/bank/tools/point_proposals.py` is there; without it, leave the step out. All write in `$W/bank` on
 the run's branch only. **Land** before the report: the owner's chat finds a proposal on `main` only.
 Filing comes earlier when the parity check of any landing says `decision_points.txt` is to be refreshed: the blueprint has a new point, so do "Filing" then, commit
 it, and land again.
@@ -214,6 +214,7 @@ it, and land again.
   rate of doses and thresholds as `rates` prints it; (3) lapsed by tag, editions to confirm (`old →
   new`), tags the library lacks, documents with no claim in the bank; articles finished, held and still waiting
   (step 4's counts); (4) comments: read, suggestions
-  written, notes; then, only when a point was proposed or one still waits for his answer, the
-sentence of point-proposals.md for each; (5) `RUN`, landed or waiting (the pull request), the helpers' summed `subagent_tokens`, the times, `push: clinical-cme`
+  written, notes; then, only when there is one, what point-proposals.md says of decision points: his answers carried,
+  asked again and left for next week with the reason, and its sentence for each point that waits for his answer or is
+  approved and not in the blueprint yet; (5) `RUN`, landed or waiting (the pull request), the helpers' summed `subagent_tokens`, the times, `push: clinical-cme`
   when the first check printed `true`, and anything refused or skipped.

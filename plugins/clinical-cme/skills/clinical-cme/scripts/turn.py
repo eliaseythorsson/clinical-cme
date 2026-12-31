@@ -1667,6 +1667,9 @@ def closed(E, work, args):
     waiting = out.get("cards_waiting") or {}
     if waiting.get("line"):  # cards waiting for a signature, and where to sign (#711)
         say.append({"line": waiting["line"], "as": "word for word, one line"})
+    lost = out.get("cards_lost") or {}
+    if lost.get("line"):  # those on a claim that a dispute of this round put in doubt (#905)
+        say.append({"line": lost["line"], "as": "word for word, one line"})
     lost = out.get("cards_not_held") or {}
     if lost.get("line"):  # those on a claim that the learner's bank does not hold (#839)
         say.append({"line": lost["line"], "as": "word for word, one line"})
@@ -2369,7 +2372,7 @@ def disputing(E, args, ph, message):
         nxt["mark"] = {
             "form": os.path.join(folder, "reflection.json"),
             "what": "a `grade_changes` entry for it whatever the outcome, with the new score in `items` "
-            "when it changed, and `claim` when the point rests on a bank claim (disputes.md)%s"
+            "when it changed, and `claim` when the point rests on a claim of the evidence file (disputes.md)%s"
             % ("" if p == CLOSING else ", once the reflection form is written"),
         }
     else:
@@ -2377,7 +2380,7 @@ def disputing(E, args, ph, message):
             "form": os.path.join(folder, "round.json"),
             "what": "the corrected marks and score where the learner is right, before the save; its "
             "`grade_changes` entry, whatever the outcome (with `claim` when the point rests on a "
-            "bank claim), goes into the reflection form later (disputes.md)",
+            "claim of the evidence file), goes into the reflection form later (disputes.md)",
         }
     send = (
         "your reply, settling it now, in a message of its own (never with a part of the round or a feedback "
