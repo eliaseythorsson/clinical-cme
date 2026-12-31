@@ -16,7 +16,8 @@ import os
 
 from conftest import NO_BANK
 from test_claims_plan import claim
-from test_guideline_tags import DAY, Learner
+from test_finish_prepare import DAY
+from test_guideline_tags import Learner
 
 DISEASE, TEST = "velkaritis", "torvin"
 TOPIC, OWN, SIBLING, LAST = "CARD-01", "CARD-01a", "CARD-01b", "CARD-01c"
@@ -49,7 +50,7 @@ def twin_claims():
 
 
 def twin_blueprint():
-    """A blueprint whose first topic is the twin's disease, so that the first case is on it."""
+    """A blueprint whose first topic is the twin's disease."""
     topics, subs = {TOPIC: "Velkaritis"}, {TOPIC: {}}
     for sid, label in ((OWN, "Diagnosis"), (SIBLING, "First treatment"), (LAST, "Follow-up")):
         points = ["%s of velkaritis, decision %d" % (label, i) for i in range(3)]
@@ -75,11 +76,34 @@ class Twin(Learner):
         self.forget_job()
         self.open(today=DAY)
         self.run_json("--today", DAY, "prepare", "--work", self.path)
+        self._case_on_the_disease()
         return self
+
+    def _case_on_the_disease(self):
+        """The plan's case put on OWN, whichever topic the day gave it; an item that had the disease
+        takes the case's."""
+        plan = self.read_json("next", "plan.json")
+        case = plan["items"][self.case_item() - 1]
+        if case["subtopic"]["id"] == OWN:
+            return
+        keys = ("topic", "label", "subtopic")
+        was = {k: case[k] for k in keys}
+        points = twin_blueprint()["CARD"]["subtopics"][TOPIC][OWN]["points"]
+        how = was["subtopic"]["how"].replace(was["subtopic"]["id"], OWN)
+        sub = dict(was["subtopic"], id=OWN, label="Diagnosis", points=points, how=how)
+        for item in plan["items"]:
+            if item is not case and item.get("topic") == TOPIC:
+                item.update(was)
+        case.update(topic=TOPIC, label="Velkaritis", subtopic=sub)
+        self.write(os.path.join("next", "plan.json"), plan)
 
     def case_item(self):
         """The number of the case in the plan, for `--item`."""
         return [i["slot"] for i in self.read_json("next", "plan.json")["items"]].index("case") + 1
+
+    def finish(self, *extra, ok=True):
+        r = self.run("finish-prepare", "--work", self.path, *extra, ok=ok)
+        return r, json.loads(r.stdout)
 
 
 def twin(tmp_path, **config):

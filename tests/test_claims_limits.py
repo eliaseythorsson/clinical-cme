@@ -19,6 +19,8 @@ from test_claims_checks import checks, cited_round, read, write
 from test_claims_plan import bank_file, claims, learner
 from test_claims_search import OWN as REPOSITORY
 from test_claims_search import bundle, in_a_repository, other, say
+from test_claims_submit import new_session, save
+from test_claims_used import session
 from twin import (
     DEMANDS,
     LISTED,
@@ -499,41 +501,79 @@ def test_with_an_item_the_search_is_kept_sealed_beside_the_plan(w):
     assert not os.path.exists(w.p("claims_searches.jsonl"))
 
 
-def twin_round(tmp_path):
-    """The twin's round prepared, its kit citing a claim that a demand's search found."""
+def twin_round(tmp_path, *demands):
+    """The twin's round prepared claims first, its kit citing a claim that a demand's search found."""
     w = twin(tmp_path)
     folder = w.p("next")
     claims(w)
     claims(w, "--fetched")
     put(w, twin_claims())
-    ask(w, DEMANDS[1], "give a warm bath", item=w.case_item())
+    ask(w, DEMANDS[1], *demands, item=w.case_item(), shipped=True)
     w.draft()
     cited_round(folder)
     kit = read(folder, "kit_case.md")
     write(folder, "kit_case.md", kit.replace("[cc1]", "[cc1, %s]" % NOT_FOLLOWED, 1))
     checks(folder)
-    return w, folder
+    listed = [json.loads(x)["id"] for x in read(folder, "claims_to_check_case.jsonl").splitlines()]
+    assert NOT_NEEDED not in listed  # found, not cited
+    if NOT_FOLLOWED in listed:  # drawn to be read again, as any claim of the bank may be
+        with open(os.path.join(folder, "claims_verdicts_case.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"id": NOT_FOLLOWED, "verdict": "confirmed"}) + "\n")
+    r, out = w.finish()
+    assert out["stashed"] is True, out
+    return w, r.stdout, out, NOT_FOLLOWED in listed
 
 
 def test_a_claim_found_this_way_and_cited_is_checked_like_any_other(tmp_path):
-    w, folder = twin_round(tmp_path)
-    r = w.run("keys", folder, "--plan", w.p("next", "plan.json"), ok=False)
-    assert "no claims file" not in r.stdout  # an id the folder holds
-    listed = [json.loads(x)["id"] for x in read(folder, "claims_to_check_case.jsonl").splitlines()]
-    assert NOT_NEEDED not in listed  # found, not cited
-    drawn = NOT_FOLLOWED in listed
-    if drawn:
-        with open(os.path.join(folder, "claims_verdicts_case.jsonl"), "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"id": NOT_FOLLOWED, "verdict": "confirmed"}) + "\n")
-    r, out = finish(w)
-    assert out["stashed"] is True, out
-    assert out["checks"]["bank_claims"]["cited"] == 1
+    w, said, out, drawn = twin_round(tmp_path, "give a warm bath")
+    assert out["checks"]["bank_claims"]["cited"] == out["checks"]["bank_claims"]["elsewhere"] == 1
     assert out["checks"]["bank_claims"]["confirmed"] == int(drawn)
-    assert "torvin" not in r.stdout.lower() and "warm bath" not in r.stdout  # sealed
     files = cme.unpack(w.read_json("publish", "data", "prepared.json")["payload"])["files"]
     assert NOT_FOLLOWED in files["evidence_case.md"] and NOT_NEEDED not in json.dumps(files)
+    # sealed until the save
+    started = json.dumps(new_session(w))
+    for text in (said, started):
+        assert "torvin" not in text.lower() and "warm bath" not in text
+    _, out = save(w)
+    assert session(w, out)["claims_used"] == {
+        "other_branches": 1,
+        "side_searches": [],
+        "demands": [{"demand": DEMANDS[1], "found": 2}, {"demand": "give a warm bath", "found": 0}],
+    }
 
 
-def finish(w):
-    r = w.run("finish-prepare", "--work", w.path, ok=False)
-    return r, json.loads(r.stdout)
+def test_a_case_set_aside_keeps_its_demands_sealed(tmp_path):
+    w, _, _, _ = twin_round(tmp_path, "give a warm bath")
+    new_session(w)
+    r, out = save(w, parts=("questions",))
+    published = "".join(read(*os.path.split(f["path"])) for f in out["files"])
+    assert "warm bath" not in r.stdout + published and "torvin" not in published
+
+
+def test_a_demand_that_nothing_limits_is_no_subject_the_bank_lacks(tmp_path):
+    """Of the author's searches and of the examiner's (#805): `furosemide` is on the shipped list."""
+    w, _, _, _ = twin_round(tmp_path, "give furosemide")
+    new_session(w)
+    put(w, twin_claims())
+    ask(w, "give furosemide", DEMANDS[0], shipped=True)
+    _, out = save(w)
+    used = session(w, out)["claims_used"]
+    assert [d["found"] for d in used["demands"]] == [2, 0]
+    live = used["live"]
+    assert live["searches"] == [] and live["ms"] >= 0 and live["used"] == []
+    assert [(d["demand"], d["subtopic"], len(d["ids"])) for d in live["demands"]] == [
+        ("give furosemide", OWN, 0),
+        (DEMANDS[0], OWN, 2),
+    ]
+    ledger = w.read_json("publish", "data", "state.json")
+    assert "claims_wanted" not in ledger
+
+
+def test_a_claim_found_while_grading_can_be_noted_as_used(w):
+    put(w, twin_claims())
+    line = {c["id"]: c for c in ask(w, DEMANDS[0])["searches"][0]["claims"]}[NOT_NEEDED]
+    argv = ["claims-search", "--work", w.path, "--used", NOT_NEEDED, "why it lost no mark"]
+    out = json.loads(w.run(*argv).stdout)
+    assert out["used"] == [{"id": NOT_NEEDED, "source_line": line["source_line"]}]
+    argv += ["--demand", "measure torvin"]
+    assert "goes alone" in json.loads(w.run(*argv, ok=False).stdout)["error"]
