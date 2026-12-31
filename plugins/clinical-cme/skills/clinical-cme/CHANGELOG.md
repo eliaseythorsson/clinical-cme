@@ -7,6 +7,24 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A reading of a claim counts only for the words it was made on** (#906). When a claim in your bank is corrected,
+  the readings of the old wording stay on file and no longer count as agreeing with the new one. No claim changes
+  its standing by this. Two devices on different versions: one that is not updated yet still reads your bank. What
+  a newer version's round read again, and what its own rounds add to a sub-topic with newer readings, waits there
+  until it is updated; nothing of it is lost.
+- **A claim can name the publisher's correction it follows**, or say that a printed figure is taken for a slip, so
+  that whoever reads it again knows what to compare it with.
+- **A dose you showed to be wrong stays in doubt** (#905), also when the round had brought it itself, and when you say so
+  with a reflection given in a later conversation. In both cases the dispute did not reach your claims bank, so a later
+  round could call the dose agreed again. The bank now holds it as contested: no later round calls it agreed or makes a
+  card on it until you settle it, also when its author writes the same claim anew, word for word.
+- **A card on what a dispute put in doubt is not handed over with that close**: it is left out of the Anki file and set
+  aside in your deck at once, and the closing message says so. Before, a card on a dose was set aside only when the
+  next round was prepared.
+- A dispute won before this update, on a dose the round had brought itself, is taken up by the next preparation that
+  reads the dose in your bank, if your page is set up for signing. Otherwise raise it again should the dose come back.
+- **Old signatures in the way of signing**: before they are deleted you are told that what your claims bank has taken
+  stays signed, and offered a copy. A close no longer says that signing is not set up while they are in the way.
 - **Each helper reads one brief made for the round** (ADR 0050), with the rules the round does not need left out,
   in place of up to 21 files. No rule was reworded. In a usual round the author reads about a fifth less, an author
   sent back about a third less, and one writing the questions while you wait about half.
@@ -24,6 +42,16 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **A false alarm about style no longer costs a second pass** (#924): when the author has seen a style finding at the
   last check and left it alone, the round is not sent back for it. On text changed after that check it counts as
   new. How many were accepted this way is kept with the round.
+
+## Page update 6.4.0
+
+- **The Signing view says what kind of document each claim comes from**: a guideline, a product text, a trial, a
+  systematic review, a review or a teaching article (#800). A claim from before there were types says as much as is known.
+- A claim from a review, a textbook or a teaching article is marked **Expert opinion**, signed or not: a signature
+  says that the claim is what the source says, not that the source is more than an opinion.
+- **New decision points are proposed in the Signing view** (#808), only to the owner of the blueprint and at most two a
+  month: one line, with the claims behind it to open. Approve it, reword it or reject it, and undo that until the
+  weekly task has read it. The blueprint itself changes only by a pull request after that.
 
 ## Page update 6.3.2
 

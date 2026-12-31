@@ -349,8 +349,15 @@ def test_each_bank_claim_read_becomes_a_reading_the_bank_takes(on):
     lines = [
         json.loads(x) for x in read(os.path.dirname(path), os.path.basename(path)).splitlines()
     ]
+    # what each said is beside the lines, never in one (#906: an older engine would drop the line)
     assert lines == [
-        {"claim": a, "point": rows[0]["point"], "round": rnd, "date": DAY, "verdict": "agree"},
+        {
+            "claim": a,
+            "point": rows[0]["point"],
+            "round": rnd,
+            "date": DAY,
+            "verdict": "agree",
+        },
         {
             "claim": b,
             "point": rows[1]["point"],

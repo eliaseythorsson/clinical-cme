@@ -30,10 +30,14 @@ goes into `grade_changes` in the reflection JSON, one entry each, whatever the o
 the new score in `items` when it changed, with its `item`):
 `{"item": "Q2", "topic": "CARD-03", "from": 2, "to": 4, "outcome": "learner_right"}`.
 Use `both_defensible` or `upheld` as appropriate; an upheld grade is recorded too, with `from`
-equal to `to`. Where the point rests on a bank claim (an id in the evidence file), add `"claim":
-"<its id>"`: the close lists a claim settled `learner_right` or `both_defensible` as disputed (its
-id and the outcome only). In a bank of the learner's own it is contested from then on: no round uses
-it before it has read it again. A challenge to a teaching point rather than a mark ("correct it in the record")
+equal to `to`. Where the point rests on a claim with an id in the evidence file (the bank's, or this
+round's own, as `qc2`), add `"claim": "<that id>"`: the close lists a claim settled `learner_right` or
+`both_defensible` as disputed (its id in the bank and the outcome only). In a bank of the learner's own
+it is contested from then on: no round uses it before it has read it again, and the close holds back
+this round's cards on it (`cards_lost`). **In a later conversation** the evidence file is gone: the
+session file's `claims_held` gives each claim's id, the items it is behind (`items`) and its id in the bank
+(`claim`); where an item has several, `claims-search` shows what each says. The close warns when a dispute
+won reaches no bank. A challenge to a teaching point rather than a mark ("correct it in the record")
 is a dispute as well: the item's score as `from` and `to`, the outcome saying who was right,
 and the corrected point in the Discussion. If the dispute changes the coding, code the final
 position.

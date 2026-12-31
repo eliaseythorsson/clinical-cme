@@ -12,7 +12,8 @@ import re
 import sys
 import zlib
 
-from .bank_own import bank_large_say, bank_publish, signatures_leave
+from .bank_merge import BANK_OUT_WORDS
+from .bank_own import bank_large_say, bank_publish, disputes_leave, signatures_leave
 from .bank_place import own_bank
 from .card_readings import take_card_readings
 from .cards import (
@@ -41,7 +42,7 @@ from .cards import (
     signing_lost,
     suspend_for_records,
 )
-from .claims import claims_round, claims_secret
+from .claims import DISPUTES_JOB, claims_round, claims_secret
 from .claims_checks import (
     ENGINE_FINDINGS,
     ITEM_SEND_BACK,
@@ -62,7 +63,9 @@ from .claims_format import (
     CLAIM_FINDING_PREFIX,
     CLAIM_STATEMENT_MAX,
     CLAIM_VERDICTS,
+    claim_digest_ok,
     claim_disputed_problems,
+    claim_exact,
     claim_finding_problems,
     claim_line,
     claim_reading_line,
@@ -99,6 +102,7 @@ from .guidelines import (
 from .keys import check_key_headers
 from .layout import PREPARED_PATH, claims_path, readings_path
 from .lint import (
+    CLAIMS_DOUBT_FILE,
     CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
     folder_claim_statements,
@@ -668,12 +672,13 @@ def cmd_finish_prepare(args):
     plan = plan_for_prepared(st, plan_path)
     for key in (CARDS_GATED_KEY, CARDS_SIGNATURES_KEY, CARDS_TWICE_KEY):
         plan.pop(key, None)  # written below by the claims check, never handed in (#756)
-    if plan.get("claims_first") is True and engine_file_changed(info, folder, CLAIMS_PLAN_FILE):
-        die(
-            "%s in %s is not as the engine wrote it, so what it says of a signature is not taken. "
-            "Nothing was stashed. Run `claims --work %s --fetched` again, then this command"
-            % (CLAIMS_PLAN_FILE, folder, work)
-        )
+    for name in (CLAIMS_PLAN_FILE, CLAIMS_DOUBT_FILE) if plan.get("claims_first") is True else ():
+        if engine_file_changed(info, folder, name):
+            die(
+                "%s in %s is not as the engine wrote it, so what it says of a claim is not taken. "
+                "Nothing was stashed. Run `claims --work %s --fetched` again, then this command"
+                % (name, folder, work)
+            )
     if plan.get("claims_first") is True and not claims_found_ok(st, info, folder):
         die(
             "%s in %s is not as `claims-search` wrote it, so what it says of a claim is not taken. "
@@ -1148,6 +1153,10 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         )
     # the learner's own bank: what `claims --fetched` merged into it, or bank_repo.py did (ADR 0044)
     banked = bank_publish(work, info, st, today_from(args))
+    old = info.pop(
+        DISPUTES_JOB, None
+    )  # before the signatures: a later one settles a dispute (#905)
+    banked = disputes_leave(work, info, st, SKILL_VERSION, old) or banked
     banked = signatures_leave(work, info, st, SKILL_VERSION) or banked  # #841
     found = info.pop(IN_USE_JOB, None) or {}
     banked = signing_settled(st, found.get("ids") or []) or banked  # #842
@@ -1337,6 +1346,10 @@ def _write_claims_out(work, info, st, today, keyed=None):
         }
         if held:
             part["held"] = held
+            # and what each said, by its digest (#906): the part's readings, and a live finding on one,
+            # are of those words. Never in the reading's own line: an older engine that saves the
+            # round, or merges its document, would leave the whole line out and call it done
+            part["held_words"] = {cid: claim_exact(bank[cid]) for cid in held}
         # those the checker read differently, whether or not its words made a reading: a search
         # while grading gives none of them (claims_search.py)
         doubted = checks_read_differently(folder, sealed, bank)
@@ -1461,7 +1474,7 @@ def round_submission(work, st, rnd, created, warnings=None):
     if not parts:
         return None
     graded = _graded_parts(rnd)
-    claims, readings = [], []
+    claims, readings, words = [], [], {}
     left_out = {"parts": 0, "claims": 0, "readings": 0}
     for sealed in SEALED_FILES:  # a part not in the record keeps its lines sealed
         part = parts.get(sealed) if sealed in graded else None
@@ -1476,6 +1489,8 @@ def round_submission(work, st, rnd, created, warnings=None):
                     left_out[kind] += 1
                 elif line[key] not in [x[key] for x in into]:
                     into.append(line)
+                    if kind == "readings":
+                        words.update(_read_words(part, line[key]))
     if any(left_out.values()) and warnings is not None:
         warnings.append(
             "left out of what goes to the claims bank, from a damaged %s: %d part(s) not an object, "
@@ -1492,7 +1507,17 @@ def round_submission(work, st, rnd, created, warnings=None):
         "readings": readings,
         "engine": SKILL_VERSION,
     }
+    if words:
+        doc[BANK_OUT_WORDS] = words
     return dict(doc, id=_submission_id(doc))
+
+
+def _read_words(part, cid):
+    """{cid: the digest of what bank claim `cid` said as the round held it}, by a part's
+    `held_words`; {} for a round prepared before #906, or a damaged one."""
+    words = part.get("held_words") if isinstance(part, dict) else None
+    digest = words.get(cid) if isinstance(words, dict) else None
+    return {cid: digest} if claim_digest_ok(digest) else {}
 
 
 def _submission_id(doc):
@@ -1513,9 +1538,79 @@ def _submission_id(doc):
 # what was read as `says`), not a new claim; every other finding is a candidate with an `exm-`
 # id, which the bank keeps apart until its weekly task has read it against its page; no cap. A
 # dispute settled learner_right or both_defensible on a point that rests on a bank claim lists
-# the claim as `disputed` (#719 part 3): its id and the outcome, never a word of the debate. What
+# the claim as `disputed` (#719 part 3): its id and the outcome, never a word of the debate. So does
+# one on a claim that this round wrote (#905): the examiner names it by the author's id (qc2), the
+# bank gets it by its own (checks_claim_id), under which the save's document brought the claim. A
+# reflection given in a later conversation files its disputes too, and those alone: which claims the
+# round held it reads from the session document (claims_held). What
 # prompted a finding (`prompted`, the learner's answer) stays in the work folder: nothing of a
 # learner leaves it.
+
+
+def claim_names(parts):
+    """{name: (id in the bank, point)} of the claims a round held, `parts` as round_claims gives them:
+    the bank's by their ids, those the round wrote itself by the author's (qc2) and by the bank's."""
+    out = {}
+    for part in (parts or {}).values():
+        if not isinstance(part, dict):
+            continue
+        held = part.get("held") if isinstance(part.get("held"), dict) else {}
+        mine = {
+            c["id"]: c.get("point")
+            for c in part.get("claims") or []
+            if isinstance(c, dict) and isinstance(c.get("id"), str)
+        }
+        points = {k: v for k, v in dict(mine, **held).items() if isinstance(v, str)}
+        out.update({cid: (cid, point) for cid, point in points.items()})
+        ids = part.get("ids") if isinstance(part.get("ids"), dict) else {}
+        out.update({name: (cid, points[cid]) for name, cid in ids.items() if cid in points})
+    return out
+
+
+def claims_held(work, rnd):
+    """The session document's `claims_held` (#905), {} with nothing to say: {name: {"claim": "<id in the
+    bank>@<point>", "items": the keys (Q2, case) whose prepared text cites it, "cards": the facts of the
+    cards that do}} of the claims behind the parts in the record, so that a reflection given in a later
+    conversation, which has none of the round's files, can still say what a dispute rests on. Ids alone:
+    no claim's words, and nothing of a part that is still sealed."""
+    parts, graded, out = round_claims(work) or {}, _graded_parts(rnd), {}
+    for sealed in SEALED_FILES:
+        names = claim_names({sealed: parts.get(sealed)}) if sealed in graded else {}
+        for name, where in (checks_cited(work, sealed) if names else {}).items():
+            if name not in names:
+                continue
+            row = out.setdefault(name, {"claim": "%s@%s" % names[name], "items": [], "cards": []})
+            for block in where:
+                item = re.match(r"(Q\d+|case)\b", block)
+                if block.startswith("card "):
+                    row["cards"].append(block[len("card ") :])
+                elif item and item.group(1) not in row["items"]:
+                    row["items"].append(item.group(1))
+    return out
+
+
+def names_held(doc):
+    """claim_names of a session document's `claims_held`."""
+    out, held = {}, doc.get("claims_held")
+    for name, row in (held if isinstance(held, dict) else {}).items():
+        cid, _, point = str(row.get("claim") if isinstance(row, dict) else "").partition("@")
+        if cid and point:
+            out[name] = out[cid] = (cid, point)
+    return out
+
+
+def claims_lost(refl, names):
+    """[(id in the bank, point, outcome)] of the disputes in the reflection that the learner won, or that
+    left both views standing: the claim each rests on, by `names` (claim_names). One that the round did
+    not hold is given as it was named, without a point."""
+    out = []
+    for g in (refl or {}).get("grade_changes") or []:
+        if not isinstance(g, dict) or g.get("outcome") not in CLAIM_DISPUTED_OUTCOMES:
+            continue
+        if g.get("claim"):  # else it rests on no claim
+            known = names.get(g["claim"]) if isinstance(g["claim"], str) else None
+            out.append((known or (g["claim"], None)) + (g["outcome"],))
+    return out
 
 
 def _finding_id(point, statement, url):
@@ -1527,20 +1622,21 @@ def _finding_text(value):
     return " ".join(str(value or "").split())
 
 
-def close_submission(work, st, info, sid, refl, created, today, warnings=None):
+def close_submission(work, st, info, sid, lost, created, today, warnings=None, late=False):
     """What the close adds to the learner's claims bank (the comment above): the live findings and the
-    disputed claims, as (the document with its `id`, how many were left out by why); None with
-    nothing to add. `created`: the close's first time, so a close run again makes the same document."""
+    disputed claims (`lost`: claims_lost), as (the document with its `id`, how many were left out by
+    why); None with nothing to add. `created`: the close's first time, so a close run again makes the
+    same document. `late`: the round was saved in another conversation, so nothing else in this work
+    folder is that round's."""
     if not own_bank(st):
         return None
     try:
         held = load_json(os.path.join(work, LIVE_FINDINGS_FILE))
     except (CmeError, OSError):
         held = None
-    found = held.get("findings") if isinstance(held, dict) else None
+    found = held.get("findings") if isinstance(held, dict) and not late else None
     found = found if isinstance(found, list) else []
-    changes = [g for g in (refl or {}).get("grade_changes") or [] if isinstance(g, dict)]
-    if not found and not any(g.get("claim") for g in changes):
+    if not found and not lost:
         return None
     secret = claims_secret(st, info)
     if st.get("claims_secret") != secret:
@@ -1548,11 +1644,13 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
     rnd = claims_round(secret, sid)
     date = iso(today)
     points = checks_bank_points()
-    bank = {}  # the bank claims this round cited, by id, with their points
+    bank, said = {}, {}  # the bank claims this round cited, by id: their points, and their words
     for part in (round_claims(work) or {}).values():
         held = part.get("held") if isinstance(part, dict) else None
         if isinstance(held, dict):
             bank.update({k: {"point": v} for k, v in held.items() if isinstance(v, str)})
+            for k in held:
+                said.update(_read_words(part, k))
     try:  # what the save's submission sent already: its claims are this round's own
         saved = load_json(os.path.join(work, CLAIMS_SUBMISSION_FILE))
     except (CmeError, OSError):
@@ -1610,20 +1708,16 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
             continue
         if finding["id"] not in [x["id"] for x in findings]:
             findings.append(finding)
-    for g in changes:
-        cid = g.get("claim")
-        if not cid or g.get("outcome") not in CLAIM_DISPUTED_OUTCOMES:
-            continue  # upheld, or a point that rests on no bank claim
-        entry = bank.get(cid) if isinstance(cid, str) else None
-        if entry is None:
+    for cid, point, outcome in lost:
+        if point is None:
             left["not_this_rounds"] += 1
             continue
         item = {
             "claim": cid,
-            "point": entry.get("point"),
+            "point": point,
             "round": rnd,
             "date": date,
-            "outcome": g["outcome"],
+            "outcome": outcome,
         }
         if claim_disputed_problems(item, points=points):
             left["out_of_form"] += 1
@@ -1641,6 +1735,9 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
         doc["findings"] = findings
     if disputed:
         doc["disputed"] = disputed
+    words = {r["claim"]: said[r["claim"]] for r in readings if r["claim"] in said}
+    if words:
+        doc[BANK_OUT_WORDS] = words
     doc["engine"] = SKILL_VERSION
     return dict(doc, id=_submission_id(doc)), {k: v for k, v in left.items() if v}
 
