@@ -92,9 +92,20 @@ def test_a_short_section_comes_with_those_beside_it_under_the_same_heading():
     # a section that says much itself is printed alone, and the others are in the headings
     long = PAGE.replace("Never above 20 mg.", "Never above 20 mg. " + "More words. " * 100)
     assert "Halve it below" not in run(long, "--find", "usual dose")[2]
-    # and a heading with much under it is not printed for one short section
-    many = PAGE.replace("Halve it below", "Halve it. " + "More words. " * 600 + "Halve it below")
-    assert "Halve it below" not in run(many, "--find", "usual dose")[2]
+    # of a heading with much under it, the one before and the one after are printed, and the rest
+    # is named: not printed is never the same as not said
+    rows = ["<h3>1.%d</h3><p>Advice %d. %s</p>" % (n, n, "More words. " * 60) for n in range(20)]
+    many = "<h1>Title</h1><h2>Advice</h2>%s<h2>End</h2>" % "".join(rows)
+    text = run(many, "--find", "advice 9.")[2]
+    for near in (8, 9, 10):
+        assert "Advice %d." % near in text
+    assert "Advice 7." not in text and "Advice 11." not in text
+    assert "beside it or above it, and not printed: section 3-10, 14-22]" in text
+    # a neighbour that is long itself is named too
+    long = PAGE.replace("Halve it below", "Halve it. " + "More words. " * 600 + "Halve it below")
+    text = run(long, "--find", "usual dose")[2]
+    assert "Halve it below" not in text
+    assert re.search(r"beside it or above it, and not printed: section 6\]", text), text[-900:]
 
 
 def test_subsections_and_the_lines_under_the_headings_above_come_with_a_section():
@@ -130,6 +141,164 @@ def test_a_heading_in_a_cell_of_a_table_parts_no_table():
     assert "Drug | Dose\nWidgetol | 10 mg\nNot in pregnancy." in section(text, "Dosing")
 
 
+# ---- what is struck out
+
+
+@pytest.mark.parametrize(
+    "start, end",
+    [
+        ("<del>", "</del>"),
+        ("<s>", "</s>"),
+        ('<div style="text-decoration: line-through">', "</div>"),
+    ],
+)
+def test_a_dose_struck_out_from_before_its_heading_is_said_to_be(start, end):
+    body = (
+        "<h1>Drug</h1><h2>History</h2>%s<p>Gone.</p><h2>Dose</h2><p>Give 500 mg daily.</p>%s"
+        "<h2>Now</h2><p>Give 5 mg daily.</p><h2>Else</h2>%s" % (start, end, filler("Else", 150))
+    )
+    text = run(body, "--find", "give daily")[2]
+    own = section(text, "(struck out) Dose")
+    assert own.startswith("\n[struck out, goes on:\nDose\nGive 500 mg daily.")
+    assert "struck out" not in section(text, "Drug > Now")
+    assert "[what is struck out goes on after this]" in section(text, "History")
+    assert re.search(r"\(struck out\) Dose \(\d+\)$", text, re.M)  # in the headings too
+
+
+def test_a_stretch_struck_out_over_several_passages_and_lines_is_said_in_each():
+    words = "<h2>Dose</h2><p>Old.</p><p><del>%s</del></p><p>In force.</p>%s"
+    for inner in (  # many lines, and one line longer than a passage
+        "<br>".join("Give %d mg of widgetol." % n for n in range(1000, 1900)),
+        " ".join("Give %d mg of widgetol." % n for n in range(1000, 1900)),
+    ):
+        text = run(words % (inner, filler("After", 20)), "--find", "1500 mg")[2]
+        held = next(part for part in sections(text).values() if "Give 1500 mg" in part)
+        assert held.startswith("\n[struck out, goes on:\n")
+        first = section(text, "Dose, part 1 of %d" % (int(re.search(r"part 1 of (\d+)", text)[1])))
+        assert "[struck out: Give 1000" in first and "goes on:" not in first
+        last = re.search(r"\[(\d+)-(\d+)\] Dose", text)[2]
+        end = run(words % (inner, filler("After", 20)), "--section", last)[2]
+        assert "In force." in end
+
+
+def test_a_deletion_that_is_never_closed_ends_with_what_it_stands_in():
+    body = "<h2>Old</h2><p>Was <del>50 mg</p><h2>Dose</h2><p>Give 5 mg.</p>" + filler("Else", 160)
+    assert "struck out, goes on" not in run(body, "--find", "give 5 mg")[2]
+
+
+def test_a_note_and_a_table_s_head_that_are_struck_out_are_said_to_be():
+    body = (
+        '<h2>Dose</h2><p>Give 5 mg<a href="#n">a</a>.</p><h2>Else</h2>%s<h2>End</h2><del><p>x</p>'
+        '<p id="n">With food.</p></del>' % filler("Else", 160)
+    )
+    text = run(body, "--find", "give 5 mg")[2]
+    assert "[struck out, goes on:\nWith food." in section(text, "Dose")
+
+
+# ---- a section in passages
+
+
+def test_the_first_passage_of_a_long_section_is_printed_and_every_other_is_named():
+    body = "<h2>Dosing</h2><p>Doses are micrograms per kg.</p>%s<p>Zebra 5.</p>%s<p>Never in %s" % (
+        filler("Before", 250),
+        filler("After", 250),
+        "kidney failure.</p>",
+    )
+    text = run(body, "--find", "zebra")[2]
+    assert "Zebra 5." in text and "Doses are micrograms per kg." in text
+    printed = [int(n) for n in re.findall(r"^\[section (\d+)", text, re.M)]
+    count = int(re.search(r"part \d+ of (\d+)", text)[1])
+    left = re.search(r"is NOT printed: section ([\d, -]+)\.", text)[1]
+    named = []
+    for span in left.split(", "):
+        ends = [int(n) for n in span.split("-")]
+        named += range(ends[0], ends[-1] + 1)
+    assert sorted(printed + named) == list(range(1, count + 1))
+    assert "Never in kidney failure." in run(body, "--section", str(count))[2]
+
+
+def test_a_passage_of_a_table_opens_with_its_caption_its_whole_head_and_its_group():
+    head = (
+        "<thead><tr><th rowspan=2>Who</th><th colspan=2>Dose</th></tr>"
+        "<tr><th>mg per kg</th><th>Most</th></tr><tr><th>of lean weight</th><th>a day</th><th>x</th>"
+        "</tr></thead>"
+    )
+    rows = "".join(
+        "<tr><td>Group %d of a made-up trial with many words in it</td><td>%d</td><td>9</td></tr>"
+        % (n, n)
+        for n in range(500)
+    )
+    rows = rows.replace(
+        "<tr><td>Group 200 ", "<tr><th colspan=3>In kidney failure</th></tr><tr><td>Group 200 "
+    )
+    body = (
+        "<h2>Doses</h2><p>By mouth only.</p><table><caption>Micrograms, never mg</caption>%s%s"
+        "</table><p>Not for children.</p>" % (head, rows)
+    )
+    text = run(body, "--find", "group 300 of")[2]
+    held = next(part for part in sections(text).values() if "Group 300 of" in part)
+    lead = held.split("[and further down:]")[0]
+    for words in ("By mouth only.", "Micrograms, never mg", "mg per kg", "of lean weight", "a day"):
+        assert words in lead, words
+    assert lead.rstrip().endswith("In kidney failure") and "Group 0 of" not in lead
+    assert "[the table goes on in section " in held
+    assert "is NOT printed: section " in text  # the passages between, and the note after the table
+    assert "Not for children." in run(body, "--section", re.search(r"-(\d+)\] Doses", text)[1])[2]
+
+
+def test_a_cell_that_stretches_over_a_passage_s_first_row_is_given_with_it():
+    rows = "".join(
+        "<tr><td>%d of some made-up words that take room</td></tr>" % n for n in range(1, 400)
+    )
+    body = (
+        "<h2>Doses</h2><table><tr><th>Drug</th><th>mg</th></tr><tr><td rowspan=400>Widgetol, only "
+        "with food</td><td>0</td></tr>%s</table>" % rows
+    )
+    text = run(body, "--find", "300 of some")[2]
+    held = next(part for part in sections(text).values() if "300 of some" in part)
+    assert "Widgetol, only with food | 0" in held.split("[and further down:]")[0]
+
+
+# ---- a box in a section
+
+
+BOX = (
+    "<h2>Dosing</h2><p>Give 10 mg daily.</p><aside><h2>Did you know</h2><p>It is made up.</p></aside>"
+    "<p>Never in kidney failure.</p><h3>Children</h3><p>Not studied.</p><h2>Else</h2>"
+)
+
+
+def test_a_section_goes_on_after_a_box_with_a_heading_in_it():
+    text = run(BOX + filler("Else", 160), "--find", "give 10 mg")[2]
+    assert "Never in kidney failure." in section(text, "Dosing, going on from section 1")
+    assert "Never in" not in section(text, "Dosing > Did you know")
+    assert "Not studied." in section(text, "Dosing > Children")
+    assert "going on" in text.split("[section")[0]  # in the headings too
+    # and from the other side of the box
+    text = run(BOX + filler("Else", 160), "--find", "never in kidney")[2]
+    assert "Give 10 mg daily." in text
+
+
+def test_the_rest_of_a_section_after_a_box_is_named_when_it_is_long():
+    body = BOX.replace("Never in", "More words. " * 1500 + "Never in") + filler("Else", 160)
+    text = run(body, "--find", "give 10 mg")[2]
+    assert "Never in" not in text
+    assert re.search(r"is NOT printed: section 3-\d", text)
+
+
+def test_a_section_that_may_hold_the_rest_of_another_is_named():
+    """A frame of the page (a `div`) may be a box or a column: which is not told."""
+    body = BOX.replace("aside>", "div>").replace("daily.", "daily. " + "More words. " * 100)
+    text = run(body + filler("Else", 160), "--find", "give 10 mg")[2]
+    assert "Never in" not in text
+    assert re.search(r"beside it or above it, and not printed: section 2[,\]]", text)
+
+
+def test_a_heading_alone_in_its_section_element_keeps_the_text_after_it():
+    body = "<section><h2>Dosing</h2></section><p>Give 10 mg.</p><h2>Else</h2>" + filler("Else", 160)
+    assert "Give 10 mg." in section(run(body, "--find", "dosing")[2], "Dosing")
+
+
 # ---- footnotes and what else a section points to
 
 
@@ -155,6 +324,82 @@ def test_a_note_at_the_end_of_the_page_is_printed_with_the_figure_that_points_to
     assert "Another line." not in text
 
 
+NOTES = {"a": "Not with lithium.", "b": "Halve in the old.", "c": "Not at night."}
+
+
+@pytest.mark.parametrize(
+    "raised, noted",
+    [
+        ("<sup>a,b</sup>", "ab"),
+        ("<sup>a, b</sup>", "ab"),
+        ("<sup>a</sup><sup>b</sup>", "ab"),
+        ("<sup>ab</sup>", "ab"),
+        ("<sup>(a)</sup>", "a"),
+        ("<sup>[a,c]</sup>", "ac"),
+        ("<sup>a-c</sup>", "abc"),
+        ("<sup>a</sup>, <sup>c</sup>", "ac"),
+    ],
+)
+@pytest.mark.parametrize(
+    "form", ["<sup>%s</sup> %s", "(%s) %s", "<sup>(%s)</sup> %s", "%s) %s", "%s %s"]
+)
+def test_every_sign_of_a_figure_brings_its_note(raised, noted, form):
+    body = "<h2>Dosing</h2><p>Give 10 mg%s daily.</p><h2>Else</h2>%s<h2>End</h2><p>x</p>%s" % (
+        raised,
+        filler("Else", 160),
+        "".join("<p>%s</p>" % (form % note) for note in sorted(NOTES.items())) + "<p>y</p>" * 1000,
+    )
+    text = run(body, "--find", "give daily")[2]
+    for sign, words in NOTES.items():
+        assert (words in section(text, "Dosing")) == (sign in noted), (sign, text[-900:])
+    assert "NO NOTE FOUND" not in text
+
+
+def test_notes_written_in_one_line_are_found_by_each_of_their_signs():
+    body = "<h2>Dosing</h2><p>Give 10 mg%s daily.</p><h2>Else</h2>%s<h2>End</h2><p>x</p><p>%s</p>"
+    for raised, line in (
+        ("<sup>b</sup>", "<sup>a</sup> Not at night. <sup>b</sup> Halve in the old."),
+        ("\u2020", "*Not at night. \u2020Halve in the old."),
+    ):
+        text = run(body % (raised, filler("Else", 160), line), "--find", "give daily")[2]
+        assert "Halve in the old." in section(text, "Dosing") and "NO NOTE" not in text
+
+
+def test_a_sign_with_several_notes_brings_all_and_says_so():
+    body = (
+        "<h2>Betadrug</h2><p>Give 7 mg* daily.</p><h2>Else</h2>%s<h2>Alphadrug</h2><p>x</p>"
+        "<p>* Not in children.</p>%s<h2>Betadrug, more</h2><p>x</p><p>* Not in pregnancy.</p>"
+    ) % (filler("Else", 160), filler("A", 160))
+    text = run(body, "--find", "give 7 mg")[2]
+    assert "Not in children." in text and "Not in pregnancy." in text
+    assert text.count("one of 2 lines with its sign: which is meant is not told]") == 2
+    many = body + "".join("<h2>N%d</h2><p>* Note %d.</p>" % (n, n) for n in range(9))
+    text = run(many, "--find", "give 7 mg")[2]
+    assert "* Note 3." not in text and "not printed: section " in text
+
+
+def test_a_sign_without_a_note_is_said_to_have_none():
+    body = (
+        "<h2>Dosing</h2><p>Give 10 mg<sup>c</sup> daily, 5 m<sup>2</sup>, the 1<sup>st</sup>.</p>"
+    )
+    text = run(body + "<h2>Else</h2>" + filler("Else", 160), "--find", "give daily")[2]
+    assert "[NO NOTE FOUND on this page for the sign c (section 1): " in text
+
+
+def test_a_section_printed_beside_the_match_brings_its_own_notes_and_links():
+    body = (
+        "<h2>Drug</h2><h3>Dose</h3><p>Give 10 mg.</p><h3>Kidney</h3><p>Give 5 mg<sup>k</sup>, see "
+        '<a href="#t">the table</a> and <a href="#l">liver</a>.</p><h2>Else</h2>%s<h2>End</h2>'
+        "<p><sup>k</sup> Not below 15 mL/min.</p>%s"
+        '<h2 id="t">Table 1</h2><p>Most: 20 mg.</p><h2 id="l">Liver</h2><p>Avoid.</p>'
+        % (filler("Else", 160), filler("End", 160))
+    )
+    text = run(body, "--find", "give 10 mg")[2]
+    assert "Not below 15 mL/min." in section(text, "Kidney")
+    assert "Most: 20 mg." in section(text, "Table 1")
+    assert re.search(r"beside it or above it, and not printed: section .*7\]", text)
+
+
 def test_a_section_headed_as_footnotes_comes_with_the_one_before_it():
     body = (
         "<h2>Dosing</h2><p>Give 10 mg.</p><h2>Footnotes</h2><p>By mouth only.</p>"
@@ -177,7 +422,7 @@ def test_a_table_linked_from_a_section_is_printed_and_another_section_is_named()
     text = run(body, "--find", "give 10 mg")[2]
     assert "Adults | 20 mg" in section(text, "Table 2")
     assert "Halve it" not in text
-    assert "[What is printed links to section 4, or lies under its heading]" in text
+    assert "beside it or above it, and not printed: section 2, 4]" in text
 
 
 def test_a_list_of_references_is_not_followed():
@@ -188,6 +433,18 @@ def test_a_list_of_references_is_not_followed():
     )
     text = run(body, "--find", "give 10 mg")[2]
     assert "Give 10 mg" in text and "Cited" not in text
+    assert "[Its references are not printed: section 2, 3]" in text or (
+        "[Its references are not printed: section 2-3]" in text
+    )
+
+
+@pytest.mark.parametrize("title", ["Reference values and limits", "References and notes", "Key"])
+def test_a_heading_that_only_begins_as_references_do_is_no_list_of_them(title):
+    body = (
+        '<h2>Dosing</h2><p>Give 10 mg<a href="#r1">1</a>.</p><h2>Else</h2>%s<h2>%s</h2>'
+        '<p id="r1">Never above 20 mg.</p>' % (filler("Else", 160), title)
+    )
+    assert "Never above 20 mg." in run(body, "--find", "give 10 mg")[2]
 
 
 def test_a_journals_xml_gives_its_sections_its_floating_tables_and_their_notes():
@@ -342,7 +599,10 @@ def test_a_long_section_is_in_passages_that_part_no_table_and_say_what_goes_on()
     long = table.replace("mg", "mg of widgetol by mouth, with a glass of water and with food")
     text = run("<h2>Dosing</h2>" + long * 1, "--find", "group 150")[2]
     held = next(part for part in sections(text).values() if "Group 150 | " in part)
-    assert held.strip().startswith("[the table goes on; its first rows:]\nWho | Most\nGroup 0 |")
+    lead = (
+        "[the table goes on; its caption and first rows:]\nDosing\nWho | Most\n[and further down:]"
+    )
+    assert held.strip().startswith(lead)
 
 
 # ---- a page without headings, and a PDF
@@ -353,17 +613,20 @@ def test_a_page_without_headings_gives_the_passage_and_those_beside_it():
     text = run("".join(lines), "--find", "line 500")[2]
     assert "The page has no headings that can be told: it is read as" in text
     assert "Line 500 of" in text and "Line 430 of" in text and "Line 570 of" in text
-    assert "Line 10 of" not in text and len(text) < 14000
+    assert "Line 150 of" not in text and len(text) < 20000
+    # what holds for all of a page is said where it begins; the other passages are named
+    assert "Line 0 of" in text
+    assert re.search(r"not printed: section 2-\d+, \d+-\d+\]", text)
     assert "NOT FOUND" in run("".join(lines), "--find", "zebra")[2]
 
 
 def test_plain_text_gives_passages_too():
     lines = "\n".join("Line %d of plain text." % n for n in range(1000))
     text = run(lines, "--find", "line 500", kind=PLAIN)[2]
-    assert "Line 500 of" in text and "Line 10 of" not in text
+    assert "Line 500 of" in text and "Line 900 of" not in text
     # one line without end is cut between two words
     text = run("word " * 5000 + "zebra " + "word " * 5000, "--find", "zebra", kind=PLAIN)[2]
-    assert "zebra" in text.split("[section", 1)[1] and len(text) < 14000
+    assert "zebra" in text.split("[section", 1)[1] and len(text) < 20000
 
 
 def made_pdf(pages):
@@ -450,6 +713,21 @@ def test_the_sections_hold_the_page_s_own_text_and_no_figure_is_changed(kind):
             assert page["units"][-1][3] == len(page["lines"]) - 1  # no line is in no section
 
 
+def test_a_link_in_a_long_paragraph_belongs_to_the_passage_it_stands_in():
+    words = " ".join("word%d of a long paragraph" % n for n in range(600))
+    body = (
+        '<h2>Dosing</h2><p>%s Give 10 mg<a href="#n">a</a> daily. %s</p>%s<p id="n">With food.</p>'
+        % (
+            words,
+            words,
+            "<h2>Else</h2>" + filler("Else", 160) + "<h2>End</h2>",
+        )
+    )
+    text = run(body, "--find", "give 10 mg")[2]
+    held = next(part for part in sections(text).values() if "Give 10 mg" in part)
+    assert "[a note to section" in held and "With food." in held
+
+
 def test_a_dose_with_a_named_place_inside_it_stays_one_number():
     body = '<h2>Dosing</h2><p>Give 1<span id="x">0</span> mg<sup id="y">2</sup>, 5<a href="#x">1</a>.</p>'
     body += "<h2>Else</h2>" + filler("Else", 150)
@@ -529,11 +807,17 @@ def test_another_address_an_old_copy_and_a_broken_one_are_asked_for(tmp_path):
         json.dumps(dict(kept, at=kept["at"] - 13 * 3600)),
         json.dumps(dict(kept, at=kept["at"] + 3600)),
         json.dumps(dict(kept, line="read: x y 1\nmore")),
+        json.dumps(dict(kept, page={"lines": ["x"]})),
+        json.dumps(dict(kept, page=dict(kept["page"], units=[["x", 1, 0, "0"]]))),
+        json.dumps(dict(kept, page=dict(kept["page"], tables=None))),
+        json.dumps(dict(kept, text=kept["text"][:-9])),
+        json.dumps({key: kept[key] for key in kept if key != "sum"}),
     ]
     for text in broken:
         path.write_text(text, encoding="utf-8")
         before = len(web.asked)
-        assert "(kept)" not in run("", "--keep", str(keep), web=web)[1], text[:80]
+        _code, line, shown = run("", "--keep", str(keep), "--find", "usual dose", web=web)
+        assert "(kept)" not in line and "Give 10 mg" in shown, text[:80]
         assert len(web.asked) == before + 1, text[:80]
     path.write_text(json.dumps(dict(kept, at=kept["at"] - 3600)), encoding="utf-8")
     assert "(kept)" in run("", "--keep", str(keep), web=Web({}))[1]
@@ -551,6 +835,18 @@ def test_a_kept_page_of_a_refused_address_is_not_shown(tmp_path):
         "",
     )
     assert web.asked == []
+
+
+def test_the_host_a_kept_page_came_from_is_judged_again(tmp_path):
+    keep, final = tmp_path / "pages", "https://www.who.int/made-up"
+    web = Web({URL: (302, {"Location": final}, b""), final: (200, HTML, PAGE.encode())})
+    assert "read: www.who.int " in run("", "--keep", str(keep), web=web)[1]
+    path = keep / fs.kept_name(URL)
+    kept = json.loads(path.read_text(encoding="utf-8"))
+    kept["line"] = kept["line"].replace("www.who.int", "en.wikipedia.org")
+    path.write_text(json.dumps(dict(kept, sum=fs.kept_sum(kept))), encoding="utf-8")
+    code, line, _text = run("", "--keep", str(keep), web=web)
+    assert "wikipedia" not in line and "(kept)" not in line and len(web.asked) == 4
 
 
 def test_only_a_page_read_is_kept_and_only_where_out_may_write(tmp_path):

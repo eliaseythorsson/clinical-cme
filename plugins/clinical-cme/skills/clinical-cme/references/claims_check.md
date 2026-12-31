@@ -23,7 +23,8 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
 `anchor` (a few words copied from the page; none for a library claim).
 
 1. **Fetch every claim's `url`** with the reader your brief names, all in one parallel batch
-   (one call per page, however many claims it holds, with a `--find` for each claim's point).
+   (one call per page, however many claims it holds, with a `--find` for each claim's point:
+   six at most in a call, then a further call).
    **Choose the words yourself**, as a page would name the condition, the drug or the test: never
    the statement's figure, and not only the `locator`'s or the `anchor`'s words, which lead back to
    what the author read. The reader prints the page's headings and, whole, each section that holds

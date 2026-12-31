@@ -294,32 +294,45 @@ for one it composed or was handed.
   `--find '<words>'` (up to six), `--section N` and `--keep FOLDER`, by `scripts/page_sections.py`
   beside the reader, loaded only when one of them is given. Without them the reader prints what it
   printed before; its text is made by the same code.
-  - **What it must not do is show a figure without its limit.** So a section is printed whole, never as
-    the lines round the words: from its heading to the next, its tables and footnotes with it. With it
-    go the notes it points to elsewhere on the page (by a link, or by a sign such as `*` or `^a` that
-    a later line begins with), the table or box it links to, the next section headed as notes, its
-    subsections, and the lines under the headings above it. A short section (under 1,000 characters:
-    one numbered recommendation) comes with those beside it under the same heading, up to 6,000. A list of references is not followed.
+  - **What it must not do is show a figure without its limit**, nor a dose that is struck out as one in
+    force. So a section is printed whole, never as the lines round the words, and **whatever belongs to
+    what is printed and is left out is named by its number**. A review of #950 found on made-up pages
+    where the first version left things out in silence; each has a test.
+  - **What comes with a section**: the notes it points to elsewhere on the page, by a link or by a sign
+    with which a line begins (`*`, `^a`, `^a,b`, `^(a)`; of several lines with the sign all are given
+    and said to be several, and a sign without a note is said to have none); the table or box it links
+    to; the next section headed as notes; its subsections up to 12,000 characters; the lines under the
+    headings above it; and of a short one (under 1,000 characters: one numbered recommendation) those
+    beside it under the same heading, or, past 6,000, the one before and the one after. A section
+    printed for one of these reasons brings its own notes and links. A list of references is named,
+    not printed.
+  - **A box in a section** (an aside, a figure, a `section` element) with a heading of its own ends
+    where its element ends: the section goes on after it, under a number of its own. After a mere frame
+    (a `div`), which may be a column as well, the section that may hold the rest is named.
   - **The limit is said**: 24,000 characters for all of it (one answer of a helper's shell holds
     30,000). A section longer than 12,000 is in passages of about 4,000, cut between two lines and
-    not inside a table (a table longer than 12,000 is, each part opening with its first two rows).
-    What holds the words, or belongs to what is printed, and found no room is named by number.
+    not inside a table (a table longer than 12,000 is, each part opening with its caption, its whole
+    head, its group and the rows it refers to). Its first passage is always tried first, since what
+    holds for all of a section is said there, and every other passage is named.
   - **`NOT FOUND` is a word on the search, not on the page**, and says so; it tells where each word
     stands alone, gives the headings, and says when only a part of the page could be read. Words are
     found in any case, by their beginning, with or without a dash or a line's end inside; a number
     only whole. It knows no synonyms: that is why a checker may call a place not found only after
     other words or the whole page.
   - **No headings**: a PDF's sections are its pages, each printed with the page before and after;
-    any other page is cut into passages, printed the same way. A page of at most 6,000 characters is
+    any other page is cut into passages, printed the same way with the first of the page. What belongs
+    together cannot be told there, so all the others are named. A page of at most 6,000 characters is
     printed whole.
   - **Kept pages.** `--keep` holds the page in a folder of the helper's work folder, under `--out`'s
     own rules, for 12 hours, in a file whose name tells nothing. The gate judges the address at each
-    look as before. **The author and the checker have a folder each**: the checker asks the website
+    look as before, and the host the page came from in the end. A file that is not as it was written
+    (its sum) is asked for again. **The author and the checker have a folder each**: the checker asks the website
     itself (ADR 0031), and its re-check of the same preparation reads its own copy.
   - **The outcome line** ends with `(printed N)`, and with `(kept)` when nothing was requested: the
     network log sets N against the page's characters, and counts a kept look as no fetch.
   - **Not known**: headings that a page shows only by bold type or a style, which stay lines of the
-    section they stand in; a note with neither a link nor a sign; what a drawing or a picture says.
+    section they stand in; a note with neither a link nor a sign; which of several notes with one sign
+    is meant; what a drawing or a picture says.
     What it saves in a round is not measured yet: the record of #921 will show it.
 - **A check names every site the account lacks** (#596): `python3 <skill>/scripts/check_sites.py
   [--json]` asks each entry's host for its front page, one `HEAD` (no body read, no redirect
@@ -374,7 +387,7 @@ for one it composed or was handed.
   `WebFetch`'s prompt, which that setting does not silence, and helpers fetched by `WebFetch`
   until #601.
 - **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 221, its
-  papers' 121, the 44 of a page's sections, the PDF reader's 270 and the site check's 48, beside the gate's 89), and each
+  papers' 121, the 75 of a page's sections, the PDF reader's 270 and the site check's 48, beside the gate's 89), and each
   inversion fails a test of `tests/test_fetch_source.py`, `tests/test_fetch_papers.py`,
   `tests/test_page_sections.py`, `tests/test_pdf_text.py` or `tests/test_check_sites.py`.
 

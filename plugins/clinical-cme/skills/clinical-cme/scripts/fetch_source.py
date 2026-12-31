@@ -311,10 +311,11 @@ _CELL_ENDS = frozenset(["td", "th", "tr", "table", "caption"])
 # edge of a link or a part of a formula; the brackets round a part of a formula; a link's start.
 _SUP, _SUB, _END, _EDGE, _OPEN, _SHUT, _LINK = "\ufdd0\ufdd1\ufdd2\ufdd3\ufdd4\ufdd5\ufdd6"
 # Signs of a page read for its sections (`_Marked`), never in the text of any other reading: where
-# a heading begins (its number after it) and ends, a link to a place of the page, where a named
-# place begins and ends, and a table laid out in rows; then the sixteen digits of their numbers.
+# a heading begins (its number after it) and ends, a link to a place of the page or a raised sign,
+# where a named place begins and ends, a table laid out in rows (its start, then the end of its
+# head), and what is struck out; then the sixteen digits of their numbers.
 MARKS = "".join(chr(code) for code in range(0xFDD7, 0xFDF0))
-HEAD, HEAD_END, REF, PLACE, PLACE_END, TABLE, TABLE_END = MARKS[:7]
+HEAD, HEAD_END, REF, PLACE, PLACE_END, TABLE, TABLE_END, STRUCK, STRUCK_END = MARKS[:9]
 DIGITS = MARKS[9:]
 _SIGNS = re.compile("[\ufdd0-\ufdef]")
 _EDGES = _EDGE + _LINK
@@ -555,8 +556,9 @@ class _Struck:
     """An element struck out by its style, and what is open inside it: so that the mark ends
     where the element does, its end tag written or not."""
 
-    def __init__(self, tag, in_cell):
+    def __init__(self, tag, in_cell, goes_on=False):
         self.tag, self.inner, self.count = tag, [], {}
+        self.goes_on = goes_on or tag in _GO_ON
         self.in_cell = in_cell and tag not in ("table", "tr", "thead", "tbody", "tfoot")
 
     def begins(self, tag):
@@ -581,7 +583,7 @@ class _Struck:
                     return None
         if tag == self.tag:
             return "own"
-        if self.tag in _GO_ON:
+        if self.goes_on:
             around = tag in _CELL_ENDS
         elif tag == "p":  # a stray one ends no block
             around = self.tag not in _BLOCK
@@ -596,6 +598,7 @@ class _Table:
     def __init__(self, start):
         self.start, self.rows, self.cell, self.group = start, [], None, 0
         self.plain = False  # not to be laid out: it holds a table, or a cell of no known column
+        self.heads, self.data = set(), set()  # the groups of a head; the rows with a cell of data
         self.names = {}  # the columns that the other tables of journals name: name -> place
 
     def row(self):
@@ -680,7 +683,7 @@ class _Text(html.parser.HTMLParser):
             if link:
                 self.parts.append(_LINK)
         elif tag in _STRUCK:
-            self.parts.append("[struck out: ")
+            self.strike()
         elif tag == "img":
             self.image(" ".join((dict(attrs).get("alt") or "").split()))
         elif tag == "inline-graphic":
@@ -699,7 +702,7 @@ class _Text(html.parser.HTMLParser):
             self.formula(tag, attrs)
         if struck:
             self.struck.append(_Struck(tag, bool(self.tables)))
-            self.parts.append("[struck out: ")
+            self.strike()
 
     def image(self, alt):
         """An image: the sign it stands for; in a table, where a tick may be the whole of a
@@ -850,6 +853,12 @@ class _Text(html.parser.HTMLParser):
 
     def end_struck(self):
         self.struck.pop()
+        self.unstrike()
+
+    def strike(self):
+        self.parts.append("[struck out: ")
+
+    def unstrike(self):
         self.parts.append("]")
 
     def handle_endtag(self, tag):
@@ -883,7 +892,7 @@ class _Text(html.parser.HTMLParser):
             if self.links and self.links.pop():
                 self.edge(_LINK, _EDGE)
         elif tag in _STRUCK:
-            self.parts.append("]")
+            self.unstrike()
         elif tag == "alternatives":
             self.either = None
         elif tag == "tex-math":
@@ -946,6 +955,14 @@ _FLOATS = frozenset(["table-wrap", "fig", "boxed-text"])
 _NESTED = _SECTIONS | _FLOATS | frozenset(["front", "body", "caption", "list", "def-list", "ref"])
 _NESTED |= frozenset(["disp-quote", "verse-group"])
 _HEADING = re.compile(r"h([1-6])\Z")
+# What holds a heading and its text: the page goes on after it where it was before. The second list
+# is only named, since a page's columns and frames are written with them too.
+_HOLDS = frozenset(["aside", "section", "article", "figure", "details", "dialog", "nav"])
+_HOLDS |= frozenset(["blockquote"])
+_MAY_HOLD = frozenset(["div", "li", "td", "dd", "ul", "ol", "table", "main", "header", "form"])
+_MAY_HOLD |= frozenset(["fieldset", "center"])
+_BESIDE = _HOLDS - frozenset(["section", "article"])  # no part of the page's order of headings
+_POWER_OF = re.compile(r"(?:10|(?:^|[^A-Za-z])(?:[cdkmn\u00b5\u03bc]?m|s|sec|min|h|hr|[Ll]))\s*\Z")
 _HEAD_MARK = re.compile("%s[%s]{4}|%s" % (HEAD, DIGITS, HEAD_END))
 
 
@@ -958,6 +975,9 @@ class _Marked(_Text):
         self.xml = kind == "xml"
         self.heads, self.refs, self.places = [], [], []  # what the signs' numbers stand for
         self.open_places, self.inside, self.heading = [], [], None
+        self.strikes, self.open_strikes, self.deleted = [], [], []  # what is struck out
+        self.holders, self.held, self.now = [], {}, None  # open boxes; the heading in force
+        self.raised, self.around = [], []  # open raised parts and links: where each begins, points
 
     def put(self, sign, kept, value):
         """The sign with the number of `value` in `kept`; False where nothing is shown."""
@@ -976,12 +996,31 @@ class _Marked(_Text):
         name, given = tag.rpartition(":")[2], dict(attrs)
         while self.open_places and self.open_places[-1][0].begins(name):
             self.end_place()
+        while self.deleted and self.deleted[-1][0].begins(name):
+            self.end_deleted()
         if name == "a" or name == "xref":
-            for target in self.targets(name, given):
-                self.put(REF, self.refs, target)
+            self.link(name, given)
         super().handle_starttag(tag, attrs)
+        if name in _STRUCK:
+            strike = self.open_strikes[-1]
+            element = _Struck(name, bool(self.tables), goes_on=name != "del")
+            self.deleted.append((element, strike))
+        elif self.deleted and name not in _VOID:
+            self.deleted[-1][0].open(name)
+        if name == "sup":
+            self.raised.append([len(self.parts), list(self.around[-1]) if self.around else []])
+        elif self.tables and name in ("td", "entry", "thead"):
+            table = self.tables[-1]
+            if name == "thead":
+                table.heads.add(table.group)
+            else:
+                table.data.add(len(table.rows) - 1)
+        if name in (_SECTIONS if self.xml else _HOLDS | _MAY_HOLD):
+            self.holders.append([name, len(self.heads), self.now])
+            self.held[name] = self.held.get(name, 0) + 1
         level = self.level_in_xml(name) if self.xml else self.level(name, given)
-        if level and self.put(HEAD, self.heads, level):
+        if level and self.put(HEAD, self.heads, level + [self.beside()]):
+            self.now = len(self.heads) - 1
             self.heading = name if level[1] is None and name not in _FLOATS else None
         place = given.get("id") or (name == "a" and given.get("name"))
         if place and self.put(PLACE, self.places, place):
@@ -993,11 +1032,77 @@ class _Marked(_Text):
         elif self.open_places and name not in _VOID:
             self.open_places[-1][0].open(name)
 
+    def beside(self):
+        """The heading that a box (an aside, a figure) stands under, for a heading inside it."""
+        for name, _heads, now in reversed(self.holders[-50:]):
+            if name in _BESIDE:
+                return now
+        return None
+
+    def link(self, name, given):
+        """A link begins: a sign for each place it names. One to a list of references is told
+        apart, and so is a raised sign inside a link or round one."""
+        cited = name == "xref" and given.get("ref-type") == "bibr"
+        targets = self.targets(name, given)
+        for target in targets:
+            self.put(REF, self.refs, ["cite", target] if cited else target)
+        self.around.append(targets)
+        if self.raised:
+            self.raised[-1][1] += targets
+
+    def end_raised(self):
+        """A raised part ends: what it says (`a`, `a,b`, `(1)`), the places it links to, and
+        whether it may be a power (`m^2`), for the notes it may point to."""
+        start, targets = self.raised.pop()
+        text = " ".join(self.bare(self.parts[start:]).split())
+        if 0 < len(text) <= 20:
+            power = text.isdigit() and _POWER_OF.search(
+                self.bare(self.parts[max(0, start - 8) : start])
+            )
+            self.put(REF, self.refs, ["sup", text, targets, bool(power)])
+
+    @staticmethod
+    def bare(parts):
+        return _SIGNS.sub("", re.sub("[%s][%s]{4}" % (MARKS[:9], DIGITS), "", "".join(parts)))
+
+    def strike(self):
+        super().strike()
+        held = self.put(STRUCK, self.strikes, True)
+        self.open_strikes.append(len(self.strikes) - 1 if held else None)
+
+    def unstrike(self):
+        super().unstrike()
+        if self.open_strikes:
+            self.end_strike(self.open_strikes.pop())
+
+    def end_strike(self, number):
+        if number is not None:
+            self.parts.append(STRUCK_END + self.digits(number))
+
+    def end_deleted(self):
+        """What a `<del>` stood in has ended, without its end tag: it ends here, unless that tag
+        still comes, since the text says `]` only then."""
+        self.end_strike(self.deleted.pop()[1])
+
+    def end_holder(self, name):
+        """A box ends: where a heading began in it, what follows is no part of that heading's
+        section but goes on with the one before the box."""
+        if not self.held.get(name):
+            return
+        while True:
+            last, heads, now = self.holders.pop()
+            self.held[last] -= 1
+            if last == name:
+                break
+        sure = self.xml or name in _HOLDS
+        if len(self.heads) > heads and self.put(HEAD, self.heads, ["back", now, sure]) and sure:
+            self.now = now
+
     @staticmethod
     def targets(name, given):
-        """The places of the page that a link names; none for one to a list of references."""
+        """The places of the page that a link names."""
         if name == "xref":
-            return [] if given.get("ref-type") == "bibr" else (given.get("rid") or "").split()
+            return (given.get("rid") or "").split()
         target = (given.get("href") or "").partition("#")[2]
         return [urllib.parse.unquote(target)] if target else []
 
@@ -1038,6 +1143,18 @@ class _Marked(_Text):
         if self.xml and name in self.inside:
             while self.inside.pop() != name:
                 pass
+        if name == "sup" and self.raised:
+            self.end_raised()
+        elif (name == "a" or name == "xref") and self.around:
+            self.around.pop()
+        while self.deleted:
+            ended = self.deleted[-1][0].ends(name)
+            if ended == "own":
+                self.deleted.pop()  # its `]` and its sign come from `unstrike`
+            elif ended:
+                self.end_deleted()
+            if ended != "around":
+                break
         if name == "table":  # its rows are written at its end: a place in it ends after them
             super().handle_endtag(tag)
         while self.open_places:
@@ -1048,13 +1165,30 @@ class _Marked(_Text):
                 break
         if name != "table":
             super().handle_endtag(tag)
+        self.end_holder(name)
 
     def laid_out(self, table):
-        """A table in rows is one thing: a heading in a cell of it begins no section."""
+        """A table in rows is one thing: a heading in a cell of it begins no section. A sign
+        stands after the last row of its head: those of a `thead`, or the first with `th` alone."""
         laid = super().laid_out(table)
         if laid is None:
             return None
-        return ["\n" + TABLE] + [_HEAD_MARK.sub("", part) for part in laid] + [TABLE_END + "\n"]
+        head = 0
+        for number, (group, cells) in enumerate(table.rows):
+            if group not in table.heads and number in table.data:
+                break
+            shown = [self.bare(self.parts[start:end]).strip() for start, end, *_rest in cells]
+            head += any(shown)
+        out, rows = ["\n" + TABLE], 0
+        for part in laid:
+            out.append(_HEAD_MARK.sub("", part))
+            if (
+                part[:1] == "\n" and part.strip()
+            ):  # a row: no other part holds a line's end and words
+                rows += 1
+                if rows == head:
+                    out.append(TABLE)
+        return out + [TABLE_END + "\n"]
 
     @staticmethod
     def shown_length(text):
@@ -1089,7 +1223,8 @@ _UNMARKED = {ord(c): None for c in MARKS}
 
 
 def marked(page, end=None):
-    """(text with its signs, headings, links' places, named places) of an HTML or XML page."""
+    """(text with its signs, headings, links and raised signs, named places) of an HTML or XML
+    page."""
     parser = _Marked(page.kind)
     body = cdata_as_text(page.body) if page.kind == "xml" else page.body
     for at in range(0, len(body), CHUNK):
@@ -1606,7 +1741,7 @@ def write_out(path, text, folder=None):
 
 # A page kept (`--keep`) is asked for again after this many hours: a check reads today's page.
 KEPT_HOURS = 12
-KEPT_FORM = 1  # the form of the kept file: another one is not read
+KEPT_FORM = 2  # the form of the kept file: another one is not read
 KEPT_BYTES = 64 * 1024 * 1024
 KEPT_LINE = re.compile(r"read: [a-z0-9.-]+ [ -~]{1,200}\Z")
 FINDS, FIND_CHARS = 6, 120  # how many `--find` one run takes, and how long each
@@ -1633,9 +1768,15 @@ def keep_check(folder, asked, gate, env):
     return why and why.replace("--out", "--keep"), path, opened
 
 
+def kept_sum(kept):
+    """What tells a kept page as it was written from a damaged one."""
+    parts = json.dumps([kept[key] for key in ("line", "text", "page")], sort_keys=True)
+    return hashlib.sha256(parts.encode("ascii")).hexdigest()
+
+
 def read_kept(asked, path, folder, now):
-    """The page kept at `path`, {"line", "text", "page"}, or None: none there, not whole, of
-    another form or address, or older than KEPT_HOURS."""
+    """The page kept at `path`, {"line", "text", "page"}, or None: none there, not as it was
+    written, of another form or address, or older than KEPT_HOURS."""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         if folder is None:
@@ -1650,9 +1791,7 @@ def read_kept(asked, path, folder, now):
             return None
         if not 0 <= now - kept["at"] < KEPT_HOURS * 3600 or not KEPT_LINE.match(kept["line"]):
             return None
-        if not isinstance(kept["text"], str) or not isinstance(kept["page"]["lines"], list):
-            return None
-        return kept
+        return kept if kept["sum"] == kept_sum(kept) else None
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return None
 
@@ -1760,7 +1899,8 @@ def page_of(args, gate, hosts, opener, shelf):
     is one, else asked for, and then kept."""
     if shelf and may_be_asked(args.url, gate, hosts):
         kept = read_kept(args.url, shelf[0], shelf[1], time.time())
-        if kept:
+        # the host the page came from in the end is judged again, as it was when it was asked
+        if kept and gate.judge("https://%s/" % host_in(kept["line"]), hosts)[0]:
             return EXIT_READ, kept["line"] + " (kept)", kept["text"], kept["page"]
     code, line, text = find(args.url, gate, hosts, opener)
     if code != EXIT_READ or not (shelf or args.find or args.section):
@@ -1770,8 +1910,9 @@ def page_of(args, gate, hosts, opener, shelf):
     page = done[2] or sections.from_text(str(text))  # too slow to tell apart: passages
     if shelf:
         kept = {"form": KEPT_FORM, "asked": args.url, "at": int(time.time()), "line": line}
+        kept = dict(kept, text=text, page=page)
         with contextlib.suppress(OSError):  # not kept: the next look asks for it again
-            write_out(shelf[0], json.dumps(dict(kept, text=text, page=page)), shelf[1])
+            write_out(shelf[0], json.dumps(dict(kept, sum=kept_sum(kept))), shelf[1])
     return code, line, text, page
 
 

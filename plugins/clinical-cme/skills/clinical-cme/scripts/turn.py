@@ -1069,8 +1069,8 @@ READER = os.path.join(SKILL, "scripts", "fetch_source.py")
 # `no gate: …` and reads nothing, and the helper reads with `WebFetch` as before #601.
 NETWORK_LOG = (
     " Read a web page only with `python3 %s '<https address | pmid:N | doi:D | pmc:PMCn |"
-    " title:words>' --keep %s --find '<words>'` (the address in single quotes; --find more than"
-    " once for more words): it prints the page's headings and, whole, each section that holds the"
+    " title:words>' --keep %s --find '<words>'` (the address in single quotes; --find up to"
+    " six times in one call, for as many points): it prints the page's headings and, whole, each section that holds the"
     " words. Read on, with no new request, by the same call with --section <N> of the headings,"
     " other words, or no --find at all: then the whole page (a long one or a PDF with --out FILE,"
     " and read the file). Its first line is the"

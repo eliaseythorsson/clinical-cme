@@ -1507,7 +1507,7 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: bold struck out ends with its paragraph",
-        "        if self.tag in _GO_ON:",
+        "        if self.goes_on:",
         "        if False:",
     ),
     (
@@ -3939,64 +3939,129 @@ NOTE_INVERSIONS = [
 # reader that keep a page and mark its headings, places and links.
 SECTION_INVERSIONS = [
     (
-        "sections: a section longer than a passage is cut",
-        "        whole = WHOLE if unit.headed or self.pdf else PASSAGE",
-        "        whole = PASSAGE // 40",
-    ),
-    (
         "sections: a passage parts a table",
-        "            if self.size(first, last) <= WHOLE:\n                if first",
-        "            if self.size(first, last) <= 0:\n                if first",
+        "            if self.size(first, last) <= WHOLE:\n                yield first",
+        "            if self.size(first, last) <= 0:\n                yield first",
     ),
     (
-        "sections: a table that goes on has no first rows",
-        "            if first < line <= last:",
-        "            if False:",
-    ),
-    (
-        "sections: linked notes are left out",
-        "                notes.append((first, last))",
-        "                pass",
-    ),
-    (
-        "sections: notes told by a sign are left out",
-        "            notes += [(line, line) for line in lines if line > piece.last][:1]",
-        "            pass",
-    ),
-    (
-        "sections: a note that holds its sign alone is its words",
-        "            while not heading and last < unit.last and last - first < 3 and not words():",
-        "            while False:",
-    ),
-    (
-        "sections: references are followed",
-        "            if self.is_references(first):\n                continue\n",
+        "sections: a table that goes on has no head",
+        "        kept += range(first, min(head + 1, piece.first))\n",
         "",
     ),
     (
-        "sections: a citation's own place is followed",
-        " or _CITED.match(place):",
-        ":",
+        "sections: a table that goes on has no lines before it",
+        "        kept = [row for row in range(first - 3, first) if row >= unit.first]\n",
+        "        kept = []\n",
     ),
     (
-        "sections: a linked table is only named",
-        "            if heading and _SHOWN.match(unit.title):",
+        "sections: a table that goes on has no group",
+        "        kept += groups[-1:]\n",
+        "",
+    ),
+    (
+        "sections: a cell from above is not given",
+        "            for row in reversed(rows) if cell == T.ABOVE else ():",
+        "            for row in ():",
+    ),
+    (
+        "sections: a table's head is its first rows whatever it says",
+        "                self.table[1] = len(self.lines) - 1",
+        "                self.table[1] = None",
+    ),
+    (
+        "sections: linked notes are left out",
+        "            out.notes[(start, end)] = 1",
+        "            pass",
+    ),
+    (
+        "sections: notes told by a sign are left out",
+        "            out.notes.setdefault((line, line), len(lines))",
+        "            pass",
+    ),
+    (
+        "sections: several notes of one sign are one",
+        "            out.notes.setdefault((line, line), len(lines))",
+        "            out.notes.setdefault((lines[0], lines[0]), len(lines))",
+    ),
+    (
+        "sections: several notes are not said to be",
+        '            which if several > 1 else "",',
+        '            "",',
+    ),
+    (
+        "sections: many notes of one sign are not named",
+        "            out.others.update((self.at[line], True) for line in lines)\n            return",
+        "            return",
+    ),
+    (
+        "sections: a sign without a note is not said to be",
+        "            elif not power:\n",
+        "            elif False:\n",
+    ),
+    (
+        "sections: a power is a sign without a note",
+        "            elif not power:\n",
+        "            else:\n",
+    ),
+    (
+        "sections: two letters are one sign",
+        "        if not lines and len(sign) == 2 and sign.isalpha():",
+        "        if False:",
+    ),
+    (
+        "sections: a range of signs is its ends",
+        "            if 0 < last - first < 20:",
         "            if False:",
     ),
     (
+        "sections: notes in one line are the first alone",
+        "                if found[1] or found[5]:",
+        "                if False:",
+    ),
+    (
+        "sections: a note that holds its sign alone is its words",
+        "        while not heading and end < unit.last and end - start < 3:",
+        "        while False:",
+    ),
+    (
+        "sections: references are followed",
+        "        if _CITED.match(place) or self.is_references(start):",
+        "        if False:",
+    ),
+    (
+        "sections: references are not named",
+        "            out.cites[self.at[start]] = True\n            return",
+        "            return",
+    ),
+    (
+        "sections: a heading that begins as references do is one",
+        'r"|citations|cited literature)(?:\\s*\\(\\d+\\))?\\W*\\Z",',
+        'r"|citations|cited literature)\\b",',
+    ),
+    (
+        "sections: a linked table is only named",
+        "        if heading and _SHOWN.match(unit.title):",
+        "        if False:",
+    ),
+    (
         "sections: a linked section is not named",
-        "                others.append(self.at[first])",
-        "                pass",
+        "            out.others[self.at[start]] = True",
+        "            pass",
     ),
     (
         "sections: the next section of notes is left out",
-        "            for number in shown + sections.next_notes(hit):",
-        "            for number in shown:",
+        "                if size <= AROUND:\n                    self.add(at)",
+        "                if size <= AROUND:\n                    pass",
     ),
     (
         "sections: another section's notes are taken",
-        "            if around.issuperset(self.above[at]):",
-        "            if True:",
+        "        found = [at for at in self.noted if around.issuperset(self.above[at])]",
+        "        found = list(self.noted)",
+    ),
+    (
+        "sections: the first passage is left out",
+        "                    printed.add(sections.of[piece.unit][0])",
+        "                    pass",
     ),
     (
         "sections: the passages beside are left out",
@@ -4004,9 +4069,19 @@ SECTION_INVERSIONS = [
         "            pass",
     ),
     (
+        "sections: the other passages are not named",
+        "                rest.update((n, True) for n in sections.of[at])",
+        "                pass",
+    ),
+    (
         "sections: a short section comes alone",
-        "            for number in sections.siblings(hit):",
-        "            for number in []:",
+        "            near, rest = sections.siblings(hit)",
+        "            near, rest = [], []",
+    ),
+    (
+        "sections: the sections beside a short one are not named",
+        "            self.others.update((number, True) for number in rest)",
+        "            pass",
     ),
     (
         "sections: a long section comes with those beside it",
@@ -4015,23 +4090,78 @@ SECTION_INVERSIONS = [
     ),
     (
         "sections: a short section comes with a long heading's all",
-        " or sum(len(self.print_piece(n)) for n in near) > AROUND:",
-        ":",
+        "            if size > AROUND:\n",
+        "            if False:\n",
     ),
     (
         "sections: subsections are left out",
-        "                    self.add(number, notes=True)\n        for hit in hits:\n            for number in sections.over",
-        "                    pass\n        for hit in hits:\n            for number in sections.over",
+        "                if along:\n                    self.add(number)",
+        "                if along:\n                    pass",
+    ),
+    (
+        "sections: subsections too long to come along are not named",
+        "                if along:\n                    self.add(number)\n                else:\n                    self.left[number] = True",
+        "                if along:\n                    self.add(number)",
     ),
     (
         "sections: the lines under the headings above are left out",
-        "                if sections.size(piece.first, piece.last) <= ABOVE:\n                    self.add(number)",
-        "                if sections.size(piece.first, piece.last) <= ABOVE:\n                    pass",
+        "                    self.add(number, over=True)",
+        "                    pass",
     ),
     (
         "sections: what has no room is not named",
-        "            self.no_room[number] = True\n            return False",
+        "            self.left[number] = True\n            return False",
         "            return False",
+    ),
+    (
+        "sections: a section after a box is the box's",
+        "        if not sure or len(self.lines) - now.first < 2:",
+        "        if True:",
+    ),
+    (
+        "sections: a heading alone in its element loses its text",
+        "        if not sure or len(self.lines) - now.first < 2:",
+        "        if not sure:",
+    ),
+    (
+        "sections: the rest of a section after a box is left out",
+        "                if len(sections.of[at]) == 1:\n                    self.add(",
+        "                if False:\n                    self.add(",
+    ),
+    (
+        "sections: a section that may hold another's rest is not named",
+        "                outer.rest.append(inner)",
+        "                pass",
+    ),
+    (
+        "sections: a box is no part of the section it stands in",
+        "                if unit.under is not None:",
+        "                if False:",
+    ),
+    (
+        "sections: what is struck out ends with the line",
+        "        if self.open_at[first]:\n            text = ",
+        "        if False:\n            text = ",
+    ),
+    (
+        "sections: a heading struck out is not said to be",
+        '        struck = "(struck out) " if unit.title and self.open_at[unit.first] else ""',
+        '        struck = ""',
+    ),
+    (
+        "sections: what is struck out does not say that it goes on",
+        "        if self.open_at[last + 1]:",
+        "        if False:",
+    ),
+    (
+        "sections: a sign in a long paragraph is of its first line",
+        "                    end += len(word[0]) + (1 if end else 0)",
+        "                    end = 0",
+    ),
+    (
+        "sections: a section longer than a passage is cut",
+        "        whole = WHOLE if unit.headed or self.pdf else PASSAGE",
+        "        whole = PASSAGE // 40",
     ),
     (
         "sections: what has no room is printed",
@@ -4096,6 +4226,41 @@ SECTION_INVERSIONS = [
 ]
 KEPT_INVERSIONS = [
     (
+        "sections: a heading in a cell parts a table",
+        '            out.append(_HEAD_MARK.sub("", part))',
+        "            out.append(part)",
+    ),
+    (
+        "sections: a deletion without an end goes on for ever",
+        "        self.end_strike(self.deleted.pop()[1])",
+        "        self.deleted.pop()",
+    ),
+    (
+        "sections: a raised sign inside a link is counted twice",
+        "            self.raised[-1][1] += targets",
+        "            pass",
+    ),
+    (
+        "sections: a box ends nowhere",
+        '        if len(self.heads) > heads and self.put(HEAD, self.heads, ["back", now, sure]) and sure:',
+        "        if False:",
+    ),
+    (
+        "sections: a heading in a box ends the section around it",
+        "        for name, _heads, now in reversed(self.holders[-50:]):",
+        "        for name, _heads, now in ():",
+    ),
+    (
+        "sections: a damaged kept page is shown",
+        '        return kept if kept["sum"] == kept_sum(kept) else None',
+        "        return kept",
+    ),
+    (
+        "sections: the host of a kept page is not judged again",
+        '        if kept and gate.judge("https://%s/" % host_in(kept["line"]), hosts)[0]:',
+        "        if kept:",
+    ),
+    (
         "sections: a kept page of a refused address is shown",
         "    return gate.judge(asked, hosts)[0] if form is None else form[1] is not None",
         "    return True",
@@ -4122,8 +4287,8 @@ KEPT_INVERSIONS = [
     ),
     (
         "sections: a kept page is asked for all the same",
-        "        if kept:\n            return EXIT_READ",
-        "        if False:\n            return EXIT_READ",
+        "        if kept and gate.judge(",
+        "        if False and gate.judge(",
     ),
     (
         "sections: a kept page is not said to be kept",
@@ -4136,11 +4301,6 @@ KEPT_INVERSIONS = [
         "        why = None\n        if not why and not os.path.lexists(folder):",
     ),
     (
-        "sections: a heading in a cell parts a table",
-        '[_HEAD_MARK.sub("", part) for part in laid]',
-        "laid",
-    ),
-    (
         "sections: a sign parts a number",
         '    return settled_round_marks("".join(parser.parts)), parser.heads',
         '    return settled("".join(parser.parts)), parser.heads',
@@ -4149,11 +4309,6 @@ KEPT_INVERSIONS = [
         "sections: a line of signs alone is a line of its cell",
         '            text += "; " + line if shown and any_shown else line',
         '            text += "; " + line if text else line',
-    ),
-    (
-        "sections: a journal's references are followed",
-        '            return [] if given.get("ref-type") == "bibr" else',
-        "            return [] if False else",
     ),
     (
         "sections: --out and --find together",
