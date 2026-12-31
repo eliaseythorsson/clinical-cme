@@ -258,7 +258,7 @@
       priv = new Map(notes.map(p => [p.claim, p])); suggs = drafted;
       points = list.points.filter(p => p && typeof p.text === "string" && /^pp-[0-9a-f]{8}$/.test(p.id) && Array.isArray(p.claims));
       if (points.length) {
-        replies = new Map((await F.db.list("proposals", {ms: 60000})).map(a => [a.id, a]));
+        replies = new Map((await F.db.list("proposals", {ids: true, ms: 60000})).map(a => [a._id, a]));
         await F.names(points.map(p => p.subtopic));
       }
     }
@@ -418,8 +418,10 @@
   // ---- decision points proposed to him (#808) ---------------------------------------------------------------
   const POINT_MAX = 160;                                   // as the bank's tool takes it
   const inChat = (p, what, label) => F.ui.chat(`Follow docs/tasks/point-proposals.md of clinical-cme: ${what}`, {label});
+  // an answer as this view writes one, and not refused
+  const holds = (a) => !!a && !a.refused && (a.action === "reject" || a.action === "approve" && typeof a.text === "string");
   function pointHTML(p, k){
-    const a = replies.get(p.id), made = a && a.action && !a.refused ? a : null, open = p.state === "open", editing = wording && wording.id === p.id;
+    const a = replies.get(p.id), made = holds(a) ? a : null, other = Number.isInteger(p.uncited) ? p.uncited : 0, open = p.state === "open", editing = wording && wording.id === p.id;
     const b = (act, name, more) => `<button class="mini" type="button" id="sg-pp-${act}-${k}" data-pp="${k}" data-ppact="${act}"${more || ""}>${name}</button>`;
     const claims = behindPoint.get(p.id), n = p.claims.length, where = F.nameOf(p.subtopic);
     const rests = p.tag ? `Rests on: ${seen(p.tag)}.` : "The blueprint cites none of the guidelines behind it.";
@@ -427,7 +429,7 @@
       : made ? `${made.action === "reject" ? "Rejected" : "Approved"} by you, ${esc(F.longDate(made.at))}. ` + (made.read ? "It has been read, so it cannot be undone here." : made.action === "reject" ? "After the next weekly run it does not come back." : "The next weekly run puts it into your bank. The blueprint changes only after that, by a pull request.")
       : (a && a.refused ? `<span class="status err">Your bank did not take your answer: ${seen(a.refused)}.</span> ` : "") + (p.tag ? "" : "To approve it, say in a chat which source it should rest on. Add your bank and clinical-cme to the chat.");
     const acts = !open ? "" : made ? (made.read ? "" : b("undo", "Undo")) : editing ? "" : (p.tag ? b("approve", "Approve") + b("reword", "Reword") : "") + b("reject", "Reject");
-    return `<li class="claim" id="sg-pp-${k}"><p class="said">${seen(made && made.action === "approve" ? made.text : p.text)}</p><p class="source">${where ? esc(where) + " · " : ""}${rests}${p.tag && p.uncited ? ` ${F.capital(F.words(p.uncited))} of the claims ${p.uncited === 1 ? "rests" : "rest"} on a guideline it does not cite.` : ""}</p>`
+    return `<li class="claim" id="sg-pp-${k}"><p class="said">${seen(made && made.action === "approve" ? made.text : p.text)}</p><p class="source">${where ? esc(where) + " · " : ""}${rests}${p.tag && other ? ` ${esc(F.capital(F.words(other)))} of the claims ${other === 1 ? "rests" : "rest"} on a guideline it does not cite.` : ""}</p>`
       + (said ? `<p class="note">${said}</p>` : "")
       + `<div class="row">${acts}${b("claims", claims ? "Hide the claims" : `Show the ${n === 1 ? "claim" : F.words(n) + " claims"} behind it`, ` aria-expanded="${!!claims}"`)}</div>`
       + (editing ? `<div class="sign-panel" role="group" aria-label="Reword the decision point"><div class="stack-form"><label>What is to be decided<textarea class="area" id="sg-pp-text" maxlength="500">${esc(wording.text)}</textarea></label></div><p class="note">This line becomes public. Ask the question without answering it: no figure, and no source by name.</p>`
@@ -447,7 +449,7 @@
     busy = true;
     try {
       const now = await F.db.change("proposals/" + p.id, (was) => {
-        late = !!(was && was.action && was.read && !was.refused);
+        late = holds(was) && !!was.read;
         return late ? undefined : {id: p.id, action, text, at: new Date().toISOString()};
       }, {sure: true});
       replies.set(p.id, now); wording = null; paintPoints();

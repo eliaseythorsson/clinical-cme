@@ -39,9 +39,12 @@ from when he cannot take it back, and `refused`, why the bank did not take it.
 
 `--answers` carries them into the checkout DIR with the bank's own tools/point_proposals.py, which decides.
 ANSWERS.json: {"audience": get_artifact's `read`, "rules": as db_rules_get gives them, "since": of
-deck/signing, "answers": [{"id", "updatedAt", "data"}]}. Nothing counts unless the page and the collection are
-the owner's alone. Only a `read` answer to an open proposal is carried, so doing it again changes nothing. It prints
-{"done": {id: action}, "refused": {id: why}} and commits nothing.
+deck/signing, "run": the time this run writes as `read`, "answers": [{"id", "updatedAt", "data"}] as listed
+before this run marked any}. It prints {"mark": [ids to mark as read], "again": {id: why it is no answer of
+his}}. The same file with "marked", the listing after that, carries them: {"done": {id: action}, "refused":
+{id: why, for him to mend}, "failed": {id: why the tool could not}}. Whose an answer is is judged by the first
+listing alone, since the mark renews `updatedAt`. Nothing counts unless the page and the collection are the owner's
+alone. Only an open proposal is answered, so doing it again changes nothing, and it commits nothing.
 
 The order: claims in doubt (demoted from signed first); then those waiting for a signature (a dose, a
 threshold, a figure under another kind, or tier 3), those that rounds wrote or read again before the
@@ -106,6 +109,9 @@ POINT_WAITS = ("open", "approved")
 POINT_STATES = POINT_WAITS + ("rejected", "filed")
 POINT_ID = re.compile(r"pp-[0-9a-f]{8}\Z")
 ANSWERS = "proposals"  # the collection of the page's database
+TOOL_SECONDS = 300
+# how the bank's tool says that the answer itself will not do; any other reason is not his to mend
+HIS_TO_MEND = ("the text: ", "the most a sub-topic may have", "approve it with --cme")
 # a letter for each area and kind: a string of them says it for every claim, by its place
 CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 # as signing-list.js cuts a search: a number keeps its decimals ("2.5")
@@ -167,6 +173,8 @@ def read_proposals(root):
                     if not POINT_ID.match(p["id"]) or p["state"] not in POINT_STATES:
                         return None
                     if not all(isinstance(p[k], str) for k in ("subtopic", "text", "tag")):
+                        return None
+                    if type(p["uncited"]) is not int or p["uncited"] < 0:
                         return None
                     if not all(isinstance(c, str) for c in p["claims"]):
                         return None
@@ -388,51 +396,79 @@ def owners_alone(rules):
 
 
 def carry_answers(root, path):
-    """The owner's answers in the file `path`, given to the bank's own tool: {"done", "refused"}."""
+    """The owner's answers in the file `path` (the docstring at the top): without `marked` what is to be
+    marked as read and what he is asked again, with it what the bank's own tool made of each."""
     with open(path, encoding="utf-8") as fh:
         doc = json.load(fh)
     doc = doc if isinstance(doc, dict) else {}
-    since, rows = doc.get("since"), doc.get("answers")
+    since, run, first = doc.get("since"), doc.get("run"), doc.get("answers")
+    marked = doc.get("marked", [])
     if doc.get("audience") != "owner" or not owners_alone(doc.get("rules")):
         raise ListRefused("the page and its answers are not the owner's alone: none counts")
-    if not cme.claim_at_ok(since) or not isinstance(rows, list):
-        raise ListRefused("no `since`, or no list of answers")
+    if not cme.claim_at_ok(since) or not cme.claim_at_ok(run):
+        raise ListRefused("`since` and `run` are ISO times")
+    if not isinstance(first, list) or not isinstance(marked, list):
+        raise ListRefused("no list of answers")
     held = read_proposals(root)
     if held is None:
         raise ListRefused("%s has a line that cannot be read" % PROPOSALS)
-    waits, out = {p["id"] for p in held if p["state"] == "open"}, {"done": {}, "refused": {}}
-    for row in rows:
-        a = row.get("data") if isinstance(row, dict) else None
-        if not isinstance(a, dict) or a.get("id") != row.get("id") or a["id"] not in waits:
+    waits = {p["id"] for p in held if p["state"] == "open"}
+    good, again = {}, {}
+    for cid, at, a in answer_rows(first):
+        if cid not in waits or not a.get("action") or a.get("refused"):
             continue
-        at = row.get("updatedAt")
-        if not cme.claim_at_ok(at) or moment(at) <= moment(since):
-            continue  # written before the rules that say whose it is
-        if not a.get("read") or a.get("refused"):
-            continue
-        if a.get("action") == "approve" and isinstance(a.get("text"), str):
-            say = ["approve", a["id"], "--text=" + a["text"]]
-        elif a.get("action") == "reject":
-            say = ["reject", a["id"]]
+        # a mark renews `updatedAt`, so a listing with this run's own cannot say whose an answer is
+        if cme.claim_at_key(a.get("read")) == cme.claim_at_key(run):
+            raise ListRefused("`answers` was listed after this run's mark: give the one before it")
+        if not cme.claim_at_ok(at) or cme.claim_at_key(at) <= cme.claim_at_key(since):
+            again[cid] = "it was written before this page was set up for your answers alone"
+        elif a.get("id") != cid or not tool_words(a):
+            again[cid] = "it is not an answer as the page writes one"
         else:
+            good[cid] = a
+    if "marked" not in doc:
+        return {"mark": sorted(c for c, a in good.items() if not a.get("read")), "again": again}
+    out = {"done": {}, "refused": {}, "failed": {}}
+    for cid, _, a in answer_rows(marked):
+        if cid not in good or not a.get("read") or dict(a, read=None) != dict(good[cid], read=None):
             continue
-        tool = [sys.executable, os.path.join("tools", "point_proposals.py")]
-        done = subprocess.run(tool + say, cwd=root, capture_output=True, encoding="utf-8")
-        try:
-            said = json.loads(done.stdout)
-        except ValueError:
-            raise ListRefused("the bank's point_proposals.py gave no answer") from None
-        if said.get("ok") is True:
-            out["done"][a["id"]] = a["action"]
-        else:
-            out["refused"][a["id"]] = str(said.get("error") or "no reason given")
+        kind, said = ask_tool(root, tool_words(a))
+        out[kind][cid] = a["action"] if kind == "done" else said
     return out
 
 
-def moment(at):
-    """An ISO time as a moment; one without a zone is UTC."""
-    t = datetime.datetime.fromisoformat(re.sub(r"\.[0-9]+", "", at).replace("Z", "+00:00"))
-    return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
+def answer_rows(rows):
+    """(id, updatedAt, data) of each document of a listing."""
+    for r in rows:
+        if isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("data"), dict):
+            yield r["id"], r.get("updatedAt"), r["data"]
+
+
+def tool_words(a):
+    """What the bank's tool is told of the answer `a`, or None when it is none."""
+    if a.get("action") == "approve" and isinstance(a.get("text"), str) and "\0" not in a["text"]:
+        return ["approve", a["id"], "--text=" + a["text"]]
+    return ["reject", a["id"]] if a.get("action") == "reject" else None
+
+
+def ask_tool(root, say):
+    """("done", None), ("refused", why) when the answer itself is at fault, or ("failed", why) for anything
+    else: then the proposals are as they were, and the answer is carried again next time."""
+    path = os.path.join(root, *PROPOSALS.split("/"))
+    with open(path, "rb") as fh:
+        was = fh.read()
+    try:
+        tool = [sys.executable, os.path.join("tools", "point_proposals.py")]
+        done = subprocess.run(tool + say, cwd=root, capture_output=True, timeout=TOOL_SECONDS)
+        said = json.loads(done.stdout.decode("utf-8"))
+        if said["ok"] is True:
+            return "done", None
+        why = str(said["error"])
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
+        why = "the bank's point_proposals.py gave no answer (%s)" % type(e).__name__
+    with open(path, "wb") as fh:
+        fh.write(was)
+    return "refused" if any(x in why for x in HIS_TO_MEND) else "failed", why
 
 
 def commit_of(root):

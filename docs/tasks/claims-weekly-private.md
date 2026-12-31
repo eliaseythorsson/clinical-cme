@@ -214,6 +214,7 @@ it, and land again.
   rate of doses and thresholds as `rates` prints it; (3) lapsed by tag, editions to confirm (`old →
   new`), tags the library lacks, documents with no claim in the bank; articles finished, held and still waiting
   (step 4's counts); (4) comments: read, suggestions
-  written, notes; then, only when a point was proposed or one still waits for his answer, the
-sentence of point-proposals.md for each; (5) `RUN`, landed or waiting (the pull request), the helpers' summed `subagent_tokens`, the times, `push: clinical-cme`
+  written, notes; then, only when there is one, what point-proposals.md says of decision points: his answers carried,
+  asked again and left for next week with the reason, and its sentence for each point that waits for his answer or is
+  approved and not in the blueprint yet; (5) `RUN`, landed or waiting (the pull request), the helpers' summed `subagent_tokens`, the times, `push: clinical-cme`
   when the first check printed `true`, and anything refused or skipped.
