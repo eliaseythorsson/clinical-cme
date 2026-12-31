@@ -107,7 +107,7 @@ _PROOF = r"(?:evidence|data|studies|study|trials?|proof|support|experience|infor
 _WORTH = (
     r"(?:benefits?|advantages?|roles?|effects?|place|gains?|value|use|improvement|differences?"
     r"|reductions?|indications?|justification|consensus|recommendations?|efficacy|yield|impact"
-    r"|rationale|agreement|associations?|need)"
+    r"|rationale|agreement|associations?|relevance|need)"
 )
 _THIN = (
     r"(?:insufficient|lacking|limited|weak|absent|uncertain|scarce|sparse|poor|conflict\w*|mixed"
@@ -356,7 +356,8 @@ CUES = (
         _between(2)
         + r"(?:"
         + _PROOF
-        + r"|benefits?|effects?|efficacy|value|roles?|gains?|improvements?|yield|advantage|use)\b",
+        + r"|benefits?|effects?|efficacy|value|relevance|roles?|gains?|improvements?|yield"
+        r"|advantage|use)\b",
     ),
     (
         "evidence is thin",
@@ -480,6 +481,33 @@ CUES = (
     ),
     ("held back", 2, BEFORE, 10, "delayed postponed deferred", r"(?: [\w-]+){0,8}? until\b"),
     ("held back", 2, BEFORE, 10, "limited", r" by\b"),
+    (
+        "KEPT GOING",
+        3,
+        BEFORE,
+        8,
+        "be is are",
+        r" (?:\w+ )?(?:continued|kept|maintained|lifelong)\b(?! (?:for|to|at|above|below|between|within)\b)",
+        "!not never nor",
+    ),
+    ("KEPT GOING", 3, AFTER, 5, "continue maintain", r"(?! to\b)"),
+    (
+        "NOT AT ONCE",
+        2,
+        EITHER,
+        8,
+        "stepwise gradual gradually slow slowly",
+        r"(?: [\w-]+){0,2}? (?:withdraw|reduc|taper|stop|discontinu|wean)\w*",
+    ),
+    ("NOT AT ONCE", 2, BEFORE, 8, "tapered weaned", ""),
+    (
+        "KEPT GOING",
+        3,
+        EITHER,
+        4,
+        "abrupt abruptly sudden suddenly",
+        r" (?:withdraw|cessation|discontinu|stop|interrupt)\w*",
+    ),
     ("reserve", 2, AFTER, 5, "reserve restrict limit confine defer", ""),
     ("rather than", 2, AFTER, 4, "rather instead", r" (?:than|of)\b"),
     (
@@ -517,6 +545,7 @@ CUES = (
         r" (?:to|by|with|for)\b",
         "be",
     ),
+    ("replaced", 2, AFTER, 5, "replaced superseded", "", "has have largely now mostly"),
     (
         "preferred over",
         2,
@@ -601,6 +630,14 @@ CUES = (
         "can may could might often sometimes easily both",
     ),
     (
+        "can miss",
+        2,
+        BEFORE,
+        8,
+        "may can could might",
+        r" (?:still |also |initially )?be (?:falsely |misleadingly )?(?:negative|normal|absent)\b",
+    ),
+    (
         "poor test",
         2,
         BEFORE,
@@ -621,6 +658,15 @@ CUES = (
     ("stopped", 2, AFTER, 5, "stopping withholding discontinuing", "", _AFTER_IT),
     ("stopped", 2, BEFORE, 8, "stopped withheld discontinued withdrawn", ""),
     # allowed, and no more
+    (
+        "second line",
+        1,
+        BEFORE,
+        12,
+        "after",
+        r" (?:at least )?(?:one|two|three|four|several|other|first-line|second-line|third-line"
+        r"|standard|conventional|\d+)\b[^.;]{0,40}?\b(?:lines?|therap(?:y|ies)|treatments?|drugs?)\b",
+    ),
     (
         "second line",
         1,

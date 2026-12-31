@@ -209,6 +209,8 @@ _FALSE_FRIENDS = {
 }
 # an adjective alone is no name: `empirical antifungals` are not empirical antibiotics
 _LOOSE = _set_of("empirical empiric prophylactic systemic routine")
+# these make a label of a class and leave it that class: antibiotic prophylaxis is an antibiotic
+_KINDLESS = _LOOSE | _set_of("prophylaxis therapy treatment")
 # what stands over a drug or a test in the list without being its class: said of them it says nothing here
 _NO_CLASS = _set_of(
     "drug|treatment|electrolyte|sedation|antidote|psychotropic drug|anti-inflammatory drug"
@@ -517,7 +519,8 @@ _IS = _set_of("is are was were be been being")
 _WITH = _set_of("with by on from")
 # after these `with X`, `by X` is the thing itself: `treatment with X`, `guided by X`
 _CARRIES = _set_of(
-    "combining combine combined treatment therapy treating prophylaxis monitoring management use dose"
+    "combining combine combined treatment therapy treating prophylaxis prevention monitoring"
+    " management use dose"
     " dosing course regimen combination guided directed driven based steered start starting started"
     " imaging testing screening assessment sedation reversal support replacement results experience"
     " trials trial studies success"
@@ -558,6 +561,7 @@ _SAYS = _set_of(
     " favour favours favoured"
 )
 _WHOLE_SENTENCE = ("class iii", "weak grade")
+_STANDS_FOR = _set_of("it its they their both these this neither either all such none")
 _OUTCOMES = ("does not help", "no better", "no benefit", "failed to", "raises the risk", "worsens")
 _GIVEN = _set_of("given receiving received taking treated assigned randomised randomized allocated")
 _KINDS_OF = _set_of(
@@ -605,6 +609,12 @@ class _Read:
         self.starts = [w.start for w in self.words]
         self.spots = names.spots(self.words)
         self.cues = cues_of(self.text)
+        # the first words of the things named that can be done: conditions and wide labels aside
+        self.acts = [
+            first
+            for first, _, labels in self.spots
+            if any(not (x in LIMIT_WIDE or x in _NO_CLASS or limit_condition(x)) for x in labels)
+        ]
         inside = [m.span() for m in _BRACKETS_RE.finditer(self.text)]
         self.clauses, self.sentences = (
             [m.start() for m in breaks.finditer(self.text) if not _within(m.start(), inside)]
@@ -811,15 +821,22 @@ def _begins_anew(read, first):
 
 
 def _goes_on(read, first, cue):
-    """Whether a later clause goes on about the claim's first subject: `X …; it may not be needed`."""
+    """Whether a later clause goes on about the thing at word `first`: it is what the claim is about,
+    and nothing else is named before the cue (`X …; in old age it may not be needed`); or the clause
+    opens with a word that stands for it (`X or Y …. Both are to be avoided in …`)."""
     i = bisect.bisect_left(read.clauses, cue.start)
-    start = read.clauses[i - 1] if i else 0
-    return (
-        bool(read.spots)
-        and read.spots[0][0] == first
-        and start > read.words[first].start
-        and not any(start < read.words[a].start < cue.start for a, _, _ in read.spots)
-    )
+    start, at = read.clauses[i - 1] if i else 0, read.words[first].start
+    if start <= at:
+        return False
+    if read.acts[:1] == [first] and not any(
+        start < read.words[a].start < cue.start for a in read.acts
+    ):
+        return True
+    opens = read.word_at(start) + 1
+    while opens < len(read.low) - 1 and read.low[opens] in ("and", "or", "so", "but", "yet"):
+        opens += 1
+    j = bisect.bisect_left(read.sentences, start)
+    return read.low[opens] in _STANDS_FOR and at >= (read.sentences[j - 1] if j else 0)
 
 
 def _speaks_for(read, cue, end):
@@ -984,7 +1001,7 @@ class LimitSearch:
             if not how and last > first:  # prophylactic antibiotics are antibiotics
                 over = set(self.names.over(found)) & set(labels)
                 inside = read.words[first : last + 1]
-                loose = _LOOSE & {w.low for w in inside}
+                loose = _KINDLESS & {w.low for w in inside}
                 for x in sorted(over):
                     if (loose or labels[x] != "over") and any(
                         _same_run(name, inside[i : i + len(name)])
