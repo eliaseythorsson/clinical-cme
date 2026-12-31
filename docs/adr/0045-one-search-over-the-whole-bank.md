@@ -59,6 +59,48 @@ for both words it found ten claims. The words are the problem, not the index.
   examiner notes the ones used and why, and `save` keeps searches, time and use in the session
   document (#804). The bank is fetched when the first message is filed, the learner's own too.
 
+## What limits an action (2026-12-31, #937; #936)
+
+A search for a test finds what is said for it, and among hundreds of claims the three that spoke against
+asking for it in that patient were not in the eight given. So the same command asks the other way:
+`claims-search --demand '<sub-topic>: <action>'` gives at most five claims that **limit** the action, or
+says that it found none, which is never worded as "nothing speaks against it". The engine's own callers
+(the grading form, the checker's list) use `limiting_claims`, on the same index.
+
+- **What limits is a table of words** (`claims_cues.py`): not needed, no evidence, not to be waited for,
+  optional, only if, another is preferred. The index keeps one number a claim from it, in the same build.
+- **The words must be said of the thing asked for** (`claims_limits.py`): in its clause, on its side, and not
+  of what it only comes with. A demand to stop something is limited by what speaks for going on.
+- **Names are read strictly**: an abbreviation only in its capitals, and no word that merely shares a stem.
+- **Each thing the demand names is looked for on its own.** The item's own condition never is. A general
+  word (ultrasound, imaging) needs what the demand says beside it, or limits as such in the case's patients.
+- **In order**: how strongly the words limit, how near the claim is to the case, whether it names the very
+  thing, what else of the demand it holds; whole numbers, then the claim's rank as in the other searches.
+  A claim on other patients only is counted (`other_patients`) and not given.
+- **A demand is recorded apart from a search** (`demands`): one that nothing limits is no subject the bank lacks.
+
+Measured on the owner's bank of 72,888 claims, counts only, each sample read by one model, which is a
+lenient judge of its own work:
+
+- *Words.* Of 120 random recommendations in which the table found nothing, 7 clearly limited something and
+  6 weakly; an earlier sample gave 8 and 9. The prototype's words missed 21 and 10 of 130. What each sample
+  showed was then added to the table, so the present figure is probably a little better, and is not known.
+- *Whole search.* From 160 random claims of any kind, 68 that limit an action were given a demand each, half of
+  them asked from a sibling sub-topic. Before anything was changed on their account, 13 had the very claim
+  in the first five and 38 more had another that limits the action as well: 51 of 68. **About one demand in
+  four got none that fits.** After mending what they showed, 16 have the very claim (the prototype: 10).
+- *Well-supported actions* get claims too, many of them narrow or beside the point. Nothing here decides alone.
+- *Benchmark*: thirty limiting cases, 29 with a claim in the bank: 23 have a good one first, 27 among the five.
+- *Time*: eight demands in one call at 50,000 made-up claims 0.8 s of processor time, the index 3.4 s.
+
+**A new sample** after a change of the table: draw at random from the claims in which `cue_mark` finds nothing,
+with a seed not used before, read them, and count those that limit; for the search, draw from all claims and
+write the demands before running them. Never judge it on a sample it was changed for.
+
+Known gaps: a fact said in words that share nothing with the demand; a sentence that limits by a figure or a
+consequence alone; a name the subject list lacks; and `culture`/`cultures`, which `fold_text` gives two stems
+(the search for limiting claims works round it, the search by words does not).
+
 ## The order in which it goes live
 
 Until this version an engine refused a whole bank file when one line held a field it did not know.
@@ -113,7 +155,7 @@ author starts and while the learner answers. A first form that read the whole ba
 every call took 22 s and 1.2 GB at 150,000 claims. The larger bank was the public one repeated
 with each statement's words shuffled: right for size and speed, no test of what is found in it.
 
-The benchmark (`search_cases.json`, thirty-two side problems; `maintain.py search-eval`): with the
+The benchmark of the search by words (`search_cases.json`, thirty-two side problems; `maintain.py search-eval`): with the
 shipped list of 2,289 labels, and none on any claim yet, 28 cases have a claim worth finding first
 and all 32 one among the eight. The floor is one below each; the bank's `bundle` workflow runs it
 on every build. It judges a claim by what its statement says, not by its id, so that it holds

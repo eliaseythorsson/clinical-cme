@@ -606,6 +606,8 @@ Limited data suggest that {} helps.
 Instead of rest, {} is given.
 It is not recommended to hide {}.
 A scan does not in {} change the outcome.
+{} is given whether or not rest is needed.
+{} is given in NYHA class III, as in class II.
 """.strip().split("\n")
 
 
@@ -820,6 +822,16 @@ def test_the_engines_own_callers_get_the_same_with_and_without_a_bank(w, monkeyp
 
 
 # ---------------------------------------------------------------- the same on every computer
+
+
+def test_an_index_whose_marks_are_not_one_a_claim_is_built_again(w):
+    put(w, twin_claims())
+    want = given(ask(w, DEMANDS[0]))
+    db = cme.sqlite3.connect(cme.claims_index_path(cme.claims_bundle_path(w.path)))
+    db.execute("UPDATE meta SET value = x'03' WHERE key = 'limits'")
+    db.commit()
+    db.close()
+    assert given(ask(w, DEMANDS[0])) == want
 
 
 def test_the_same_bank_and_demand_give_the_same_claims_in_the_same_order(w):
