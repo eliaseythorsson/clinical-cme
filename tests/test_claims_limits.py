@@ -293,6 +293,24 @@ Neither rest nor {} is recommended.
 {} is unreliable in the old.
 {} failed to shorten the illness.
 {} is suggested (weak recommendation, low certainty).
+{} is weakly recommended.
+{} is suggested against.
+The risks of {} may outweigh the benefit.
+{} is given only from the second week.
+{} says little about the outcome.
+{} can miss an early case.
+{} may be normal at first.
+Rest is recommended over {}.
+Rest is more effective than {}.
+Rest has largely replaced {}.
+{} should be replaced by rest in the old.
+Patients gain nothing from {}.
+{} is approved after at least two other drugs.
+{} is used off-label.
+{} has limited relevance.
+{} is measured in hospital. It is not needed at home.
+The evidence is too thin to make a recommendation on {}.
+No {} is of proven benefit.
 """.strip().split("\n")
 
 NOT_LIMITING = """
@@ -314,6 +332,11 @@ If {} has not helped, rest is recommended.
 The rash fades within days of stopping {}, and the scan is then normal.
 {} is not uncommonly high in the old.
 Avoid rest, and measure {}.
+Rest is to be avoided. It is replaced by {}.
+The benefits of {} outweigh the risk of a rash.
+{} is recommended over rest.
+{} is more effective than rest.
+A scan is suggested against when {} is high.
 """.strip().split("\n")
 
 
@@ -322,7 +345,7 @@ def names(rows):
     ends = ("ol", "en", "ar", "ux", "im", "av")
     out = []
     for i, text in enumerate(rows):
-        name = "%sre%s" % ("bdfgklmnprst"[i % 12] + "aeiou"[i // 12], ends[i % 6])
+        name = "%sr%s%s" % ("bdfgklmnprst"[i % 12] + "aeiou"[i // 12], "ei"[i // 60], ends[i % 6])
         said = text.format(name)
         out.append((said[0].upper() + said[1:], name))
     return out
@@ -369,6 +392,62 @@ def test_a_demand_to_stop_is_limited_by_what_speaks_against_stopping(w):
     put(w, rows, dict(SUBJECTS, dranol={}))
     assert given(ask(w, "Stop dranol")) == ["keep"]
     assert given(ask(w, "Start dranol")) == ["bad"]
+
+
+def test_what_speaks_for_going_on_limits_a_demand_to_stop_and_no_other(w):
+    """`continue`, `taper`: to stop it, or to stop it at once."""
+    rows = [
+        say("on", "Dranol is continued through an operation.", point=OWN),
+        say("slow", "Dranol calls for a stepwise withdrawal.", point=OWN),
+        say("hurts", "Abrupt withdrawal of dranol brings the fever back.", point=OWN),
+    ]
+    put(w, rows, dict(SUBJECTS, dranol={}))
+    assert set(given(ask(w, "Stop the dranol"))) == {"on", "slow", "hurts"}
+    assert given(ask(w, "Give dranol")) == []
+
+
+def test_treating_the_condition_as_such_limits_a_drug_for_it(w):
+    subjects = dict(SUBJECTS, dranol={}, treatment={"also": ["therapy"]})
+    rows = [
+        say("as", "Treating a mild velkaritis is of no benefit.", point=OWN),
+        say("no", "Mild velkaritis is not treated in the old.", point=OWN),
+        say("with", "Treatment of velkaritis with rest is of no benefit.", point=OWN),
+        say("else", "Treating a mild sunburn is of no benefit.", point="ID-01a"),
+    ]
+    put(w, rows, subjects)
+    out = ask(w, "Give dranol", "Measure torvin", "Treat the velkaritis")["searches"]
+    assert {c["id"] for c in out[0]["claims"]} == {"as", "no"}
+    assert out[1]["claims"] == []  # a test is no treatment
+    assert {"as", "no"} <= {c["id"] for c in out[2]["claims"]}
+
+
+def test_what_stands_in_brackets_is_a_circumstance(w):
+    rows = [
+        say("t", "Torvin is not needed at night.", point=OWN),
+        say("d", "Dranol is not needed at night.", point=OWN),
+    ]
+    put(w, rows, dict(SUBJECTS, dranol={}))
+    one = ask(w, "Give dranol (torvin 40)")["searches"][0]
+    assert one["looked_for"] == ["dranol"] and [c["id"] for c in one["claims"]] == ["d"]
+
+
+def test_of_the_drugs_that_share_a_label_the_one_asked_for_comes_first(w):
+    rows = [
+        say("a", "Melvex is not recommended in velkaritis.", point=OWN),
+        say("b", "Zorvex is not recommended in velkaritis at all.", point=OWN),
+        say("c", "Hypnols are not recommended in a plain velkaritis.", point=OWN),
+    ]
+    put(w, rows, dict(SUBJECTS, hypnol={"also": ["zorvex", "melvex"]}))
+    assert given(ask(w, "Give zorvex")) == ["b", "c", "a"]
+
+
+def test_an_abbreviation_is_found_as_it_is_written_among_many_words_alike(w):
+    """Folded, ORS is the word `or`, which most claims hold."""
+    rows = [say("o%03d" % i, "Rest or sleep is not needed on day %d." % i) for i in range(300)]
+    rows = [dict(r, point=OWN) for r in rows]
+    rows += [say("ors", "ORS is not needed on a cold day.", point="GI-01a")]
+    put(w, rows)
+    assert given(ask(w, "Give ORS", shipped=True)) == ["ors"]
 
 
 def test_what_is_said_of_a_class_limits_a_drug_of_it_and_the_other_way(w):

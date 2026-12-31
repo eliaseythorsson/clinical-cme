@@ -94,7 +94,7 @@ _GENERAL_VERBS = {
     "discharge": "discharge planning",
 }
 _VERBS = _set_of(
-    "start stop give order measure refer add repeat request obtain perform check switch begin"
+    "start stop give order measure refer add repeat request obtain perform check switch begin count"
     " continue hold withhold treat offer prescribe arrange admit screen monitor insert place reduce"
     " increase taper replace avoid do send take consult change load lower wait discharge transfer"
     " transfuse intubate anticoagulate drain ask use consider"
@@ -103,6 +103,8 @@ _STOP_VERBS = _set_of(
     "stop hold withhold discontinue pause omit interrupt cease withdraw wean taper deprescribe"
     " delay defer postpone"
 )
+# what these are done with is no treatment
+_TEST_VERBS = _set_of("measure check screen monitor test scan count calculate look")
 # after these the thing asked for follows a preposition: `refer for`, `switch to`
 _VERBS_TO = _set_of("refer ask arrange change switch wait proceed")
 _CIRCUMSTANCE = _set_of(
@@ -380,7 +382,7 @@ class DemandPart:
     def __init__(self, words, labels, action, verb):
         self.words, self.labels, self.action = words, labels, action
         self.name = " / ".join(labels) or " ".join(w.raw for w in words)
-        self.stops = verb in _STOP_VERBS
+        self.stops, self.tests = verb in _STOP_VERBS, verb in _TEST_VERBS
         self.under, self.condition, self.last = [], False, -1
         self.general = bool(labels) and all(x in LIMIT_GENERAL for x in labels)
         self.own = False  # it is the item's condition
@@ -577,6 +579,8 @@ _LEADS = {
     "unclear": _OF_PROOF,
     "not waited for": _set_of("for by to until while on in pending"),
     "contraindication to": _set_of("to for against"),
+    "kept going": _set_of("of from"),
+    "not at once": _set_of("of from"),
     "not recommended": frozenset(("to", "that")),
     "not needed": frozenset(("to", "that")),
     "not shown": frozenset(("to", "that")),
@@ -811,13 +815,15 @@ def _bearing(read, first, last, stops, whole=True, own=False):
 
 def _as_such(read, first, last):
     """Whether `treatment` at words `first` to `last` is treatment as such: not `treatment with X`,
-    `X treatment`."""
-    after = read.low[last + 1] if last + 1 < len(read.low) else ""
-    return (
-        after not in _WITH
-        and after != "using"
-        and not any(b == first - 1 for _, b, _ in read.spots)
-    )
+    `treatment of Y by X`, `X treatment`."""
+    if any(b == first - 1 for _, b, _ in read.spots):
+        return False
+    for i in range(last + 1, min(last + 8, len(read.low))):
+        if read.parted(read.clauses, read.words[last].end, read.words[i].start):
+            break
+        if read.low[i] in ("with", "by", "using"):
+            return False
+    return True
 
 
 def _said_none(read, cue, first):
@@ -957,18 +963,20 @@ class LimitSearch:
         """The item a demand belongs to (_Case)."""
         if sid not in self._cases:
             topic, *texts = limit_case(sid, *self.blueprints) or (None, "", "")
-            own, title, words = [], set(), set()
-            for text in texts:
+            own, title, words, plain = [], set(), set(), []
+            for k, text in enumerate(texts):
                 for p in demand_parts(text, self.names):
-                    of_title = text is texts[0]
-                    labels = p.labels or (p.under if of_title else [])
+                    labels = p.labels or (p.under if k == 0 else [])
                     own += [x for x in labels if limit_condition(x)]
-                    words |= {w.stem for w in p.words if not labels}
-                    if of_title:
+                    if not labels:
+                        words |= {w.stem for w in p.words}
+                    if k == 0:
                         title |= set(labels)
+                        plain += [] if labels else _asked_as(p.words)
             own = list(dict.fromkeys(own))
             labels = own + [x for x in self.names.index.below(own) if limit_condition(x)]
-            on = self.holding(self.names.phrases(labels))
+            # a disease the list lacks is known by the words of its topic's name
+            on = self.holding(self.names.phrases(labels) if labels else plain)
             filed = [_stands_to(name, sid, topic) for name in self.bank.sub_names]
             self._cases[sid] = _Case(frozenset(labels), title, words, on, filed)
         return self._cases[sid]
@@ -990,7 +998,7 @@ class LimitSearch:
                 continue
             for w in p.words:  # no claim has the phrase: word by word
                 one = DemandPart([w], [], p.action, None)
-                one.stops = p.stops
+                one.stops, one.tests, one.aside = p.stops, p.tests, p.aside
                 out.append(one)
         for p in out:
             p.own = bool(
@@ -1057,6 +1065,8 @@ class LimitSearch:
     def _given(part, beside):
         """Whether a part is something a patient is given, which `no drug` limits: no test, no
         referral, and a plain word only when it is all the demand asks for."""
+        if part.tests:
+            return False
         if part.labels:
             return not any(_NOT_GIVEN_RE.search(x) for x in part.labels)
         last = part.words[-1].low
