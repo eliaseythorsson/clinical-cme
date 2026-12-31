@@ -10,6 +10,8 @@ import re
 from .card_readings import card_has_figure
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
 from .claims_checks import CHECKS_HEADER, EXPERT_MARK, checks_experts, checks_flags
+from .claims_limits import DemandNames
+from .claims_search import item_blueprints
 from .clock import answer_blocks, read_times, stamp, stamp_time
 from .constants import CAUSES
 from .forms import FORM_GIVEN
@@ -36,7 +38,15 @@ from .lint import (
 )
 from .prepared import EVIDENCE_BLOCK_RE, STATUS_RE, contradicted_keys
 from .round_text import key_id
-from .utilities import die, load_json, read_text
+from .rubric import (
+    element_costs,
+    element_part_aside,
+    elements_aside,
+    elements_counted,
+    unsaid,
+)
+from .subjects import SubjectIndex, subject_list
+from .utilities import CmeError, die, load_json, read_text
 from .work import (
     ANSWERS_FILE,
     DRAFT_ITEMS_DIR,
@@ -47,8 +57,10 @@ from .work import (
     PLAN_FILE,
     ROUND_FILE,
     SEALED_FILES,
+    current_ledger,
     in_work,
     job,
+    work_info,
 )
 
 # ---------------------------------------------------------------- the draft: prepared text by the marks
@@ -184,17 +196,13 @@ def point_sign(n):
 
 def teaching_points(it, cites=None):
     """The teaching points of a focused question or the case (issue #749): [[element number, …]],
-    most important first (CAUSE_RANK). Every element marked partial or missed belongs to one, a
-    slip apart (its line sits on its step); elements whose teaching blocks share at least half of
+    most important first (CAUSE_RANK). Every element that costs a mark belongs to one, a slip apart
+    (its line sits on its step); elements whose teaching blocks share at least half of
     the claims of the one that cites fewer are one point (`cites`: {block id: [(sentence, ids)]})."""
     kid = it.get("key")
     groups = []
     for n, e in enumerate(it.get("rubric") or [], 1):
-        if (
-            not isinstance(e, dict)
-            or e.get("mark") not in ("partial", "missed")
-            or e.get("cause") == "slip"
-        ):
+        if not element_costs(e) or e.get("cause") == "slip":
             continue
         ids = {i for _, got in (cites or {}).get(block_id(kid, n, "teach")) or [] for i in got}
         rank = (e["mark"] != "missed", CAUSE_RANK.get(e.get("cause"), 2), n)
@@ -218,21 +226,23 @@ def teaching_points(it, cites=None):
     return [g["elements"] for g in sorted(groups, key=lambda g: g["rank"])]
 
 
-def answer_steps(typ, rubric, points):
+def answer_steps(typ, rubric, points, named=None):
     """The answer step by step, as the learner sees it every time (issue #749): each element's
     mark and its step, a miss with the number of the point that teaches it (`points`: {element
     number: point number}), a slip with its one line. The element itself, and the learner's words
-    that earned the mark, stay in the grading form."""
+    that earned the mark, stay in the grading form. One set aside has no line (#938), and a step that
+    names what was (`named`: {element number: that}) is written anew without it."""
     lines, stage = [STEPS_TITLE.get(typ, STEPS_TITLE["focused"])], None
-    for n, e in enumerate(rubric or [], 1):
-        if not isinstance(e, dict):
-            continue
+    for n, e in elements_counted(rubric):
         if e.get("stage") and e["stage"] != stage:
             stage = e["stage"]
             lines.append("Stage %d" % stage)
-        step = str(e.get("step") or "").strip() or live(
-            STEP_LIVE % (RUBRIC_STEP_MAX_WORDS, e.get("element"))
-        )
+        step = str(e.get("step") or "").strip()
+        if n in (named or {}):
+            step = live(
+                STEP_WITHOUT_LIVE % (RUBRIC_STEP_MAX_WORDS, named[n], step or e.get("element"))
+            )
+        step = step or live(STEP_LIVE % (RUBRIC_STEP_MAX_WORDS, e.get("element")))
         row = "- %s %s" % (MARK_SIGNS.get(e.get("mark"), "?"), step)
         if n in points:
             row += " \u2192 %s" % point_sign(points[n])
@@ -246,7 +256,7 @@ def answered_well_today(it):
     """Does the item get its `deeper` block: answered well by its marks (evidence_depth.md)?"""
     if it.get("type") == "mcq":
         return it.get("correct") is True and it.get("confidence") not in ("unsure", "guess")
-    marks = [e.get("mark") for e in it.get("rubric") or [] if isinstance(e, dict)]
+    marks = [e.get("mark") for _, e in elements_counted(it.get("rubric"))]
     mastery = it.get("mastery")
     return "missed" not in marks and (mastery is None or mastery >= 4)
 
@@ -325,13 +335,10 @@ WEAK_KEY = (
 
 
 def marked_down(it):
-    """Was the item marked down: an MCQ answered wrong, or any rubric element partial or missed?"""
+    """Was the item marked down: an MCQ answered wrong, or any rubric element that costs a mark?"""
     if it.get("type") == "mcq":
         return it.get("correct") is False
-    return any(
-        isinstance(e, dict) and e.get("mark") in ("partial", "missed")
-        for e in it.get("rubric") or []
-    )
+    return any(element_costs(e) for e in it.get("rubric") or [])
 
 
 def weak_key(it, flags):
@@ -429,9 +436,11 @@ def draft_item(it, blocks, flags, used, claims_first=False, cites=None, carried=
         if len(answer.split()) > MODEL_ANSWER_WORDS:
             out.append(live(MODEL_LONG_LIVE % ("final diagnosis" if typ == "case" else "decision")))
         put("model")
-        if any(isinstance(e, dict) and e.get("either") for e in rubric):
+        if any(e.get("either") for _, e in elements_counted(rubric)):
             out.append(live(EITHER_LIVE))
-        out.extend(answer_steps(typ, rubric, points))
+        out.extend(answer_steps(typ, rubric, points, it.get(STEPS_NAMED)))
+        if rubric and not elements_counted(rubric):
+            out.append(live(ALL_ASIDE_LIVE % kid))
         if not rubric:
             out.append(live("no rubric block in the key: mark the elements the key holds"))
         if typ == "focused":
@@ -485,9 +494,10 @@ def draft_item(it, blocks, flags, used, claims_first=False, cites=None, carried=
     return out
 
 
-def draft_figure_notes(work):
+def draft_figure_notes(work, aside=()):
     """{key id: [lines]}: each finding of the kits' Figures sections with the figure verified for
-    it (or "none found"), for the draft's notes beside its item (ADR 0016)."""
+    it (or "none found"), for the draft's notes beside its item (ADR 0016); none for an element set
+    `aside` (`Q2.1`)."""
     out = {}
     for kit in KIT_FOR.values():
         kp = in_work(work, kit)
@@ -500,6 +510,8 @@ def draft_figure_notes(work):
                 if f["element"] == "decisive"
                 else "%s.%d" % (f["item"], f["element"])
             )
+            if el in aside:
+                continue
             notes = out.setdefault(f["item"], [])
             notes.append("%s | %s" % (el, " | ".join(f["fields"])))
             notes += ["- " + " | ".join(x) for x in f["figures"]] or ["- none found"]
@@ -543,6 +555,27 @@ CONTRADICTED_LINE = (
     "recall, rule 15, counts here too: its key stands): read its Notes, grade against the "
     "guidance, and correct a contradicted key and its blocks -->"
 )
+# what the examiner set aside while marking (#938): the list that opens the draft, one comment line
+# each, and the line above a block that still names it; never sent, as no comment line is
+NOT_ADVISED_LINE = (
+    "<!-- check: not to advise: the actions below were set aside, as leaving them out would have changed "
+    "nothing for that patient. No part of this message asks for one there, now, before discharge or at "
+    "follow-up, or counts it as missed -->"
+)
+ASIDE_LINE = "<!-- check: set aside: %s -->"
+ASIDE_BLOCK_LINE = (
+    "<!-- check: this block names what was set aside, %s: take out what asks for it, now or later, or "
+    "drop the block -->"
+)
+STEPS_NAMED = "steps_named"  # in the draft's own copy of an item: {element: what its step names}
+STEP_WITHOUT_LIVE = (
+    "this step as an action, in at most %d words, that does not ask for what was set aside (%s): "
+    '"%s"'
+)
+ALL_ASIDE_LIVE = (
+    "every element of %s was set aside, so it asked for nothing that counts: say so in one line, "
+    "score what the answer holds generously and open no gap (grading.md section 2.4)"
+)
 CLOSING_LINE = live("one line on the score so far") + " The case follows."
 # a later piece of the questions' feedback drafted item by item (#717): the first piece's line
 # covered the abbreviations of the part's prepared text
@@ -584,8 +617,69 @@ def _draft_context(work, part):
         "blocks": blocks,
         "flags": flags,
         "contradicted": contradicted,
+        "asides": _name_asides(work, rnd, items, blocks, flags),
         "cites": block_cites(work, final, set_aside) if plan.get("claims_first") is True else {},
     }
+
+
+def _name_asides(work, rnd, items, blocks, flags):
+    """What the examiner set aside in the round so far (#938): {key id: elements_aside(item)}. Where the
+    prepared text of the same item still names it, a block gets a `check` line in `flags`, as one of a
+    corrected key does, and a step of `items` is to be written anew (its STEPS_NAMED). Another item's
+    text is on another patient."""
+    graded = _draft_items(work, rnd, "all")
+    asides = {it["key"]: elements_aside(it) for it in graded}
+    if not any(asides.values()):
+        return asides
+    try:
+        st = current_ledger(work, work_info(work))[0]
+    except CmeError:
+        st = {}
+    finder = DemandNames(SubjectIndex(subject_list()), *item_blueprints(st))
+    for it in graded:
+        sid = it.get("subtopic") or it.get("topic")
+        asked = [(a["id"], finder.asked(a["what"], sid)) for a in asides[it["key"]]]
+        if not asked:
+            continue
+        for bid, text in blocks.items():
+            if _block_item(bid) != it["key"] or bid.endswith(" reveal"):  # which advises nothing
+                continue
+            named = _asides_named(finder, asked, text)
+            if named:
+                said = "; ".join("%s (%s)" % (x, ", ".join(ids)) for x, ids in named.items())
+                flags.setdefault(bid, []).append(ASIDE_BLOCK_LINE % said)
+        steps = {}
+        for n, e in elements_counted(it.get("rubric")):
+            part = element_part_aside(e)
+            text = e.get("step") or e.get("element")
+            named = part[:1] if part else _asides_named(finder, asked, text)
+            if named:
+                steps[n] = ", ".join(named)
+        for mine in items:
+            if mine["key"] == it["key"]:
+                mine[STEPS_NAMED] = steps
+    return asides
+
+
+def _asides_named(finder, asked, text):
+    """{what was set aside, by the name `text` has for it: [the elements it was asked for in]}."""
+    out = {}
+    for eid, things in asked:
+        for name in finder.found(things, text or ""):
+            if eid not in out.setdefault(name, []):
+                out[name].append(eid)
+    return out
+
+
+def _not_advised(asides):
+    """The list for the examiner that opens a draft: what was set aside, not to be advised (#938)."""
+    if not asides:
+        return []
+    clean = [
+        "%s: %s (%s)" % (a["id"], a["what"], a["why"] or "nothing would have changed")
+        for a in asides
+    ]
+    return [NOT_ADVISED_LINE] + [ASIDE_LINE % re.sub(r"-{2,}>?", "\u2013", x) for x in clean]
 
 
 def write_draft(work, part, at=None):
@@ -602,6 +696,7 @@ def write_draft(work, part, at=None):
     used, lines = [], [DRAFT_HEAD]
     if c["contradicted"]:
         lines.append(CONTRADICTED_LINE % c["contradicted"])
+    lines += _not_advised([a for some in c["asides"].values() for a in some])
     glossary = len(lines)
     lines.append("")
     # stopped after the questions' feedback: the closing parts of the final feedback only; stopped
@@ -681,6 +776,7 @@ def write_item_draft(work, key, at=None):
     used, lines = [], [DRAFT_HEAD]
     if c["contradicted"]:
         lines.append(CONTRADICTED_LINE % c["contradicted"])
+    lines += _not_advised(c["asides"][key])
     if first:  # one glossary line for the message, so every abbreviation of the part's blocks
         lines.append(_glossary_line(blocks, [b for b in blocks if _block_item(b) in keys]))
         lines += [""] + _draft_reveals(order, blocks, used)
@@ -731,6 +827,9 @@ def _draft_counts(work, out, lines, used, flags):
     points = sum(1 for line in lines if line.startswith("[live: point "))
     if points:
         out["points"] = points  # the numbered teaching points (issue #749)
+    aside = sum(1 for line in lines if line.startswith(ASIDE_LINE.split("%")[0]))
+    if aside:
+        out["set_aside"] = aside  # actions that count no more and are not advised (#938)
     repeats = sum(1 for line in lines if line.startswith("<!-- repeat:"))
     if repeats:
         out["repeats"] = repeats  # blocks that say again what an earlier one says
@@ -793,7 +892,8 @@ def _draft_items(work, rnd, part):
 
 def _require_marks(items):
     """Marks before text: stop while an MCQ or a rubric element is not marked, or a miss (an
-    element marked partial or missed, a wrong MCQ) has no cause (issue #716)."""
+    element marked partial or missed, a wrong MCQ) has no cause (issue #716); or an element marked
+    down does not say what it asks for and what leaving it out would have changed (#938)."""
     unmarked, uncaused, unshown = [], [], []
     for it in items:
         if it.get("type") == "mcq" and it.get("correct") is None:
@@ -810,9 +910,7 @@ def _require_marks(items):
         uncaused += [
             "%s.%d" % (it["key"], n)
             for n, e in enumerate(it.get("rubric") or [], 1)
-            if isinstance(e, dict)
-            and e.get("mark") in ("partial", "missed")
-            and e.get("cause") not in CAUSES
+            if element_costs(e) and e.get("cause") not in CAUSES
         ]
         # a slip or a synthesis error says where the knowledge was shown (coding_cause.md)
         if it.get("type") == "mcq" and it.get("correct") is False and _unshown(it):
@@ -820,8 +918,9 @@ def _require_marks(items):
         unshown += [
             "%s.%d" % (it["key"], n)
             for n, e in enumerate(it.get("rubric") or [], 1)
-            if isinstance(e, dict) and e.get("mark") in ("partial", "missed") and _unshown(e)
+            if element_costs(e) and _unshown(e)
         ]
+        unmarked += unsaid(it)  # what a mark down has to say (#938)
         # two positions the key accepts (#795): a hit is for the reasoning, never for the side alone
         bare = [
             "%s.%d" % (it["key"], n)
@@ -954,7 +1053,8 @@ def _draft_item_lines(
     if weak:  # one invitation a message, on the first item it fits (#719)
         lines.append(live(INVITE_LIVE % (it["key"], weak)))
     if "figures" in rnd:  # links beside the rubric row or briefing they belong to (ADR 0016)
-        notes = draft_figure_notes(work).get(it["key"])
+        aside = {a["id"] for a in elements_aside(it) if not a["part"]}
+        notes = draft_figure_notes(work, aside).get(it["key"])
         if notes:
             lines += ["<!-- notes: Figures, %s -->" % it["key"]] + notes + ["<!-- /notes -->"]
             lines.append(

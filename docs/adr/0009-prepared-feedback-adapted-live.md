@@ -77,3 +77,26 @@ criterion: first words within about 30 seconds of the answers, the whole within 
 tailoring goes into the live parts rather than into rewriting blocks. #553's diagnosis found no
 block rewritten because it misfit the answer, and `prepared_feedback` now counts the teaching
 blocks apart, so the finished blocks used as prepared can be read.
+
+## Amendment (2026-12-31, #936, #938)
+
+Rule 1 grows by a statement. A mark was made against the key and the evidence that supports it, and
+no step asked what speaks against an action or whether it would have changed anything for this
+patient (#936 describes a round where marks were lost for a test that nothing called for).
+
+- An element marked partial or missed says whether it asks for an action or for reasoning, and an
+  action what leaving it out would have changed for this patient. The draft refuses while that is
+  missing, as for a mark or a cause. "Nothing", with why, **sets the element aside**: it costs
+  nothing, and the draft opens with the list of what not to advise. A statement that reads as
+  "nothing" in other words is asked again rather than guessed at.
+- When the form is written, the engine puts beside each element the claims of the learner's bank that
+  limit what it asks for (ADR 0045), inside the call that files the answers. They are **no verdict**:
+  about one demand in four gets no fitting claim, and well supported ones get claims too, many
+  beside the point. A claim only obliges the statement, also of an element called reasoning; none means nothing.
+- It works on the rubric's text, so a round prepared before this is protected as well, and on no part
+  still sealed. Without a bank the form says so and the marking goes on.
+- Rejected: to let the engine take an element out of the count on a claim's word (a supported action
+  that was missed would cost nothing), and a step of its own for the search (the learner waits).
+- The added text is held to 12,000 characters a round. The save only warns: the round is graded, and
+  a form begun before this has no statement. Counts, and what was set aside with why, are in the
+  session document alone (`demands`).

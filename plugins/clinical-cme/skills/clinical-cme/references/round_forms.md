@@ -21,8 +21,8 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
  "items": [
   {"key": "Q2", "type": "focused", "topic": "HEME-04", "label": "Anticoagulation reversal", "aspect": "management",
    "given": {"depth": {"level": 2, "name": "studies", "in_a_row": 1}},
-   "rubric": [{"id": "Q2.1", "element": "the decision: …", "step": "…", "mark": null, "quote": "", "note": "", "cause": null},
-              {"id": "Q2.2", "element": "the decisive reason: …", "mark": null, "quote": "", "note": "", "cause": null}],
+   "rubric": [{"id": "Q2.1", "element": "the decision: …", "step": "…", "limits": [{"id": "…", "on": "…", "near": "…", "claim": "…", "source_line": "…"}],
+               "mark": null, "quote": "", "note": "", "cause": null, "asks": null, "without": "", "aside": ""}],
    "mastery": null, "confidence": null,
    "coding": {"art": {"DG": null, "PR": null, "DDX": null, "TEST": null, "META": null, "MGMT": null}, "errors": []}}],
  "gaps": [], "resolved": [], "key_learning": [], "grade_changes": [], "errata": [], "reading": [], "listening": [],
@@ -39,7 +39,7 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
   numbered down the block as the kit's prepared blocks are (rule 8), each to be marked `hit`,
   `partial` or `missed` with the learner's words in `quote` and a miss's `cause` (as a wrong
   MCQ's, `coding_cause.md`), **before** the draft (`grading.md` §2.1): `draft` refuses while a
-  mark, a cause or an MCQ's `correct` is blank (`save` fills a blank error `category` from the cause), and
+  mark, a cause, what a mark down has to say (`asks`, `without`) or an MCQ's `correct` is blank, and
   `answer` prints, under `form`, the `draft` part to give it. A key without a block (a round written before rubric
   blocks) gets an empty list and `answer` names it under `rubric_missing`: mark the rubric the
   key or the kit holds, as before.
@@ -47,9 +47,9 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
   `result` is still blank. A blank `confidence` means the learner gave none; ART and IDEA
   scores left blank are dropped (a focused question scores only the domains it tested; the
   case is warned about). It warns when a rubric element is not marked, when one marked hit or
-  partial has no `quote`, or when more elements
-  are missed or partial than the item has error records (one per element,
-  `coding.md` §3). The marks stay in `record.json`; the ledger keeps the coding.
+  partial has no `quote`, when more elements count as missed or partial than the item has error records
+  (one per element, `coding.md` §3), or when one set aside still costs something. The marks stay in
+  `record.json` (`limits` as ids); the ledger keeps the coding.
 
 What `save` fills in, and from where:
 

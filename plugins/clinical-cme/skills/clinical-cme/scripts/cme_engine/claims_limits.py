@@ -758,6 +758,39 @@ def limit_case(sid, *blueprints):
     return None
 
 
+def _case_names(sid, names, blueprints):
+    """What the topic and the sub-topic `sid` name: (the topic, the labels of its conditions with those
+    under them, the labels its title names, the stems of the plain words, the title's plain phrases)."""
+    topic, *texts = limit_case(sid, *blueprints) or (None, "", "")
+    own, title, words, plain = [], set(), set(), []
+    for k, text in enumerate(texts):
+        for p in demand_parts(text, names):
+            labels = p.labels or (p.under if k == 0 else [])
+            own += [x for x in labels if limit_condition(x)]
+            if not labels:
+                words |= {w.stem for w in p.words}
+            if k == 0:
+                title |= set(labels)
+                plain += [] if labels else _asked_as(p.words)
+    own = list(dict.fromkeys(own))
+    return (
+        topic,
+        own + [x for x in names.index.below(own) if limit_condition(x)],
+        title,
+        words,
+        plain,
+    )
+
+
+def _is_own(part, own, words):
+    """Whether a part of a demand is what its case is about: the condition is never the action."""
+    return bool(
+        (part.condition and own & set(part.labels))
+        or (own & set(part.under) and not _is_thing(part.words[-1].low))
+        or (not part.labels and not part.under and {w.stem for w in part.words} <= words)
+    )
+
+
 def _within(place, spans):
     return any(a <= place < b for a, b in spans)
 
@@ -1106,19 +1139,7 @@ class LimitSearch:
     def case(self, sid):
         """The item a demand belongs to (_Case)."""
         if sid not in self._cases:
-            topic, *texts = limit_case(sid, *self.blueprints) or (None, "", "")
-            own, title, words, plain = [], set(), set(), []
-            for k, text in enumerate(texts):
-                for p in demand_parts(text, self.names):
-                    labels = p.labels or (p.under if k == 0 else [])
-                    own += [x for x in labels if limit_condition(x)]
-                    if not labels:
-                        words |= {w.stem for w in p.words}
-                    if k == 0:
-                        title |= set(labels)
-                        plain += [] if labels else _asked_as(p.words)
-            own = list(dict.fromkeys(own))
-            labels = own + [x for x in self.names.index.below(own) if limit_condition(x)]
+            topic, labels, title, words, plain = _case_names(sid, self.names, self.blueprints)
             # a disease the list lacks is known by the words of its topic's name
             on = self.holding(self.names.phrases(labels) if labels else plain)
             on = on | self.bank.tagged(labels)
@@ -1152,11 +1173,7 @@ class LimitSearch:
                 one.gives, one.group = p.gives, p.group
                 out.append(one)
         for p in out:
-            p.own = bool(
-                (p.condition and case.own & set(p.labels))
-                or (case.own & set(p.under) and not _is_thing(p.words[-1].low))
-                or (not p.labels and not p.under and {w.stem for w in p.words} <= case.words)
-            )
+            p.own = _is_own(p, case.own, case.words)
             labels = p.labels + self.names.under(p.labels)
             p.held = self.holding(self.names.phrases(labels) if labels else _said_as(p))
             if p.condition:
@@ -1413,3 +1430,66 @@ class LimitSearch:
             "rows": rows,
             "others": len(others - seen),
         }
+
+
+# ---------------------------------------------------------------- other text that names what a demand asks for
+#
+# What the examiner sets aside must not come back by another sentence of the round (#938): a block written
+# for another element, a step, the note on the mechanism; in the round of #936 the advice stood in the
+# block of another element. Such text is found by name: the demand is read as for the search, less the
+# condition of its case, and the text as strictly as a claim. A name says nothing of what the text does with
+# the thing, so what is found is flagged for a reader and never taken out; rather one too many, so only
+# `test`, `treatment` and the like need what the demand says beside them. No bank is needed.
+
+
+class DemandNames:
+    """Finds what a demand asks for, by its names, in other text. `index`, `blueprints`: LimitSearch's."""
+
+    def __init__(self, index, *blueprints):
+        self.names, self.blueprints = LimitNames(index), blueprints
+
+    def asked(self, demand, sid):
+        """[(a part of what `demand` asks for, of an item on `sid`; the parts beside it)]: each thing it
+        names; the general word or the plain one where it names no other."""
+        _, own, _, words, _ = _case_names(sid, self.names, self.blueprints)
+        parts = [
+            p for p in demand_parts(demand, self.names) if not _is_own(p, frozenset(own), words)
+        ]
+        some = [p for p in parts if p.action and not p.condition]
+        some = [p for p in some if len(p.words) > 1 or p.words[0].low not in _ORGANS]
+        some = [p for p in some if not set(p.labels) & LIMIT_MANNER]
+        named = {p.group for p in some if (p.labels or p.under) and not p.general}
+        some = [p for p in some if (p.labels or p.under) and not p.general or p.group not in named]
+        return [(p, [q for q in parts if q is not p]) for p in some]
+
+    def found(self, asked, text):
+        """The names of those of `asked` that `text` names, in its order."""
+        words = limit_words(text)
+        spots = {x for _, _, labels in self.names.spots(words) for x in labels}
+
+        def names(part):
+            if part.labels:
+                return bool(self._labels(part) & spots)
+            runs = [part.words] + part.alike
+            return any(_places(run, words) for run in runs) or all(
+                any(_same_word(w, x) for x in words) for w in part.words
+            )
+
+        def bare(part):
+            return bool(part.labels) and set(part.labels) <= LIMIT_BARE
+
+        return [
+            part.name
+            for part, beside in asked
+            if names(part) and (not (bare(part) and beside) or any(map(names, beside)))
+        ]
+
+    def _labels(self, part):
+        """The labels that name a part: its own, those under it, and the class it is of."""
+        over = {
+            x
+            for x, far in self.names.over(part.labels).items()
+            if far <= 3
+            and not (x in LIMIT_WIDE or x in _NO_CLASS or x in LIMIT_GENERAL or limit_condition(x))
+        }
+        return set(part.labels) | set(self.names.under(part.labels)) | over

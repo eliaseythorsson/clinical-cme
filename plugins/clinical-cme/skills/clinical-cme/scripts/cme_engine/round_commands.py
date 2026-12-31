@@ -60,7 +60,7 @@ from .claims_signing import (
     to_sign_at_close,
     unsigned_cards,
 )
-from .claims_used import live_claims, unnamed_sources
+from .claims_used import form_search_ms, live_claims, unnamed_sources
 from .claims_wanted import count_wanted, vain_subjects
 from .clock import (
     answer_blocks,
@@ -142,6 +142,7 @@ from .round_text import (
     reading_pointers,
     session_doc_a,
 )
+from .rubric import demand_counts
 from .scheduling import subtopic_problems
 from .signatures import (
     SIGNING_SETTLED,
@@ -721,6 +722,7 @@ def cmd_save(args):
         res["minutes"], res["timing"] = measured["minutes"], measured["timing"]
     _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards)
     _note_claims_used(doc, work, rnd, warnings, st, sid)
+    _note_demands(doc, work, rnd)
     if sent_words:
         doc["feedback_words"] = sent_words  # the log only, like prepared_feedback (issue #749)
     _measured_parts(doc, work, adapted, warnings)
@@ -1060,6 +1062,15 @@ def _note_claims_used(doc, work, rnd, warnings, st, sid):
             "the feedback as sent (claims_search.md): name it to the learner in the next message"
             % lost
         )
+
+
+def _note_demands(doc, work, rnd):
+    """What was asked of the learner and what the examiner set aside, with why, in the session document
+    alone (#938); and how long the bank was searched for what limits it."""
+    with contextlib.suppress(Exception):  # a damaged file stops no save (#612)
+        demands, ms = demand_counts(rnd.get("items")), form_search_ms(work)
+        if demands:
+            doc["demands"] = dict(demands, **({} if ms is None else {"search_ms": ms}))
 
 
 def _note_live_claims(doc, work, info, st, sid):
