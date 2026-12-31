@@ -25,6 +25,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   final feedback each have a figure, for every round and as a median. The time between two messages of one answer
   is yours and is shown apart, and what cannot be named is shown as such. The save and the close stand beside the
   total, not in it. How a round's minutes are counted has not changed, and nothing in the round is different.
+- **A false alarm about style no longer costs a second pass** (#924): when the author has seen a style finding at the
+  last check and left it alone, the round is not sent back for it. On text changed after that check it counts as
+  new. How many were accepted this way is kept with the round.
 
 ## Page update 6.3.2
 

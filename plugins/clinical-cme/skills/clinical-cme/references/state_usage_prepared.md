@@ -10,7 +10,7 @@ and it enters the ledger only once the round is played.
                            {"role": "checker", "reason": "first_check", "minutes": 9.0, "tokens": 190000},
                            {"role": "author", "reason": "revision", "minutes": 7.2, "tokens": 200000},
                            {"role": "checker", "reason": "recheck"}],
-             "sent_back": {"overstated": 2, "abbreviation": 1}, "settled": 1,
+             "sent_back": {"overstated": 2, "abbreviation": 1}, "settled": 1, "accepted": 1,
              "page_text": {"reads": 11, "held": 610000, "printed": 580000, "not_counted": 2}}
 ```
 
@@ -39,6 +39,8 @@ Every part is optional, and a figure nobody gave is left out: never estimated, n
   `time_anchor`, `known_fact`, `judgement_card`.
 - `settled`: findings settled without the author; today the teaching sentences the engine takes out
   after the re-check (claims first). Absent where no such step ran.
+- `accepted`: the lint's judgement calls that sent nothing back because the author's last check had
+  shown them and the text was not changed since (`standards_lint.md`, #924). Absent when none.
 - `page_text`: pages the helpers `reads`, the characters of text those pages `held` and the
   characters the reader `printed` of them; `not_counted`, reads without both figures (a page written to
   a file, or read by another tool), which are in neither sum. A page looked at again from the reader's
@@ -48,5 +50,5 @@ Every part is optional, and a figure nobody gave is left out: never estimated, n
 It holds counts and these fixed words alone: never an item, a topic, a sentence, a file or a website.
 `stats` `usage` shows it by round (`last`) and as medians (`by_settings`): `prepared_by_reason`
 (a round's helpers of one reason summed; a round where one of them has no figure is left out),
-`prepared_sent_back` (`rounds` of those noted, `findings` a round, `kinds` in all, `settled`) and
+`prepared_sent_back` (`rounds` of those noted, `findings` a round, `kinds` in all, `settled`, `accepted` in all) and
 `prepared_page_text`.

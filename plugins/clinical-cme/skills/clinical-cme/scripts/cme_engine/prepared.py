@@ -102,6 +102,7 @@ from .lint import (
     CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
     folder_claim_statements,
+    lint_judged,
     lint_lines,
     lint_round,
     lint_summary,
@@ -654,6 +655,8 @@ def cmd_finish_prepare(args):
     mixed and a contradicted key to the author (`"revise": true`); a part with more than a third
     of its claims not verified, or a claim given up without another route tried, to its checker
     (`"recheck": [files]`). With --revised whatever is still found is accepted and listed under `warnings`.
+    A judgement call of the lint that the author's last `keys` showed on the same text is accepted
+    at once and sends nothing back (#924).
     Prints counts, file names and the names of keys, fields and kit sections only; what the lint
     found is written to <work>/next/lint.md, which only the author reads."""
     work, info = job(args)
@@ -709,6 +712,8 @@ def cmd_finish_prepare(args):
     )
     _stop_on_incomplete(folder, key_problems, lint)
     lint["notes"] += repeated_claims_problem(folder, plan)  # never a stop: read again (#756)
+    # what the author saw at his last check and left alone sends nothing back (#924)
+    judged = [] if args.revised else lint_judged(folder, lint)
     out = {"ok": True}
     if args.no_evidence:
         # no checker was run (no helpers): the evidence is checked at the session, after the answers
@@ -743,6 +748,7 @@ def cmd_finish_prepare(args):
         _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded, checks),
         # sentences the engine took out after the re-check (#423): nobody was asked again
         checks["cut"] if checks is not None and args.revised else None,
+        accepted=None if args.revised else len(judged),
     )
     cost = prep_cost(folder)
     if cost:  # carried into the usage of the round once it is played (#913)
@@ -752,6 +758,9 @@ def cmd_finish_prepare(args):
         warnings = warnings + _checks_warnings(args, checks)
     if (tagged or {}).get("named_twice"):
         warnings = warnings + [named_twice_line(tagged["named_twice"])]
+    warnings = warnings + [
+        "accepted as the author left it: %s" % line for line in lint_lines({"review": judged})
+    ]
     if warnings:
         out["warnings"] = warnings
     if out["revise"] or recheck:

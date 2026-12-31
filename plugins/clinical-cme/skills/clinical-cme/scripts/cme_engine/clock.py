@@ -489,8 +489,8 @@ def usage_problems(rec, where="usage"):
 
 
 def prep_cost_problems(cost, where):
-    """What in a round's own preparation's cost does not fit: the totals (PREP_COUNTS) and `settled`,
-    whole numbers; `by_helper`, a list of {"role", "reason", "minutes", "tokens"}; `sent_back`,
+    """What in a round's own preparation's cost does not fit: the totals (PREP_COUNTS), `settled` and
+    `accepted`, whole numbers; `by_helper`, a list of {"role", "reason", "minutes", "tokens"}; `sent_back`,
     {kind of finding: n}; `page_text`, {PAGE_TEXT: n}. Every part is optional (#921)."""
     if not isinstance(cost, dict):
         return ["%s is not an object" % where]
@@ -513,9 +513,10 @@ def prep_cost_problems(cost, where):
                     out.append("%s.%s is not %s" % (at, name, what))
                 elif not _count(n):
                     out.append("%s.%s is not a whole number of 0 or more" % (at, name))
-        elif k not in PREP_COUNTS + ("settled",) or not _count(v):
+        elif k not in PREP_COUNTS + ("settled", "accepted") or not _count(v):
             out.append(
-                "%s is not a whole number of minutes, helpers, tokens or findings settled" % at
+                "%s is not a whole number of minutes, helpers, tokens or findings settled or accepted"
+                % at
             )
     return out
 
@@ -645,9 +646,10 @@ def note_prep_helpers(work, helpers, again=False):
         return
 
 
-def note_sent_back(folder, kinds, settled=None):
+def note_sent_back(folder, kinds, settled=None, accepted=None):
     """Why the round in `folder` (next/) goes back, {kind of SENT_BACK_KINDS: n}, added to what sent it
-    back before, and how many findings were settled without the author. The same faults in the same
+    back before, and how many findings were settled without the author; `accepted`, the lint's that he
+    had seen and left alone (#924), kept only when there are any. The same faults in the same
     drafts are the call repeated, and count once. Only for a preparation `turn` keeps the cost of.
     Never fails."""
     try:
@@ -666,6 +668,8 @@ def note_sent_back(folder, kinds, settled=None):
                 doc["sent_back"][k] = doc["sent_back"].get(k, 0) + n
         if settled is not None:
             doc["settled"] = settled
+        if accepted is not None:
+            doc["accepted"] = accepted or None
         save_json(doc, path)
     except (CmeError, OSError, ValueError, TypeError, AttributeError):
         return
@@ -723,7 +727,7 @@ def prep_cost(folder):
         out = {"minutes": max(0, int(round(spent.total_seconds() / 60)))}
         figures = [n for n in doc["helpers"].values() if _count(n)]
         more = {"by_helper": by_helper(doc)}
-        for k in ("sent_back", "settled"):
+        for k in ("sent_back", "settled", "accepted"):
             if doc.get(k) is not None:
                 more[k] = doc[k]
         more["page_text"] = page_text(folder, doc.get("lines_before") or 0)

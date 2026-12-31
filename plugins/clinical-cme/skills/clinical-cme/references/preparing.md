@@ -105,8 +105,7 @@ The phases, read from `<work>/next` and the publish set: `prepare` (nothing plan
 `prepare_sweep` (stashed; the review sweep to file) and `prepared`. Finishing lints the round
 against the rulebook (`standards.md`; the lint: `standards_lint.md`): key headers or kits not
 complete (rules 9 and 8) go back to the author, or to you without one. `result` gives counts only;
-warnings that begin "accepted after one revision" or "accepted after one retry" need nothing
-done.
+warnings that begin "accepted" need nothing done.
 
 Say nothing about any of it. If anything here still fails, leave it: the next session writes or
 checks what is missing (`unprepared.md`). With `testing` true, `next.read` names the store check

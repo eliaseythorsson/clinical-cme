@@ -108,7 +108,7 @@ def test_a_word_may_stand_in_the_headings_above_but_one_in_the_section_itself():
     text = run(PAGE, "--find", "widgetol guideline halve")[2]
     assert "Halve it below" in section(text, "Kidney disease")
     # words that stand in the headings above alone do not bring every section under them
-    assert '"widgetol guideline": in section 1]' in run(PAGE, "--find", "widgetol guideline")[2]
+    assert '"guideline": in section 1]' in run(PAGE, "--find", "guideline")[2]
     text = run(PAGE, "--find", "widgetol zebra")[2]
     assert 'NOT FOUND: "widgetol zebra"' in text
 
