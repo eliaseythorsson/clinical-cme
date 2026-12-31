@@ -551,7 +551,15 @@ CUES = (
     ),
     ("preferred over", 2, AFTER, 5, "prefer prefers", r"(?: [\w'/-]+){1,6}? (?P<at>to)\b"),
     ("preferred over", 1, AFTER, 5, "advantage advantages", r" over\b"),
-    ("other than", 1, AFTER, 2, "other", r" than\b"),
+    # `one other than X is advised`, not `causes other than X`
+    (
+        "other than",
+        1,
+        AFTER,
+        3,
+        "other",
+        r" than\b(?= (?:[\w-]+ ){1,3}(?:is|are|should|may|can|must) )",
+    ),
     (
         "preferred over",
         2,
@@ -689,7 +697,8 @@ CUES = (
     ),
     ("stopped", 2, AFTER, 5, "stop withhold discontinue", ""),
     ("stopped", 2, AFTER, 5, "stopping withholding discontinuing", "", _AFTER_IT),
-    ("stopped", 2, BEFORE, 8, "stopped withheld discontinued withdrawn paused interrupted", ""),
+    ("stopped", 2, BEFORE, 8, "stopped withheld discontinued withdrawn", ""),
+    ("stopped", 2, BEFORE, 8, "paused interrupted", "", "be is are was were being temporarily"),
     # allowed, and no more
     (
         "second line",
