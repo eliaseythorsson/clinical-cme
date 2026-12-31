@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The lint of a written round (references/standards.md)."""
 
+import hashlib
 import json
 import os
 import re
@@ -50,7 +51,8 @@ from .work import KIT_FOR, SEALED_FILES
 #              time anchors that look mixed
 #              (rule 6), a card whose key nests with a known one (rule 13, known facts) and a
 #              card whose blank is a judgement (rule 13, #554). The author revises once; what is
-#              still found is accepted with a warning.
+#              still found is accepted with a warning. One that the author's last `keys` showed,
+#              on text not changed since, is accepted as it stands (lint_judged, #924).
 #
 # The lint prints file names, key ids, section names and counts only. What it found (the
 # abbreviations, the phrases) names content, so it goes to lint.md beside the sealed files.
@@ -79,6 +81,8 @@ STANDARDS_FILE = os.path.join(
     "standards.md",
 )
 LINT_FILE = "lint.md"
+# in next/: which judgement calls the author's last check showed, as digests alone (#924)
+LINT_SEEN_FILE = "lint_seen.json"
 # Rule 8: the sections a kit must have, each under a Markdown heading that starts with the name.
 # kit_questions.md has one heading per question ("## Q1") instead, and "Reading" only in a round
 # without a case. Both kits end with "Listening" unless the learner turned listening off: one
@@ -814,6 +818,7 @@ def judgement_cards(files):
                         "file": kit,
                         "where": "card %d (%s)" % (c["n"], c["item"]),
                         "detail": "%s: %s" % (c.get("fact") or "", "; ".join(hits)),
+                        "on": _card_text(c),
                     }
                 )
     return found
@@ -1575,6 +1580,73 @@ def d_dimer_without_feu(files):
     return found
 
 
+# ---- the text a judgement call is on (its `on`), for lint_judged: no wider than the question, the
+# block, the paragraph or the card it was found in, so that a change elsewhere leaves it judged
+
+
+def _question_parts(text):
+    return [p for p in QUESTION_START_RE.split(text) if p.strip()]
+
+
+def _first_shown(shown, name, block, token):
+    """The question, or the case's block, where an abbreviation first stands."""
+    text = next(t for n, b, t in shown if (n, b) == (name, block))
+    for part in _question_parts(text) if block == "questions" else [text]:
+        if any(m.group(1) == token for m in ABBREVIATION_RE.finditer(part)):
+            return part
+    return text
+
+
+def _timed_text(shown, name, where):
+    """The text whose time anchors look mixed: found again as `mixed_time_anchors` names it."""
+    for n, block, text in shown:
+        for part in _question_parts(text) if n == name and block == "questions" else ():
+            if any(w == where for _, w, _, _ in mixed_time_anchors([(n, block, part)])):
+                return part
+    return "\n".join(t for n, _, t in shown if n == name)
+
+
+def _paragraphs_with(text, value):
+    """The paragraphs that hold a value as `d_dimer_without_feu` gives it."""
+    parts = [" ".join(p.split()) for p in re.split(r"\n[ \t]*\n", text)]
+    return "\n".join(p for p in parts if value in p) or text
+
+
+def _card_text(card):
+    """A card's fields, without its number: a card written before it does not change it."""
+    return json.dumps({k: v for k, v in card.items() if k != "n"}, sort_keys=True)
+
+
+def _finding_digest(r):
+    """One judgement call and the text it is on, as a digest: it names no content."""
+    said = [r["rule"], r.get("check"), r["file"], r["detail"], r["on"]]
+    return hashlib.sha256(json.dumps(said).encode("utf-8")).hexdigest()
+
+
+def note_lint_seen(folder, lint):
+    """The author's check has shown these judgement calls: kept for `finish-prepare`, in place of
+    those of the check before."""
+    path = os.path.join(folder, LINT_SEEN_FILE)
+    if lint["review"]:
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"seen": [_finding_digest(r) for r in lint["review"]]}, fh)
+    elif os.path.exists(path):
+        os.remove(path)
+
+
+def lint_judged(folder, lint):
+    """Take out of `lint["review"]`, and return, the judgement calls that the author's last check
+    showed on the same text: he saw them and left them alone, so they are accepted (#924). A file
+    that cannot be read has shown nothing."""
+    try:
+        seen = set(load_json(os.path.join(folder, LINT_SEEN_FILE))["seen"])
+    except (CmeError, OSError, ValueError, TypeError, KeyError):
+        return []
+    judged = [r for r in lint["review"] if _finding_digest(r) in seen]
+    lint["review"] = [r for r in lint["review"] if _finding_digest(r) not in seen]
+    return judged
+
+
 def lint_round(
     files,
     plan=None,
@@ -1611,7 +1683,13 @@ def lint_round(
     else:
         for name, block, token in undefined_abbreviations(shown, common):
             lint["review"].append(
-                {"rule": 5, "file": name, "where": "%s block" % block, "detail": token}
+                {
+                    "rule": 5,
+                    "file": name,
+                    "where": "%s block" % block,
+                    "detail": token,
+                    "on": _first_shown(shown, name, block, token),
+                }
             )
     for name, where, now, day in mixed_time_anchors(shown):
         lint["review"].append(
@@ -1621,12 +1699,19 @@ def lint_round(
                 "where": where,
                 "detail": "from now: %s; by numbered day: %s"
                 % (", ".join('"%s"' % x for x in now), ", ".join('"%s"' % x for x in day)),
+                "on": _timed_text(shown, name, where),
             }
         )
     lint["blocking"] += assay_unit_problems(files)
     for name, value in d_dimer_without_feu(files):
         lint["review"].append(
-            {"rule": 3, "file": name, "where": "a D-dimer value", "detail": value}
+            {
+                "rule": 3,
+                "file": name,
+                "where": "a D-dimer value",
+                "detail": value,
+                "on": _paragraphs_with(files[name], value),
+            }
         )
     lint["review"] += known_fact_overlaps(files, plan)
     lint["review"] += judgement_cards(files)
@@ -1672,6 +1757,7 @@ def known_fact_overlaps(files, plan):
                         "file": kit,
                         "where": "card %d (%s)" % (c["n"], c["item"]),
                         "detail": what,
+                        "on": _card_text(c),
                     }
                 )
     return found
@@ -1861,6 +1947,7 @@ def cmd_keys(args):
         details = write_lint_details(folder, lint)
         if details:
             out["details"] = details
+        note_lint_seen(folder, lint)
     notes = lint["notes"] + forms_note(folder, plan)
     if notes:
         out["warnings"] = notes
