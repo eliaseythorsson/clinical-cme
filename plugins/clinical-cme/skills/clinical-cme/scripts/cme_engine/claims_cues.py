@@ -393,6 +393,15 @@ CUES = (
         r" (?:nothing|little|no more|less) (?:[\w-]+ )?(?:from|by)\b",
     ),
     (
+        "advised against",
+        3,
+        BEFORE,
+        12,
+        "recommended advised suggested cautioned warned argued decided",
+        r" against\b",
+        "is are was were be been being not all both also generally strongly conditionally therefore",
+    ),
+    (
         "against",
         3,
         AFTER,

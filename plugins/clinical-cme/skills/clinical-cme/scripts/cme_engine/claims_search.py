@@ -818,10 +818,9 @@ def _note_used(work, pairs):
 # ---- one search
 
 
-def _best(bank, rows, asker, top, alike=None, most=SEARCH_SAME):
-    """(the best `top` claims of `rows` as printed, each with what its row says of it, {id: entry for
-    the found file}, how many are in a form not read, how many say the same as a better one)."""
-    pool, unread, same = search_pool(bank, rows, asker.aside, alike, most)
+def _best(bank, pool, asker, top):
+    """(the best `top` claims of `pool` (search_pool's first) as printed, each with what its row says
+    of it, {id: entry for the found file})."""
     says = {c["id"]: x for c, x in pool}
     given, kept = [], {}
     for x in _judge(bank, [c for c, _ in pool], asker)[:top]:
@@ -831,7 +830,7 @@ def _best(bank, rows, asker, top, alike=None, most=SEARCH_SAME):
             entry["source_line"] = _source_line(x[0])
         given.append((entry, says[cid]))
         kept[cid] = _found_entry(*x)
-    return given, kept, unread, same
+    return given, kept
 
 
 def _words_searched(bank, index, text, fact, prefer, asker):
@@ -845,7 +844,8 @@ def _words_searched(bank, index, text, fact, prefer, asker):
         total, rows = search_claims(bank, parts, prefer)
         one["subjects"] = [x for p in parts for x in p["labels"]]
         one["words"] = [p["name"] for p in parts if not p["labels"]]
-    given, kept, unread, same = _best(bank, rows, asker, FACT_TOP if fact else SEARCH_TOP)
+    pool, unread, same = search_pool(bank, rows, asker.aside)
+    given, kept = _best(bank, pool, asker, FACT_TOP if fact else SEARCH_TOP)
     for entry, lacks in given:
         if lacks:
             entry["lacks"] = lacks
@@ -861,17 +861,27 @@ def _words_searched(bank, index, text, fact, prefer, asker):
     return one, total, kept
 
 
-def _demand_searched(bank, limits, text, sid, asker):
-    """The same of a demand on sub-topic `sid`: the claims that limit it. `limits`: LimitSearch."""
+def limits_pool(bank, limits, text, sid, aside=()):
+    """(what `limits` (LimitSearch) says of the demand `text` on sub-topic `sid`, and search_pool's
+    three of the claims that limit it, each with how it does; one of those that say it in the same
+    words)."""
     got = limits.against(text, sid)
     rows = [(n, (note, words)) for n, note, words in got["rows"]]
-    given, kept, unread, same = _best(bank, rows, asker, LIMITS_TOP, lambda said: said[1], 1)
-    for entry, (note, _) in given:
+    pool, unread, same = search_pool(bank, rows, aside, lambda said: said[1], 1)
+    return got, [(c, note) for c, (note, _) in pool], unread, same
+
+
+def _demand_searched(bank, limits, text, sid, asker):
+    """The same of a demand on sub-topic `sid`: the claims that limit it. `limits`: LimitSearch."""
+    got, pool, unread, same = limits_pool(bank, limits, text, sid, asker.aside)
+    given, kept = _best(bank, pool, asker, LIMITS_TOP)
+    for entry, note in given:
         entry["limits"] = note
     one = {"demand": text, "subtopic": sid, "looked_for": got["looked_for"]}
     if got["condition"]:
         one["condition"] = got["condition"]
-    one.update(found=len(rows) if given else 0, claims=[entry for entry, _ in given])
+    found = len(got["rows"])
+    one.update(found=found if given else 0, claims=[entry for entry, _ in given])
     if same:
         one["same_words"] = same
     if unread:
@@ -880,7 +890,7 @@ def _demand_searched(bank, limits, text, sid, asker):
         one["other_patients"] = got["others"]
     if not given:
         one["say"] = _none_limits(bank, got, unread)
-    return one, len(rows), kept
+    return one, found, kept
 
 
 def _none_limits(bank, got, unread):

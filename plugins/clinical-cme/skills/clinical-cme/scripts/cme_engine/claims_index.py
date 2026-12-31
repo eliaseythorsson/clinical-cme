@@ -261,6 +261,12 @@ class BankIndex:
             out.update(n for (n,) in self.db.execute(sql, ("%s : (%s)" % (column, asked),)))
         return out
 
+    def written(self, name):
+        """The claims whose row holds `name` letter for letter: an abbreviation that the folded index
+        cannot tell from a word (ORS from `or`)."""
+        sql = "SELECT n FROM claim WHERE doc GLOB ?"
+        return {n for (n,) in self.db.execute(sql, ("*%s*" % name,))}
+
     def tagged(self, labels):
         """The claims that carry one of `labels`."""
         out = set()

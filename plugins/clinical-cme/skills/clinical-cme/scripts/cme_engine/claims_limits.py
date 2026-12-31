@@ -51,6 +51,7 @@ LIMIT_GENERAL = _set_of(
     "|specialist referral|discharge planning|nutrition|analgesia|endoscopy|microbiological test"
     "|device|intravenous therapy|intravenous fluid|catheter|palliative care"
     "|lifestyle modification|rehabilitation|primary care|patient education|primary prevention"
+    "|vaccination"
     "|secondary prevention",
     "|",
 )
@@ -304,11 +305,14 @@ class LimitNames:
 
     def __init__(self, index):
         self.index, self.words, self.named = index, {}, {}
+        self.short = {}  # {an abbreviation as the index holds it: how it is written}
         self.longest = {}  # {the stem of a name's first word: the words of the longest such name}
         for label in index.subjects:
             names = subject_names(label, index.subjects) + list(_MORE_NAMES.get(label, ()))
             self.words[label] = [w for w in map(limit_words, names) if sayable(_folds(w))]
             for words in self.words[label]:
+                if len(words) == 1 and words[0].short:
+                    self.short.setdefault(_folds(words), set()).add(words[0].raw)
                 held = self.named.setdefault(tuple(w.stem for w in words), [])
                 if label not in held:
                     held.append(label)
@@ -374,6 +378,7 @@ class DemandPart:
         self.under, self.condition, self.last = [], False, -1
         self.general = bool(labels) and all(x in LIMIT_GENERAL for x in labels)
         self.own = False  # it is the item's condition
+        self.aside = False  # it stands in brackets
         self.held = set()  # the claims that hold it
 
     def phrase(self):
@@ -396,6 +401,7 @@ def demand_parts(text, names):
     text = _ROLE_RE.sub("", text)
     words = limit_words(text)
     parts, seen, i, action, verb, end = [], set(), 0, True, None, 0
+    outside = None  # what held before a bracket opened
 
     def put(part, key):
         if key not in seen:
@@ -407,6 +413,10 @@ def demand_parts(text, names):
         gap, said = text[end : w.start], _verb(raw)
         if re.search(r"[;:]|\.\s", gap):
             action, verb = True, None
+        if "(" in gap:
+            action, said, outside = False, None, (action, verb)
+        elif ")" in gap and outside:
+            (action, verb), outside = outside, None
         if action and said in _GENERAL_VERBS and _GENERAL_VERBS[said] in names.words:
             n, labels = 1, [_GENERAL_VERBS[said]]
         elif said:
@@ -420,6 +430,7 @@ def demand_parts(text, names):
             run = words[i : i + n]
             i, end = i + n, run[-1].end
             part = DemandPart(run, labels, action and raw not in _CIRCUMSTANCE, verb)
+            part.aside = outside is not None
             if all(x in LIMIT_WIDE for x in labels) or (n == 1 and raw in _ORGANS):
                 part.phrase()
                 part.action = False
@@ -451,7 +462,7 @@ def demand_parts(text, names):
             last.phrase()
             continue
         part = DemandPart([w], [], action, verb)
-        part.last = i - 1
+        part.last, part.aside = i - 1, outside is not None
         put(part, w.stem)
     return parts
 
@@ -478,7 +489,11 @@ def demand_parts(text, names):
 
 LIMITS_TOP = 5
 LIMIT_LOOK = 150  # claims read for each thing asked for
+LIMIT_LOOK_NONE = 50  # and of those that say it of any drug
 LIMIT_FEW = 10  # claims with a plain word that make it rare in any bank, however small
+LIMIT_CHECKED = (
+    200  # an abbreviation that more than one claim in so many holds is looked up as written
+)
 LIMIT_WORTH = {3: (36, 27), 2: (30, 18), 1: (15, 0)}  # by a cue's strength: said of it, loosely so
 LIMIT_NEAR = (  # where a claim stands to the case
     ("this condition, own topic", 21),
@@ -703,6 +718,10 @@ def _led_away(read, cue, first):
             path = path[1:]
     if cue.name == "limited evidence" and _SAYS & set(path):  # `limited data suggest X helps`
         return True
+    for i in range(len(path) - 1, 0, -1):  # `too thin to make a recommendation on X`
+        if path[i] in leads and path[i - 1] in _CARRIED:
+            path = path[i + 1 :]
+            break
     if cue.reach <= 5 and _MARK_RE.search(read.text, cue.end, read.words[first].start):
         return True
     while path and (path[0] in _PLAIN_BEFORE or path[0] in leads or path[0] in _CARRIED):
@@ -712,10 +731,11 @@ def _led_away(read, cue, first):
     return any(w in _BRINGS_IN or w == "of" for w in path)
 
 
-def _bearing(read, first, last, stops, whole=True):
+def _bearing(read, first, last, stops, whole=True, own=False):
     """(worth, cue) of the cue that bears most on the thing at words `first` to `last`; (0, None).
-    `stops`: the demand is to stop it. `whole` false: it is `drug`, `treatment` and must be said to be
-    none."""
+    `stops`: the demand is to stop it. `whole` false: it is `drug` or `treatment`, which limits a thing
+    asked for when none is said to be of use, or (`own`: the claim is on the case's condition) when
+    treating as such is spoken against."""
     best, start, end = (0, None), read.words[first].start, read.words[last].end
     beside = read.low[max(0, first - 3) : first] + read.low[last + 1 : last + 2]
     halted = any(_HALTING_RE.match(w) for w in beside)
@@ -728,7 +748,11 @@ def _bearing(read, first, last, stops, whole=True):
         if cue.name == "without" and _fails_after(read, cue):  # `Y without X did not help`
             continue
         none = _said_none(read, cue, first)
-        if not whole and not none:
+        if (
+            not whole
+            and not none
+            and not (own and cue.strength > 2 and _as_such(read, first, last))
+        ):
             close = cue.start < start < cue.end or abs(first - read.word_at(cue.end)) <= 4
             if cue.name not in _NONE_CUES or not close:
                 continue
@@ -736,7 +760,7 @@ def _bearing(read, first, last, stops, whole=True):
             continue  # against stopping it: for the thing
         if cue.start < end and start < cue.end:  # within the cue's own words
             loose = 0
-            if cue.side == BEFORE and cue.start < start and not none:
+            if cue.side == BEFORE and cue.start < start and end != cue.end and not none:
                 continue
             if cue.name in _SAYS_STUDIED and end == cue.end:  # `has not been tested` is no test
                 continue
@@ -773,6 +797,17 @@ def _bearing(read, first, last, stops, whole=True):
         if worth > best[0]:
             best = (worth, cue)
     return best
+
+
+def _as_such(read, first, last):
+    """Whether `treatment` at words `first` to `last` is treatment as such: not `treatment with X`,
+    `X treatment`."""
+    after = read.low[last + 1] if last + 1 < len(read.low) else ""
+    return (
+        after not in _WITH
+        and after != "using"
+        and not any(b == first - 1 for _, b, _ in read.spots)
+    )
 
 
 def _said_none(read, cue, first):
@@ -858,14 +893,29 @@ class LimitSearch:
 
     def __init__(self, bank, index, *blueprints):
         self.bank, self.names, self.blueprints = bank, LimitNames(index), blueprints
-        self._holding, self._read, self._cases = {}, {}, {}
+        self._holding, self._read, self._cases, self._short = {}, {}, {}, {}
 
     def holding(self, phrases):
-        """The claims whose statement holds one of `phrases`."""
+        """The claims whose statement holds one of `phrases`. An abbreviation that many hold is
+        looked up as it is written: folded, ORS is the word `or`."""
         key = tuple(phrases)
         if key not in self._holding:
-            self._holding[key] = self.bank.holding("says", phrases) if phrases else set()
+            some = [p for p in key if p not in self.names.short]
+            found = self.bank.holding("says", some) if some else set()
+            for p in key:
+                if p in self.names.short:
+                    found |= self._written(p)
+            self._holding[key] = found
         return self._holding[key]
+
+    def _written(self, phrase):
+        if phrase not in self._short:
+            found = self.bank.holding("says", [phrase])
+            if len(found) * LIMIT_CHECKED > self.bank.total:
+                names = self.names.short[phrase]
+                found &= set().union(*(self.bank.written(name) for name in sorted(names)))
+            self._short[phrase] = found
+        return self._short[phrase]
 
     def read(self, n):
         if n not in self._read:
@@ -956,9 +1006,13 @@ class LimitSearch:
         plain = [p for p in plain if p.words[0].low not in _ORGANS]
         first += [p for p in plain if p.action and rare(p, 1000 if named else 100)]
         rest = [p for p in parts if thing(p) and p not in first and not p.general]
+        if first:  # `vitamin K (INR 6)`
+            rest = [p for p in rest if not p.aside]
+        if named:  # `omeprazole for the ulcer`; but `ultrasound to look for liver cancer`
+            rest = [p for p in rest if not p.condition]
         rest += [p for p in plain if not p.action and rare(p, 1000 if named else 200)]
         if not first and not rest:
-            first = [p for p in parts if thing(p) and p.general]
+            first = [p for p in parts if thing(p)]
         if not first and not rest:  # a drug that neither the list nor the bank knows
             first = [p for p in plain if p.action and not p.held]
         return first + rest
@@ -1027,10 +1081,12 @@ class LimitSearch:
         if not part.labels:
             some = dict.fromkeys(self.holding(_asked_as(part.words)), "own")
         beside = [p for p in parts if p is not part]
-        given = self._given(part, beside)
+        given, treated = self._given(part, beside), set()
         if given:
-            nothing = [(a, b) for a in ("no", "other", "any") for b in _NO_DRUG]
-            for n in self.holding(nothing):
+            none = self.holding([(a, b) for a in ("no", "other", "any") for b in _NO_DRUG])
+            treating = [x for x in ("treatment", "drug") if x in self.names.words]
+            treated = (self.holding(self.names.phrases(treating)) & case["on"]) - none
+            for n in none | treated:
                 some.setdefault(n, "none")
         telling = [
             p
@@ -1059,18 +1115,19 @@ class LimitSearch:
                 worth == LIMIT_NEAR[0][1] or (tells and worth >= _CASE_NEAR)
             ):
                 continue
-            if how == "none" and worth < _CASE_NEAR:
+            if how == "none" and worth < (LIMIT_NEAR[0][1] if n in treated else _CASE_NEAR):
                 continue
             extra = min(LIMIT_BESIDE, 2 * sum(p.weight for p in beside if n in p.held))
-            rough.append(
-                (-(worth + extra + LIMIT_NAMED[how] + 9 * strength), n, near, worth, extra)
-            )
+            promise = worth + extra + LIMIT_NAMED[how] + 9 * strength
+            rough.append((how == "none", -promise, n, near, worth, extra))
         rough.sort()
+        some, none = ([x for x in rough if x[0] == no_drug] for no_drug in (False, True))
         out = []
-        for _, n, near, worth, extra in rough[:LIMIT_LOOK]:
+        for _, _, n, near, worth, extra in some[:LIMIT_LOOK] + none[:LIMIT_LOOK_NONE]:
             read, best = self.read(n), None
             for first, last, how in self._where(read, part, labels, given):
-                bears, cue = _bearing(read, first, last, part.stops, how != "none")
+                own = worth == LIMIT_NEAR[0][1]
+                bears, cue = _bearing(read, first, last, part.stops, how != "none", own)
                 if how in ("general", "none") and bears < LIMIT_WORTH[2][0]:
                     continue
                 worth_it = (how != "none", bears, LIMIT_NAMED[how])
@@ -1103,7 +1160,8 @@ class LimitSearch:
 
     def _other_patients(self, read, n, how, worth, case, beside, telling):
         """Whether a claim from another branch speaks of other patients than the case's."""
-        if (how != "none" and worth >= _CASE_NEAR) or any(n in p.held for p in telling):
+        shares = any(n in p.held for p in telling if p.words[0].low not in _ORGANS)
+        if (how != "none" and worth >= _CASE_NEAR) or shares:
             return False
         mine = set(case["own"]) | {x for p in beside if p.condition for x in p.labels} | LIMIT_WIDE
         return any(

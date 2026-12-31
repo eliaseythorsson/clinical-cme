@@ -199,7 +199,7 @@ def test_a_test_the_list_files_under_the_disease_is_an_action(w):
         ),
         (
             "Imaging of the chest",
-            "Routine imaging of the chest is not recommended after a dry cough.",
+            "Routine imaging of the chest is not recommended before a small operation.",
             "Imaging of the knee is not recommended after a dance.",
         ),
     ],
