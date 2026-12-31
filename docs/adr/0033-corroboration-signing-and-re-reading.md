@@ -184,7 +184,8 @@ the new wording. The bank's check left out a reading of the day of the correctio
 
 - **A reading says what it was made on**: `digest`, the digest a signature and the whole-library run's mark have
   (`claim_exact`: kind, statement, source, place and addresses). The engine writes it from the claim the checker was
-  given, the audit from the claim as it was sampled or stands; never the reader. A mark tells as well.
+  given; the audit from the claim as it was sampled or, outside the sample, as it stands, unless it was changed on the
+  reading's day or later; never the reader. A mark tells as well.
 - **One rule, asked everywhere** (`claim_reading_counts`): the check, the audit, the merges, the bundle, the
   Signing view's list and `claim_uses`. With a digest: only when it is that of the claim now. Words that a change took
   out and a later one brought back are read anew, as an edit has always ended what came before it.
@@ -196,10 +197,16 @@ the new wording. The bank's check left out a reading of the day of the correctio
   what it found (#700). **No standing is lowered**: a claim that is corroborated stays so, is read again as often as one that
   is corroborated once, and the audit counts how many have no reading of their present words.
 - **The bundle has no history**, so it leaves out the agreeing readings that do not count.
-- **An older engine** cuts the field when it reads a bank, and reads the rest as before. One that merges a round's document
-  refuses a sub-topic's file that holds the field, and the document waits until it is updated, as with the mark
-  (#840); given a round that a newer one prepared, it leaves that round's readings out. From this version on a merge passes over a reading's
-  field it does not know, so the next one costs nobody that. An older `check.py` refuses the lines, so a
+- **The digest never travels in a reading's line.** An engine from before it leaves such a line out of a round's document and
+  calls the document done: a reading that disagrees would be lost and the claim stay corroborated (found by the review of
+  #949, shown with `bank_repo.py` of the version before). So the prepared round has the digests beside its readings
+  (`held_words`), and the round's document in a field of its own, `read_words`, under its checksum and only when there is
+  one; the merge puts digest and reading together as it files them, and only the bank's own files hold both in one line.
+- **An older engine** therefore reads a bank as before (it cuts the field), and otherwise waits: a document with
+  `read_words` is "what this version does not know: update the plugin", as one with `signatures` is, and a sub-topic's file that
+  holds a digest is refused to every document, as with the mark (#840). Neither is called done, so both are merged
+  once the plugin is updated. A round that a newer engine prepared and an older one saves is filed without digests, by the day. From this
+  version on a merge passes over a reading's field it does not know in the bank's file. An older `check.py` refuses the lines, so a
   bank with a check of its own takes the new one right after the engine is merged.
 - **A publisher's notice is named in the locator**: `<place>, with the publisher's correction, <notice>`, the notice as
   `pmid:`, `doi:` or the journal's year;volume:page. The reader reads both and agrees when the claim says what the

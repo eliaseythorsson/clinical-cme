@@ -5,13 +5,17 @@ place that counts readings asks claim_reading_counts. And the two forms of a loc
 correction named, and a value that departs from print on purpose. Widgets only."""
 
 import json
+import os
+import shutil
+import subprocess
+import sys
 
 import pytest
 
 from examples import cme
 from test_claims_format import claim
 from test_claims_readings import CLINICIANS, R1, R2, R3, act, bank_of, reading, rec, sign
-from test_own_bank import out_doc
+from test_own_bank import REPO, SCRIPT, GitHub, out_doc
 
 CHANGED = "2026-12-14"
 OLD = dict(claim("c1"), statement="A widget has 3 teeth.", origin="library")
@@ -226,26 +230,158 @@ def files_of(c, *readings):
     }
 
 
+def carried(*readings, **more):
+    """A round's document with these readings: what each was made on beside the lines, never in one."""
+    words = {r["claim"]: r["digest"] for r in readings if "digest" in r}
+    lines = [{k: v for k, v in r.items() if k != "digest"} for r in readings]
+    return out_doc(readings=lines, **dict({"read_words": words} if words else {}, **more))
+
+
 def test_a_rounds_document_counts_as_the_bank_does():
     for r, standing in ((of(OLD), "checked"), (of(NEW), "corroborated")):
         files = files_of(NEW)
-        texts, counts = cme.bank_merge(files, out_doc(readings=[r]))
+        texts, counts = cme.bank_merge(files, carried(r))
         assert counts["readings"] == 1 and counts["refused"] == 0
-        assert json.loads(texts[cme.bank_readings_path("RHEUM-01b")]) == r
+        assert json.loads(texts[cme.bank_readings_path("RHEUM-01b")]) == r  # together in the bank
         after = json.loads({**files, **texts}[cme.bank_path("RHEUM-01b")])
         assert after["standing"] == standing
 
 
 def test_a_document_is_merged_beside_a_reading_with_a_field_of_a_newer_version():
     newer = dict(reading("c1", R1), widget="blue")
-    texts, counts = cme.bank_merge(files_of(OLD, newer), out_doc(readings=[of(OLD, R2)]))
+    texts, counts = cme.bank_merge(files_of(OLD, newer), carried(of(OLD, R2)))
     lines = texts[cme.bank_readings_path("RHEUM-01b")].splitlines()
     assert counts["readings"] == 1 and json.loads(lines[0]) == newer  # its line as it was
-    again = out_doc(readings=[of(OLD, R1)])
+    again = carried(of(OLD, R1))
     assert cme.bank_merge(files_of(OLD, newer), again)[1]["passed_over"] == 1
     broken = files_of(OLD, dict(reading(), round="anna"))
     with pytest.raises(cme.BankFileRefused):
-        cme.bank_merge(broken, out_doc(readings=[of(OLD, R2)]))
+        cme.bank_merge(broken, carried(of(OLD, R2)))
+
+
+def test_the_words_are_under_the_documents_sum_and_in_form():
+    doc = carried(of(OLD))
+    assert cme.bank_out_problem(doc) is None and doc["read_words"] == {"c1": cme.claim_exact(OLD)}
+    other = dict(doc, read_words={"c1": cme.claim_exact(NEW)})
+    assert "changed since it was written" in cme.bank_out_problem(other)
+    assert "changed since" in cme.bank_out_problem(
+        {k: v for k, v in doc.items() if k != "read_words"}
+    )
+    for bad in ([], {"c1": "x"}, {"c1": None}, "a" * 32):
+        worse = out_doc(readings=[reading()], read_words=bad)
+        assert cme.bank_out_problem(worse) == "not in form"
+    plain = out_doc(readings=[reading()])  # one of an engine from before them sums as it did
+    assert "read_words" not in plain and cme.bank_out_problem(plain) is None
+
+
+@pytest.mark.parametrize("words", [None, [], {}, {"c1": None}, {"c1": "x"}, {"c1": {}}])
+def test_a_round_prepared_before_the_words_were_kept_is_saved_with_its_readings_as_they_are(
+    tmp_path, words
+):
+    part = {"claims": [], "readings": [reading(verdict="disagree")]}
+    if words is not None:
+        part["held_words"] = words
+    held = {"v": 1, "key": "k", "parts": {cme.SEALED_FILES[0]: part}}
+    (tmp_path / cme.ROUND_CLAIMS_FILE).write_text(json.dumps(held))
+    (tmp_path / cme.PLAN_FILE).write_text(json.dumps({"prepared": {"used": True, "claims": "k"}}))
+    st = {"config": {"claims_first": True, "claims_bank": "page"}}
+    rnd = {"items": [{"type": "mcq"}]}
+    doc = cme.round_submission(str(tmp_path), st, rnd, "2026-11-03T08:15:00Z")
+    assert doc["readings"] == part["readings"] and "read_words" not in doc
+    assert cme.bank_out_problem(cme.bank_leave({}, doc)[1]) is None
+
+
+# An engine from before #906, as far as it meets what a newer one wrote: this one's files with the three
+# places put back that decide it (the document's fields, a reading's, and a readings file read whole).
+# Run against main's own copy of the day too, by hand (the pull request says so).
+BEFORE = {
+    "bank_merge.py": [
+        (
+            "BANK_OUT_IF_HELD = (BANK_OUT_SIGNATURES, BANK_OUT_WORDS)",
+            "BANK_OUT_IF_HELD = (BANK_OUT_SIGNATURES,)",
+        ),
+        ("bank_text_known(read_text, claim_reading_known), point", "read_text, point"),
+    ],
+    "claims_format.py": [
+        (
+            'CLAIM_READING_OPTIONAL = ("says", "same_as", CLAIM_READING_DIGEST)',
+            'CLAIM_READING_OPTIONAL = ("says", "same_as")',
+        ),
+    ],
+}
+
+
+@pytest.fixture
+def two_versions(tmp_path):
+    """`add(who, doc)`: what bank_repo.py `add` of the "old" or the "new" engine prints for the work
+    folder with this document in it, and the ids it calls done; and the repository."""
+    hub, work = GitHub(tmp_path), tmp_path / "w"
+    (work / "claims_bank" / "out").mkdir(parents=True)
+    old = tmp_path / "old"
+    shutil.copytree(os.path.dirname(SCRIPT), str(old), ignore=shutil.ignore_patterns("__pycache__"))
+    for name, changes in BEFORE.items():
+        path = old / "cme_engine" / name
+        text = path.read_text(encoding="utf-8")
+        for now, then in changes:
+            assert text.count(now) == 1, now
+            text = text.replace(now, then)
+        path.write_text(text, encoding="utf-8")
+
+    def add(who, doc):
+        (work / "claims_bank" / "out" / "d.json").write_text(json.dumps(doc))
+        script = {"old": str(old / "bank_repo.py"), "new": SCRIPT}[who]
+        done = subprocess.run(
+            [sys.executable, script, "add", "--repo", REPO, "--work", str(work)],
+            env=hub.env,
+            capture_output=True,
+            text=True,
+        )
+        assert "Traceback" not in done.stderr, done.stderr
+        sent = json.loads((work / "claims_bank" / "sent.json").read_text())
+        return json.loads(done.stdout), list(sent["done"])
+
+    return hub, add
+
+
+def test_an_older_install_leaves_a_disagreeing_reading_waiting_and_never_calls_it_done(
+    two_versions,
+):
+    """The review of #949: with the digest in the line, an install one version behind left the line out,
+    called the document done, and the claim stayed corroborated for good."""
+    hub, add = two_versions
+    file, readings = cme.bank_path("RHEUM-01b"), cme.bank_readings_path("RHEUM-01b")
+    c = dict(OLD, standing="corroborated")
+    hub.push({file: cme.claim_line(c) + "\n"})
+    r = of(c, "0123456789abcdef", "disagree")
+    inside = out_doc(readings=[r])  # what the stand-in is held to: it does lose such a line
+    said, done = add("old", inside)
+    assert (said["ok"], said["merged"], said["refused"], done) == (True, 1, 1, [inside["id"]])
+    os.remove(str(hub.root / "w" / "claims_bank" / "sent.json"))
+
+    doc = carried(r)
+    said, done = add("old", doc)
+    assert (said["ok"], said["merged"], said["left"], done) == (False, 0, 1, [])
+    assert hub.rows(file)[0]["standing"] == "corroborated" and hub.rows(readings) == []
+    said, done = add("new", doc)  # the plugin is updated: it was there all the time
+    assert (said["ok"], said["merged"], said["readings"], done) == (True, 1, 1, [doc["id"]])
+    assert hub.rows(file)[0]["standing"] == "contested" and hub.rows(readings) == [r]
+
+
+def test_an_older_install_waits_too_where_the_banks_file_holds_a_digest(two_versions):
+    hub, add = two_versions
+    readings = cme.bank_readings_path("RHEUM-01b")
+    c = dict(OLD, standing="corroborated")
+    held = of(c, R2)
+    hub.push(
+        {cme.bank_path("RHEUM-01b"): cme.claim_line(c) + "\n", readings: json.dumps(held) + "\n"}
+    )
+    plain = reading(rnd="0123456789abcdef", verdict="disagree")  # as an older engine saves it
+    doc = out_doc(readings=[plain])
+    said, done = add("old", doc)
+    assert (said["ok"], said["left"], done) == (False, 1, []) and hub.rows(readings) == [held]
+    said, done = add("new", doc)
+    assert said["ok"] and hub.rows(readings) == [held, plain]
+    assert hub.rows(cme.bank_path("RHEUM-01b"))[0]["standing"] == "contested"
 
 
 def test_the_bundle_leaves_out_with_the_history_the_agreement_it_would_hide(tmp_path):

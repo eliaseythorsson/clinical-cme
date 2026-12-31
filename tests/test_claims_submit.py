@@ -435,11 +435,12 @@ def test_a_part_with_claims_and_no_readings_and_one_with_readings_and_no_claims_
         bank_claim(BANK_Q)
     )  # and what it said, for a reading at the close (#906)
     assert own["parts"][reads]["held_words"] == {BANK_Q: exact}
+    assert "digest" not in own["parts"][reads]["readings"][0]
     new_session(nxt)
     r, out = save(nxt)
     doc = assert_holds_only(nxt, r, "ALPHA", claims=n, readings=1)
     assert doc["readings"][0]["claim"] == BANK_Q and doc["readings"][0]["verdict"] == "agree"
-    assert doc["readings"][0]["digest"] == exact
+    assert doc["read_words"] == {BANK_Q: exact} and "digest" not in doc["readings"][0]
     assert out["for_bank"]["claims"] == n and out["for_bank"]["readings"] == 1
 
 

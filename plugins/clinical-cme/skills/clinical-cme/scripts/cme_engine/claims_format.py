@@ -1352,7 +1352,9 @@ def read_bank_file(text, points=None, point=None, submission=False, subjects=Non
 #
 # A reading counts only for the words it was made on (#906). CLAIM_READING_DIGEST says which: the
 # digest of all that the claim then said (claim_exact), written by the engine or the tool that takes
-# the reading, never by the reader. One from before the field, or from an older engine, has none, and
+# the reading, never by the reader, and only in the bank's own files: a round's document has the digests
+# beside its readings (bank_merge.py, BANK_OUT_WORDS), so that an engine from before them leaves the
+# document waiting and does not drop the lines. One from before the field, or from an older engine, has none, and
 # its day tells: a claim that was never changed has had one wording, and any reading is of it; of a
 # changed one it counts when it is dated after the latest change (claim_reading_counts, the one place
 # that says so: the check, the tools and the rounds all ask it).
@@ -1381,6 +1383,11 @@ def claim_exact(claim):
     or a signature was made on. A claim changed in any way has another."""
     said = json.dumps([claim.get(k) for k in CLAIM_EXACT], sort_keys=True)
     return hashlib.sha256(said.encode("utf-8")).hexdigest()[:32]
+
+
+def claim_digest_ok(value):
+    """Whether `value` has the form of such a digest."""
+    return isinstance(value, str) and bool(CLAIM_MARK_RE.match(value))
 
 
 def claim_reading_counts(claim, reading):
@@ -1425,16 +1432,14 @@ def claim_reading_problems(reading, points=None, claim=None, own=False):
                 "%s: the bank's own, written by the whole-library run's filing alone"
                 % CLAIM_READING_MARK
             )
-        elif not (isinstance(mark, str) and CLAIM_MARK_RE.match(mark)):
+        elif not claim_digest_ok(mark):
             out.append("%s: 32 hex digits" % CLAIM_READING_MARK)
         elif reading.get("verdict") != "agree":
             out.append("%s: only on a reading that agrees" % CLAIM_READING_MARK)
         elif isinstance(claim, dict) and claim.get("origin") != "library":
             out.append("%s: only on a claim from the library" % CLAIM_READING_MARK)
-    if CLAIM_READING_DIGEST in reading:
-        digest = reading[CLAIM_READING_DIGEST]
-        if not (isinstance(digest, str) and CLAIM_MARK_RE.match(digest)):
-            out.append("%s: 32 hex digits, of what the claim said" % CLAIM_READING_DIGEST)
+    if CLAIM_READING_DIGEST in reading and not claim_digest_ok(reading[CLAIM_READING_DIGEST]):
+        out.append("%s: 32 hex digits, of what the claim said" % CLAIM_READING_DIGEST)
     missing = [f for f in CLAIM_READING_FIELDS if f not in reading]
     if missing:
         out.append("missing: %s" % ", ".join(missing))

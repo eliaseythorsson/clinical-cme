@@ -30,14 +30,12 @@ from .claims_format import (
     CLAIM_KEY_ONLY_WHY,
     CLAIM_OPTIONAL,
     CLAIM_POINT_RE,
-    CLAIM_READING_DIGEST,
     CLAIM_STATEMENT_MAX,
     CLAIM_SUBJECTS_MAX,
     CLAIM_UNSETTLED_WHY,
     CLAIMS_LIVE,
     bank_points,
     claim_card_waits,
-    claim_exact,
     claim_expert,
     claim_figures,
     claim_line,
@@ -1854,7 +1852,8 @@ def checks_submission(folder, today, parts, points=None, rnd=None):
 
 def checks_readings(folder, today, rnd, parts, points=None, helpers=True, forms=None):
     """(readings, counts) of the bank claims this round read again: the readings in the bank's
-    format, each claim once (the part that read it first), and `written`, `agree`, `disagree`,
+    format, each claim once (the part that read it first; without the digest of its words, which travels
+    beside the lines: prepared.py, `held_words`), and `written`, `agree`, `disagree`,
     `unreachable` (no reading) and `out_of_form`. `points`: as `claim_problems` takes them
     (default: the default blueprint's). `parts`: as `checks_submission` takes it, here the ids of
     the bank claims whose reading is written and that the part's checker had on its list."""
@@ -1886,7 +1885,6 @@ def checks_readings(folder, today, rnd, parts, points=None, helpers=True, forms=
                 "round": rnd,
                 "date": iso(today),
                 "verdict": "agree" if v["verdict"] == "confirmed" else "disagree",
-                CLAIM_READING_DIGEST: claim_exact(bank[cid]),  # what the checker's list said (#906)
             }
             if reading["verdict"] == "disagree":
                 says = " ".join(str(v.get("says") or "").split())

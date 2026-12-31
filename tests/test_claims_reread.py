@@ -349,6 +349,7 @@ def test_each_bank_claim_read_becomes_a_reading_the_bank_takes(on):
     lines = [
         json.loads(x) for x in read(os.path.dirname(path), os.path.basename(path)).splitlines()
     ]
+    # what each said is beside the lines, never in one (#906: an older engine would drop the line)
     assert lines == [
         {
             "claim": a,
@@ -356,7 +357,6 @@ def test_each_bank_claim_read_becomes_a_reading_the_bank_takes(on):
             "round": rnd,
             "date": DAY,
             "verdict": "agree",
-            "digest": cme.claim_exact(rows[0]),  # what its checker was given (#906)
         },
         {
             "claim": b,
@@ -365,7 +365,6 @@ def test_each_bank_claim_read_becomes_a_reading_the_bank_takes(on):
             "date": DAY,
             "verdict": "disagree",
             "says": "the page says so for most widgets",
-            "digest": cme.claim_exact(rows[1]),
         },
     ]
     assert secret not in read(os.path.dirname(path), os.path.basename(path))
