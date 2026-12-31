@@ -19,7 +19,8 @@ import re
 #   side      where the thing it limits stands: BEFORE it (`X is not needed`), AFTER it (`avoid X`), EITHER
 #   reach     how many words may stand between the two
 #   words     the first words of the cue
-#   then      what has to follow the first word (a regular expression), if anything
+#   then      what has to follow the first word (a regular expression), if anything; with a group
+#             `at`, the cue is only from there (`suggests X over Y`: Y is limited, not X)
 #   given     what stands before the first word, if that decides: one of these words, or, after a `!`,
 #             none of them (`did not lower` tells a result, `do not lower` an instruction)
 #
@@ -429,6 +430,7 @@ CUES = (
         r" (?:the |a |any )?(?:routine(?:ly)?|use|using|giving|adding|offering|starting|regular"
         r"|prophylactic|empirical)\b",
     ),
+    ("against", 3, AFTER, 8, "oppose opposes opposed discourage discourages", ""),
     ("unnecessary", 3, AFTER, 4, _UNNEEDED, _NEXT, _SAID_OF_IT),
     ("unnecessary", 3, BEFORE, 12, _UNNEEDED, ""),
     ("failed to", 3, BEFORE, 12, "fail fails failed", r" to\b"),
@@ -542,6 +544,19 @@ CUES = (
         2,
         AFTER,
         5,
+        "suggest suggests recommend recommends prefer prefers favour favours favor favors advise"
+        " advises",
+        r"(?: [\w'/-]+){1,7}? (?P<at>over|rather than|instead of)\b"
+        r"(?! (?:the )?(?:\d|a |time|course|weeks?|days?))",
+    ),
+    ("preferred over", 2, AFTER, 5, "prefer prefers", r"(?: [\w'/-]+){1,6}? (?P<at>to)\b"),
+    ("preferred over", 1, AFTER, 5, "advantage advantages", r" over\b"),
+    ("other than", 1, AFTER, 2, "other", r" than\b"),
+    (
+        "preferred over",
+        2,
+        AFTER,
+        5,
         "recommended suggested advised chosen used",
         r"(?: [\w-]+){0,2}? (?:over|in preference to)\b(?! (?:the )?(?:\d|a |time|course|weeks?|days?))",
     ),
@@ -580,7 +595,7 @@ CUES = (
         8,
         "less",
         r" (?:effective|accurate|sensitive|useful|reliable|suitable|well|preferred|specific"
-        r"|favou?rable|benefit)\b",
+        r"|favou?rable|benefit|likely to (?:help|work|succeed|benefit|respond|be effective))\b",
     ),
     ("avoid", 2, AFTER, 8, "avoid avoiding avoids", ""),
     ("avoid", 2, AFTER, 8, "avoidance", r" of\b"),
@@ -670,11 +685,11 @@ CUES = (
         10,
         "poor poorly",
         r" (?:[\w-]+ )?(?:predict\w*|sensitivity|specificity|accuracy|marker|guide|test|threshold"
-        r"|measure|correlat\w*|agreement|yield)\b",
+        r"|measure|correlat\w*|agreement|yield|understood|defined|studied|characteri[sz]ed)\b",
     ),
     ("stopped", 2, AFTER, 5, "stop withhold discontinue", ""),
     ("stopped", 2, AFTER, 5, "stopping withholding discontinuing", "", _AFTER_IT),
-    ("stopped", 2, BEFORE, 8, "stopped withheld discontinued withdrawn", ""),
+    ("stopped", 2, BEFORE, 8, "stopped withheld discontinued withdrawn paused interrupted", ""),
     # allowed, and no more
     (
         "second line",
@@ -746,6 +761,7 @@ CUES = (
         + r"(?:risks?|mortality|bleeding|deaths?|infections?|adverse|complications?|toxicity"
         r"|events|harm)\b",
     ),
+    ("raises the risk", 1, BEFORE, 8, "add adds added", r" to the (?:[\w-]+ )?(?:risk|harm)\b"),
     (
         "worsens",
         1,
@@ -759,7 +775,7 @@ CUES = (
 
 _CUE_WORD_RE = re.compile(r"[a-z]+(?:['-][a-z]+)*")
 _CUE_BREAK_RE = re.compile(
-    r"[.;:](?=\s|$)|\(|\b(?:but|whereas|although|though|while|however|yet)\b"
+    r"[.;:](?=\s|$)|\(|, (?:and|so) |\b(?:but|whereas|although|though|while|however|yet)\b"
 )
 _CONDITION_RE = re.compile(r"\b(?:if|when|once|unless|where|whenever)\b")
 _OF_WHOM_RE = re.compile(
@@ -839,6 +855,8 @@ def cues_of(text):
                 if not follows:
                     continue
                 stop = follows.end()
+                if "at" in then.groupindex:
+                    at = follows.start("at")
             if not strength or turned or name in _READ_WHOLE:
                 free = stop
             if (

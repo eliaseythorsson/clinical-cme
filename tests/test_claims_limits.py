@@ -311,6 +311,12 @@ Patients gain nothing from {}.
 {} is measured in hospital. It is not needed at home.
 The evidence is too thin to make a recommendation on {}.
 No {} is of proven benefit.
+The guidelines strongly oppose {}.
+The society suggests rest over {}.
+The society prefers rest to {} in the old.
+{} is less likely to succeed in the old.
+A drug other than {} should be used.
+Rest is used when the fever lasts, and {} is not recommended.
 """.strip().split("\n")
 
 NOT_LIMITING = """
@@ -337,6 +343,8 @@ The benefits of {} outweigh the risk of a rash.
 {} is recommended over rest.
 {} is more effective than rest.
 A scan is suggested against when {} is high.
+The society suggests {} over rest.
+The society prefers {} to rest in the old.
 """.strip().split("\n")
 
 
