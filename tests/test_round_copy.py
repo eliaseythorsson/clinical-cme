@@ -261,6 +261,46 @@ def test_a_prompt_that_is_not_plainly_note_and_words_is_typed(raw):
     assert COPIES.written(raw) is None
 
 
+def block(tag, length, place, clock=False):
+    return {"tag": tag, "length": length, "place": place, "clock": clock}
+
+
+INNER = len(NOTE) - len("<system-reminder></system-reminder>\n")
+
+
+@pytest.mark.parametrize(
+    "raw, each",
+    [
+        (
+            NOTE + "<note>x</note>\nB <file-list>a.pdf</file-list> sure\n" + NOTE,
+            [
+                block("system-reminder", INNER, "before", True),
+                block("note", 1, "before"),
+                block("file-list", 5, "inside"),
+                block("system-reminder", INNER, "after", True),
+            ],
+        ),
+        (NOTE, [block("system-reminder", INNER, "alone", True)]),
+        ("B sure <jonsson> yes", [block(None, 0, "inside")]),  # typed, perhaps: never named
+        ("B sure </jonsson>", [block(None, 0, "after")]),
+        (
+            "<Anna id='08:10'>12</Anna>B <anna1>3</anna1>",
+            [block(None, 2, "before"), block(None, 1, "after")],
+        ),
+        ("<outer>a<inner>bc</inner></outer> B", [block("outer", 25 - 7, "before")]),
+    ],
+)
+def test_the_form_of_the_apps_notes_is_told_without_a_word_of_them(raw, each):
+    assert COPIES.written(raw) is None
+    assert COPIES.shape(raw) == {"blocks": len(each), "each": each}
+
+
+def test_the_form_of_very_many_blocks_is_bounded_and_none_without_a_block():
+    told = COPIES.shape("<note>x</note>" * 5000)
+    assert told["blocks"] == 5000 and len(told["each"]) == 20
+    assert COPIES.shape("words") is None and COPIES.shape(None) is None
+
+
 # ---------------------------------------------------------------- the round
 
 
@@ -479,6 +519,47 @@ def test_a_second_message_of_the_learners_is_never_left_out_without_a_word(t, ch
     assert not any("learner" in n for n in chatting.names())
 
 
+def test_a_message_refused_for_the_apps_notes_leaves_their_form_and_the_close_prints_it(
+    t, chatting
+):
+    to_feedback(t, chatting)
+    t.turn("--sent", input=FEEDBACK)
+    t.turn()
+    chatting.learner(REFLECTION, "08:20", note=NOTE + "<attached>secret.pdf</attached>\n")
+    r = t.turn("--label", "reflection", "--as-sent", ok=False)
+    assert "the copy is not whole, or holds more than the message. Nothing was filed" in r.stdout
+    assert "attached" not in r.stdout
+    form = {
+        "blocks": 2,
+        "each": [
+            block("system-reminder", INNER, "before", True),
+            block("attached", 10, "before"),
+        ],
+    }
+    assert copies(t)["notes"] == [form]
+    t.turn("--label", "reflection", input=REFLECTION)
+    assert copies(t)["notes"] == [form]  # kept when the next message is counted
+    fill_reflection(t)
+    closed = t.turn("--at", at("08:21"))
+    assert closed["next"]["result"]["app_notes"] == (
+        "tagged blocks in a message that was typed for them, form only: 2 (system-reminder, %d "
+        "characters, before, a clock time; attached, 10 characters, before, no clock time)" % INNER
+    )
+    assert "app_notes" not in json.dumps(closed["next"].get("say") or [])
+    assert "secret" not in log(t, "times.json")
+    usage = t.read_json("publish", "data", "state.json")["sessions"][-1]["usage"]
+    assert set(usage["engine"]["copies"]) <= {"as_sent", "typed", "mended"}  # an older engine's
+
+
+def test_a_copy_refused_for_another_reason_leaves_no_form(t, chatting):
+    to_feedback(t, chatting)
+    t.turn("--sent", "--as-sent", ok=False)
+    assert "notes" not in copies(t)
+    t.turn("--sent", input=FEEDBACK)
+    closing = t.turn()
+    assert "app_notes" not in json.dumps(closing)
+
+
 def test_two_messages_typed_together_are_filed_without_a_warning(t, chatting):
     to_feedback(t, chatting)
     t.turn("--sent", input=FEEDBACK)
@@ -489,7 +570,9 @@ def test_two_messages_typed_together_are_filed_without_a_warning(t, chatting):
     assert not any("were kept" in x for x in out["next"].get("fix") or [])
 
 
-@pytest.mark.parametrize("bad", [5, [], {"same": 7, "typed": "x"}, {"same": [1], "typed": None}])
+@pytest.mark.parametrize(
+    "bad", [5, [], {"same": 7, "typed": "x"}, {"same": [1], "typed": None}, {"notes": 3}]
+)
 def test_damaged_counts_in_the_rounds_times_stop_nothing(t, chatting, bad):
     to_feedback(t, chatting)
     doc = t.read_json("times.json")

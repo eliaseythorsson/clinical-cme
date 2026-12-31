@@ -178,9 +178,27 @@ ENGINE_INVERSIONS = [
     ),
     (
         "engine: a refusal keeps the trust",
-        "        note(E, args.work, lost=kind)\n",
+        "        note(E, args.work, lost=kind, notes=notes)\n",
         "",
     ),
+    (
+        "engine: the form of the notes not kept",
+        "lost=kind, notes=notes)",
+        "lost=kind)",
+    ),
+    (
+        "engine: the form of the notes lost at the next count",
+        '        out["notes"] = doc["notes"]\n',
+        "        pass\n",
+    ),
+    (
+        "engine: a tag without its pair named",
+        "spans += [(m.start(), m.end(), None,",
+        "spans += [(m.start(), m.end(), m.group(),",
+    ),
+    ("engine: any tag's name kept", " and NAME_RE.match(name) else None", " else None"),
+    ("engine: a block inside another counted", "        if span[0] >= end:", "        if True:"),
+    ("engine: any number of blocks described", "blocks[:SHAPES]", "blocks"),
     (
         "engine: a typed text that differs proves the copies",
         "        same = len(pool) == 1 and normal(message) == normal(texts[0])",

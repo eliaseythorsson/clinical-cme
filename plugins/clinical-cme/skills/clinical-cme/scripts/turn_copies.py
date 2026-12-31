@@ -43,6 +43,9 @@ NOTE_RE = re.compile(r"\A<system-reminder(?: [^<>]*)?>([^<]{1,400})</system-remi
 CLOCK_RE = re.compile(r"\b\d{1,2}[:.]\d{2}\b")
 TAG_RE = re.compile(r"</?[A-Za-z][\w-]{2,}(?: [^<>]*)?>")
 
+NAME_RE = re.compile(r"[a-z]+(?:[-_][a-z]+)*\Z")  # a tag's name that is kept (`shape`)
+SHAPES = 20  # blocks of one prompt described; the rest are only counted
+
 AT_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\Z")
 
 GRAM = 4  # words in a row
@@ -200,6 +203,67 @@ def written(prompt):
     return None if not prompt or not prompt.strip() or TAG_RE.search(prompt) else prompt
 
 
+@quiet
+def shape(prompt):
+    """The form of the app's notes in a prompt that `written` refused, and never a word of it (#705):
+    {"blocks": how many, "each": [{"tag", "length", "place", "clock"}]}; None without any. `tag` is
+    None unless it is a plain word that opens and closes the block, so that a lone tag, which the
+    learner may have typed, is counted and not named. `length`: the characters between its tags."""
+    opened, spans = {}, []  # (start, end, tag, where its content starts and ends)
+    for m in TAG_RE.finditer(prompt):
+        name = re.match(r"</?([\w-]+)", m.group()).group(1)
+        if not m.group().startswith("</"):
+            opened.setdefault(name, []).append(m)
+        elif opened.get(name):
+            first = opened[name].pop()
+            tag = name if len(name) <= 40 and NAME_RE.match(name) else None
+            spans.append((first.start(), m.end(), tag, first.end(), m.start()))
+        else:
+            spans.append((m.start(), m.end(), None, m.end(), m.end()))
+    spans += [(m.start(), m.end(), None, m.end(), m.end()) for ms in opened.values() for m in ms]
+    blocks, words, end = [], [], 0  # words[i]: is there text of the learner's just before block i
+    for span in sorted(spans):
+        if span[0] >= end:  # one inside another is a part of it
+            words.append(bool(prompt[end : span[0]].strip()))
+            blocks.append(span)
+            end = span[1]
+    if not blocks:
+        return None
+    words.append(bool(prompt[end:].strip()))
+    first, last = (
+        (words.index(True), len(words) - words[::-1].index(True)) if any(words) else (0, 0)
+    )
+    each = []
+    for i, (_, _, tag, a, b) in enumerate(blocks[:SHAPES]):
+        place = "before" if i < first else "after" if i >= last - 1 else "inside"
+        each.append(
+            {
+                "tag": tag,
+                "length": b - a,
+                "place": place if any(words) else "alone",
+                "clock": bool(CLOCK_RE.search(prompt, a, b)),
+            }
+        )
+    return {"blocks": len(blocks), "each": each}
+
+
+@quiet
+def notes_line(E, work):
+    """One line for the close: the form of the notes for which a copy was refused; None without any."""
+    told = []
+    for s in noted(E, work).get("notes") or ():
+        each = [
+            "%s, %d characters, %s, %s clock time"
+            % (b["tag"] or "unnamed", b["length"], b["place"], "a" if b["clock"] else "no")
+            for b in s["each"]
+        ]
+        told.append("%d (%s)" % (s["blocks"], "; ".join(each)))
+    if told:
+        return "tagged blocks in a message that was typed for them, form only: " + ", then ".join(
+            told
+        )
+
+
 def this_turn(entries, kind):
     """The copies of `kind` since the last turn ended (a `reply` marks its end)."""
     ends = [i for i, e in enumerate(entries) if e["kind"] == "reply"]
@@ -259,7 +323,9 @@ def awaits(E, work, ph):
 
 def noted(E, work):
     """times.json's `copies`: `same`, the kinds whose copies were found word for word this round, and
-    how many messages were filed `as_sent`, `typed` and `mended`."""
+    how many messages were filed `as_sent`, `typed` and `mended`; `notes`, the `shape` of each prompt
+    refused for the app's notes. That one stays in times.json: an older engine would not take it in a
+    session's usage."""
     doc = E.read_times(work).get("copies")
     doc = doc if isinstance(doc, dict) else {}
     out = {k: v for k, v in doc.items() if type(v) is int and k != "same"}
@@ -267,11 +333,14 @@ def noted(E, work):
         out["same"] = [k for k in ("learner", "sent") if k in doc["same"]]
     if not out.get("same"):
         out.pop("same", None)
+    out.pop("notes", None)
+    if isinstance(doc.get("notes"), list) and doc["notes"]:
+        out["notes"] = doc["notes"]
     return out
 
 
 @quiet
-def note(E, work, count=None, same=None, lost=None):
+def note(E, work, count=None, same=None, lost=None, notes=None):
     doc = E.read_times(work)
     if not doc.get("session") or not (count or same or lost):
         return
@@ -281,6 +350,8 @@ def note(E, work, count=None, same=None, lost=None):
     if same or lost:
         kinds = set(here.get("same") or ()) - {lost}
         here["same"] = sorted(kinds | ({same} if same else set()))
+    if notes:
+        here["notes"] = (here.get("notes") or []) + [notes]
     E.save_json(doc, os.path.join(work, E.TIMES_FILE))
 
 
@@ -311,7 +382,7 @@ def take(E, args, ph, entries):
     kind = "learner" if args.label else "sent"
     pool = [e for e in entries if e["kind"] == kind]  # an earlier turn's too: none is left out
     text = text_of(pool[0]) if len(pool) == 1 else None
-    why = None
+    why = notes = None
     if kind not in (noted(E, args.work).get("same") or ()):
         why = "no copy has been compared with a typed text yet in this round"
     elif not this_turn(entries, kind):
@@ -320,6 +391,7 @@ def take(E, args, ph, entries):
         why = "%d messages were kept that are not filed, and which is meant is not sure" % len(pool)
     elif not text or not text.strip():
         why = "the copy is not whole, or holds more than the message"
+        notes = shape(pool[0]["text"]) if kind == "learner" else None
     elif kind == "sent" and ph["phase"] in (T.STAGE2, T.QFEEDBACK, T.FEEDBACK, T.MARKING):
         test = known(E, args.work, ph["phase"])
         if ask_typed(E, args.work, ph["phase"]) or not test or not test(text):
@@ -327,7 +399,7 @@ def take(E, args, ph, entries):
     elif kind == "sent" and ask_typed(E, args.work, ph["phase"]):
         why = "the reply to a dispute is always typed"
     if why:
-        note(E, args.work, lost=kind)
+        note(E, args.work, lost=kind, notes=notes)
         E.die(
             "--as-sent: %s. Nothing was filed: give the message on standard input, exactly as %s, to "
             "`turn %s`"
