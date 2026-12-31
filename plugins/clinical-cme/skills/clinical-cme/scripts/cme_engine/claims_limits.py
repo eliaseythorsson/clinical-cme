@@ -639,8 +639,6 @@ _KINDS_OF = _set_of(
     "specific effective particular available approved licensed proven known curative"
 )
 _SAYS_STUDIED = ("not shown", "no such")
-# said for a demand to stop it, not against
-_FOR_STOPPING = ("stopped", "left out", "held back", "avoided", "contraindicated")
 _HALTING_RE = re.compile(
     r"(?:stop|discontinu|withh|withdraw|interrupt|cessation|omit|omission|paus|taper|holding)"
 )
@@ -800,7 +798,7 @@ def _bearing(read, first, last, stops, whole=True, own=False):
     for cue in read.cues:
         if cue.turned != stops and not (halted and not cue.turned):
             continue
-        if stops and cue.name in _FOR_STOPPING:
+        if stops and cue.name == "stopped":  # that it is stopped is no word against stopping it
             continue
         if cue.name == "without" and _fails_after(read, cue):  # `Y without X did not help`
             continue

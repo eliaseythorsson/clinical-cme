@@ -455,6 +455,10 @@ A drug other than {} should be used.
 Rest is used when the fever lasts, and {} is not recommended.
 {} needs no routine monitoring.
 {} helps little in the first days.
+Treating it with {} is not recommended.
+Treatment with {} is not recommended.
+The case for {} is not proven.
+It is not recommended to give {}.
 """.strip().split("\n")
 
 NOT_LIMITING = """
@@ -483,6 +487,19 @@ The benefits of {} outweigh the risk of a rash.
 A scan is suggested against when {} is high.
 The society suggests {} over rest.
 The society prefers {} to rest in the old.
+A scan for {} is not needed.
+A man with {} is not given a scan.
+After four days of {} a scan is not needed.
+After rest or {} a scan is not needed.
+In those who are {} a scan is not needed.
+To find {} a scan is not needed.
+Avoid it and give {}.
+Do not delay {}.
+Do not postpone {} for a scan.
+Limited data suggest that {} helps.
+Instead of rest, {} is given.
+It is not recommended to hide {}.
+A scan does not in {} change the outcome.
 """.strip().split("\n")
 
 
@@ -491,7 +508,8 @@ def names(rows):
     ends = ("ol", "en", "ar", "ux", "im", "av")
     out = []
     for i, text in enumerate(rows):
-        name = "%sr%s%s" % ("bdfgklmnprst"[i % 12] + "aeiou"[i // 12], "ei"[i // 60], ends[i % 6])
+        vowel = "aeiou"[i // 12 % 5]
+        name = "%s%sr%s%s" % ("bdfgklmnprst"[i % 12], vowel, "ei"[i // 60], ends[i % 6])
         said = text.format(name)
         out.append((said[0].upper() + said[1:], name))
     return out
@@ -521,6 +539,20 @@ def test_what_speaks_for_an_action_or_of_another_limits_nothing(w):
     assert wrong == []
 
 
+def test_a_thing_among_others_is_told_from_what_it_comes_with(w):
+    subjects = dict(SUBJECTS, dranol={}, warmol={"also": ["after warmol"]})
+    rows = [
+        say("on", "On dranol torvin needs no routine monitoring.", point=OWN),
+        say("after", "After warmol a scan is not needed.", point=OWN),
+        say("tested", "Rest has not been tested in velkaritis.", point=OWN),
+    ]
+    put(w, rows, subjects)
+    demands = ("Measure torvin", "Give dranol", "Give warmol")
+    found = [[c["id"] for c in one["claims"]] for one in ask(w, *demands)["searches"]]
+    assert found == [["on"], [], []]
+    assert given(ask(w, "Order a test", shipped=True)) == []  # `tested` is no test
+
+
 def test_what_says_most_comes_first(w):
     rows = [
         say("weak", "Torvin may be considered in velkaritis.", point=OWN),
@@ -533,11 +565,14 @@ def test_what_says_most_comes_first(w):
 def test_a_demand_to_stop_is_limited_by_what_speaks_against_stopping(w):
     rows = [
         say("keep", "Dranol should not be stopped before an operation.", point=OWN),
+        say("shun", "Stopping dranol is to be avoided in the old.", point=OWN),
         say("bad", "Dranol is not recommended in velkaritis.", point=OWN),
+        say("stop", "Stopping dranol is advised in the old.", point=OWN),
+        say("why", "There is no evidence for stopping dranol in the young.", point=OWN),
     ]
     put(w, rows, dict(SUBJECTS, dranol={}))
-    assert given(ask(w, "Stop dranol")) == ["keep"]
-    assert given(ask(w, "Start dranol")) == ["bad"]
+    assert set(given(ask(w, "Stop dranol"))) == {"keep", "shun", "why"}
+    assert set(given(ask(w, "Start dranol"))) == {"bad", "stop"}
 
 
 def test_what_speaks_for_going_on_limits_a_demand_to_stop_and_no_other(w):
@@ -553,11 +588,12 @@ def test_what_speaks_for_going_on_limits_a_demand_to_stop_and_no_other(w):
 
 
 def test_treating_the_condition_as_such_limits_a_drug_for_it(w):
-    subjects = dict(SUBJECTS, dranol={}, treatment={"also": ["therapy"]})
+    subjects = dict(SUBJECTS, dranol={}, warmol={}, treatment={"also": ["therapy"]})
     rows = [
         say("as", "Treating a mild velkaritis is of no benefit.", point=OWN),
         say("no", "Mild velkaritis is not treated in the old.", point=OWN),
         say("with", "Treatment of velkaritis with rest is of no benefit.", point=OWN),
+        say("by", "Warmol therapy of velkaritis is of no benefit.", point=OWN),
         say("else", "Treating a mild sunburn is of no benefit.", point="ID-01a"),
     ]
     put(w, rows, subjects)
