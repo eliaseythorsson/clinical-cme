@@ -63,7 +63,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     (`tests/test_fetch_source.py`); a paper it names by `pmid:`, `doi:`, `pmc:` or `title:`,
     paced and polite under load (`tests/test_fetch_papers.py`); a PDF it reads with `scripts/pdf_text.py` from beside it,
     standard library and bounded, which runs and follows nothing a PDF holds
-    (`tests/test_pdf_text.py`). `scripts/check_sites.py` — the site check (#596): one `HEAD` to
+    (`tests/test_pdf_text.py`); the section that holds given words, not the whole page, it finds with
+    `scripts/page_sections.py`, also from beside it (#927, `tests/test_page_sections.py`). `scripts/check_sites.py` — the site check (#596): one `HEAD` to
     the front page of each listed host, judged by the gate, and only host names and outcomes
     printed (`tests/test_check_sites.py`). `scripts/bank_repo.py` — a learner's own claims bank in
     a private GitHub repository (ADR 0044): the one program that reaches it, `check`, `fetch` and `add`;

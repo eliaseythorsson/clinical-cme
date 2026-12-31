@@ -34,6 +34,10 @@ claim the folder already holds.
    (sign-in, error, browser check) or was refused gives no claim. **Fetch** means the reader
    your brief names, no other command that reaches the network; never go round a refusal (mirror,
    cached copy, other shell command): log it as `refused: <host>`.
+   **Read by section**: `--find` prints the headings and, whole, each section that holds your words.
+   Before you write a figure read on: each section named as not printed, and those whose heading may
+   hold its limits or conditions (maximum, kidney, liver, age, pregnancy, contraindications, notes).
+   `NOT FOUND` does not show that the page lacks it: try other words, then the whole page.
 3. **Write each new claim** as one JSON line in the output folder: into
    `claims_questions.jsonl` for the short questions (`qc1`, `qc2` …),
    `claims_case.jsonl` for the case (`cc1`, `cc2` …). The fields:

@@ -41,7 +41,8 @@ Every part is optional, and a figure nobody gave is left out: never estimated, n
   after the re-check (claims first). Absent where no such step ran.
 - `page_text`: pages the helpers `reads`, the characters of text those pages `held` and the
   characters the reader `printed` of them; `not_counted`, reads without both figures (a page written to
-  a file, or read by another tool), which are in neither sum. From the helpers' lines of the network
+  a file, or read by another tool), which are in neither sum. A page looked at again from the reader's
+  own copy is no further read: what it printed is added, so `printed` may pass `held`. From the helpers' lines of the network
   log (`commands/network.md`).
 
 It holds counts and these fixed words alone: never an item, a topic, a sentence, a file or a website.

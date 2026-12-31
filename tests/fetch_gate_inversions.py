@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # ruff: noqa: E501 - each inversion holds source text exactly as it stands, on one line
 """The inversion check for the fetch gate (issue #555), the shell reader (issue #592), its
-PDF reader (issue #594), its papers by number (issue #595) and the site check (issue #596):
+PDF reader (issue #594), its papers by number (issue #595), the sections of a page (issue #927)
+and the site check (issue #596):
 every condition the gate, the reader (`scripts/fetch_source.py`), the PDF reader
 (`scripts/pdf_text.py`), the site check (`scripts/check_sites.py`) and the refused-fetch count
 (and the testing note that carries it, issue #573) rest on is inverted or removed, one at a
@@ -12,6 +13,7 @@ time, and the tests must then fail.
     python3 tests/fetch_gate_inversions.py "reader:"  (only the reader's)
     python3 tests/fetch_gate_inversions.py "pdf:"     (only the PDF reader's)
     python3 tests/fetch_gate_inversions.py "papers:"  (only the papers by number)
+    python3 tests/fetch_gate_inversions.py "sections:" (only the sections of a page)
     python3 tests/fetch_gate_inversions.py "check:"   (only the site check)
 
 It never touches the working tree: the repository's files are copied into a temporary folder
@@ -29,6 +31,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GATE = "plugins/clinical-cme/hooks/fetch_gate.py"
 SOURCE = "plugins/clinical-cme/skills/clinical-cme/scripts/fetch_source.py"
 PDF = "plugins/clinical-cme/skills/clinical-cme/scripts/pdf_text.py"
+SECTIONS = "plugins/clinical-cme/skills/clinical-cme/scripts/page_sections.py"
 PREPARED = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/prepared.py"
 TESTING = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/testing.py"
 WEBSITES = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/websites.py"
@@ -556,12 +559,12 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: --max-chars does not cut",
-        "        text = text[: max(0, args.max_chars)]\n",
+        "        text = text[:most]\n",
         "",
     ),
     (
         "reader: a negative --max-chars cuts from the end",
-        "        text = text[: max(0, args.max_chars)]\n",
+        "        text = text[:most]\n",
         "        text = text[: args.max_chars]\n",
     ),
     # ---- an honest read
@@ -869,8 +872,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: the page is read without a deadline",
-        "        in_time(end)\n        parser.feed(body[at : at + CHUNK])",
-        "        parser.feed(body[at : at + CHUNK])",
+        "    parser = _Text(kind)\n    for at in range(0, len(body), CHUNK):\n        in_time(end)\n",
+        "    parser = _Text(kind)\n    for at in range(0, len(body), CHUNK):\n",
     ),
     (
         "reader: the deadline never passes",
@@ -1035,8 +1038,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: --out is refused only after the request",
-        '    if why:\n        stdout.write("not written: %s\\n" % why)\n        return EXIT_USAGE\n    try:\n        if args.out:',
-        '    try:\n        if why:\n            read(args.url, gate, hosts, opener)\n            stdout.write("not written: %s\\n" % why)\n            return EXIT_USAGE\n        if args.out:',
+        "    why, folder = out_check(args.out, gate, env) if args.out else (None, None)\n",
+        "    why, folder = out_check(args.out, gate, env) if args.out else (None, None)\n    if why:\n        read(args.url, gate, hosts, opener)\n",
     ),
     (
         "reader: --out is written by its path, not into the open folder",
@@ -1045,8 +1048,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: a pipe at the name of --out is waited for",
-        ' | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)',
-        ' | getattr(os, "O_NOFOLLOW", 0)',
+        'os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)',
+        'os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)',
     ),
     (
         "reader: --out writes into what is no plain file",
@@ -1106,8 +1109,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: the opened folder is never closed",
-        "        if folder is not None:\n            os.close(folder)\n",
-        "        pass\n",
+        "    finally:\n        for fd in (folder, shelf and shelf[1]):\n",
+        "    finally:\n        for fd in (shelf and shelf[1],):\n",
     ),
     (
         "reader: the worker keeps the program alive",
@@ -1217,8 +1220,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: the pdf reader is loaded for every page",
-        "        if is_pdf(raw):\n            return read_pdf(raw, host, end)",
-        "        load_pdf()\n        if is_pdf(raw):\n            return read_pdf(raw, host, end)",
+        "        if is_pdf(raw):\n",
+        "        load_pdf()\n        if is_pdf(raw):\n",
     ),
     (
         "reader: loading a file of the plugin leaves a cache beside it",
@@ -1228,8 +1231,8 @@ SOURCE_INVERSIONS = [
     # ---- the 2026-12-22 pass: figures kept apart, tables, formulas, bytes
     (
         "reader: a fraction read as a power",
-        "        text = _FRACTION.sub(",
-        '        text = re.compile("(?!)").sub(',
+        "    (_FRACTION, lambda m:",
+        '    (re.compile("(?!)"), lambda m:',
     ),
     (
         "reader: the whole number runs into its fraction",
@@ -1243,8 +1246,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: two figures that touch are one number",
-        '_BETWEEN.sub(" ", ',
-        '_BETWEEN.sub("", ',
+        '(_BETWEEN, lambda m: " ")',
+        '(_BETWEEN, lambda m: "")',
     ),
     (
         "reader: a dose of .5 runs into a note's number",
@@ -1273,8 +1276,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: brackets round one sign",
-        '_ONE_SIGN.sub(_EDGE + r"\\1" + _EDGE, text)',
-        "text",
+        "    (_ONE_SIGN, lambda m: _EDGE + m[1] + _EDGE),\n",
+        "",
     ),
     (
         "reader: a root is not shown",
@@ -1368,7 +1371,7 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: a long cell makes a row",
-        "                if len(text) > CELL_LONG:\n                    return None\n",
+        "                if self.shown_length(text) > CELL_LONG:\n                    return None\n",
         "",
     ),
     (
@@ -1559,8 +1562,8 @@ PAPER_INVERSIONS = [
     # ---- the forms and their rules
     (
         "papers: a form read as an address",
-        "        code, line, text = find(args.url, gate, hosts, opener)",
-        "        code, line, text = read(args.url, gate, hosts, opener)",
+        "    code, line, text = find(args.url, gate, hosts, opener)",
+        "    code, line, text = read(args.url, gate, hosts, opener)",
     ),
     (
         "papers: an address read as a form",
@@ -3932,6 +3935,234 @@ NOTE_INVERSIONS = [
 ]
 
 
+# The sections of a page (issue #927): conditions of `scripts/page_sections.py`, then those of the
+# reader that keep a page and mark its headings, places and links.
+SECTION_INVERSIONS = [
+    (
+        "sections: a section longer than a passage is cut",
+        "        whole = WHOLE if unit.headed or self.pdf else PASSAGE",
+        "        whole = PASSAGE // 40",
+    ),
+    (
+        "sections: a passage parts a table",
+        "            if self.size(first, last) <= WHOLE:\n                if first",
+        "            if self.size(first, last) <= 0:\n                if first",
+    ),
+    (
+        "sections: a table that goes on has no first rows",
+        "            if first < line <= last:",
+        "            if False:",
+    ),
+    (
+        "sections: linked notes are left out",
+        "                notes.append((first, last))",
+        "                pass",
+    ),
+    (
+        "sections: notes told by a sign are left out",
+        "            notes += [(line, line) for line in lines if line > piece.last][:1]",
+        "            pass",
+    ),
+    (
+        "sections: a note that holds its sign alone is its words",
+        "            while not heading and last < unit.last and last - first < 3 and not words():",
+        "            while False:",
+    ),
+    (
+        "sections: references are followed",
+        "            if self.is_references(first):\n                continue\n",
+        "",
+    ),
+    (
+        "sections: a citation's own place is followed",
+        " or _CITED.match(place):",
+        ":",
+    ),
+    (
+        "sections: a linked table is only named",
+        "            if heading and _SHOWN.match(unit.title):",
+        "            if False:",
+    ),
+    (
+        "sections: a linked section is not named",
+        "                others.append(self.at[first])",
+        "                pass",
+    ),
+    (
+        "sections: the next section of notes is left out",
+        "            for number in shown + sections.next_notes(hit):",
+        "            for number in shown:",
+    ),
+    (
+        "sections: another section's notes are taken",
+        "            if around.issuperset(self.above[at]):",
+        "            if True:",
+    ),
+    (
+        "sections: the passages beside are left out",
+        "            for number in sections.beside(hit):\n                self.add(number)",
+        "            pass",
+    ),
+    (
+        "sections: a short section comes alone",
+        "            for number in sections.siblings(hit):",
+        "            for number in []:",
+    ),
+    (
+        "sections: a long section comes with those beside it",
+        " or self.size(piece.first, piece.last) > SMALL:",
+        ":",
+    ),
+    (
+        "sections: a short section comes with a long heading's all",
+        " or sum(len(self.print_piece(n)) for n in near) > AROUND:",
+        ":",
+    ),
+    (
+        "sections: subsections are left out",
+        "                    self.add(number, notes=True)\n        for hit in hits:\n            for number in sections.over",
+        "                    pass\n        for hit in hits:\n            for number in sections.over",
+    ),
+    (
+        "sections: the lines under the headings above are left out",
+        "                if sections.size(piece.first, piece.last) <= ABOVE:\n                    self.add(number)",
+        "                if sections.size(piece.first, piece.last) <= ABOVE:\n                    pass",
+    ),
+    (
+        "sections: what has no room is not named",
+        "            self.no_room[number] = True\n            return False",
+        "            return False",
+    ),
+    (
+        "sections: what has no room is printed",
+        "        if len(text) + 2 > self.room:\n            return False\n",
+        "",
+    ),
+    (
+        "sections: words of several sections are found in one",
+        "                if not all(word.within(over) for word in missing):\n                    continue\n",
+        "",
+    ),
+    (
+        "sections: words of the headings above do not count",
+        "                if not all(word.within(over) for word in missing):\n",
+        "                if True:\n",
+    ),
+    (
+        "sections: words of the headings above are enough",
+        "            if not any(here):\n                continue\n",
+        "",
+    ),
+    (
+        "sections: a number is found in a longer one",
+        '    after = r"(?!\\d)(?![.,]\\d)" if word[-1].isdigit() else ""',
+        '    after = ""',
+    ),
+    (
+        "sections: a number is found behind a point",
+        '        before += r"(?<!\\d[.,])"',
+        "        pass",
+    ),
+    (
+        "sections: a word is found inside another",
+        '    before = r"(?<![^\\W_])" if word[0].isalnum() else ""',
+        '    before = ""',
+    ),
+    (
+        "sections: a word parted by a dash is not found",
+        "        return bool(self.joined and self.joined.search(joined))",
+        "        return False",
+    ),
+    (
+        "sections: a search that failed is said of the page",
+        '        ". This does not show that the page lacks the fact: it may use other words, another "',
+        '        ". The page lacks the fact: it does not use other words, another "',
+    ),
+    (
+        "sections: a page read in part is not said to be",
+        "    if part:\n",
+        "    if False:\n",
+    ),
+    (
+        "sections: a fault in the markup costs the page",
+        "        except Exception:  # noqa: BLE001 - a fault in the markup costs the headings, not the page\n            pass",
+        "        except ZeroDivisionError:\n            pass",
+    ),
+    (
+        "sections: a page without text is not said to be",
+        ' or ["[page %d shows no text]" % number]',
+        "",
+    ),
+]
+KEPT_INVERSIONS = [
+    (
+        "sections: a kept page of a refused address is shown",
+        "    return gate.judge(asked, hosts)[0] if form is None else form[1] is not None",
+        "    return True",
+    ),
+    (
+        "sections: a kept page of any age is shown",
+        '        if not 0 <= now - kept["at"] < KEPT_HOURS * 3600 or not',
+        "        if not",
+    ),
+    (
+        "sections: a kept page of another address is shown",
+        ' or kept["asked"] != asked:',
+        ":",
+    ),
+    (
+        "sections: a kept page of another form is shown",
+        '        if kept["form"] != KEPT_FORM or kept',
+        "        if kept",
+    ),
+    (
+        "sections: any line of a kept page is printed",
+        ' or not KEPT_LINE.match(kept["line"]):',
+        ":",
+    ),
+    (
+        "sections: a kept page is asked for all the same",
+        "        if kept:\n            return EXIT_READ",
+        "        if False:\n            return EXIT_READ",
+    ),
+    (
+        "sections: a kept page is not said to be kept",
+        'kept["line"] + " (kept)"',
+        'kept["line"]',
+    ),
+    (
+        "sections: --keep is judged by nobody",
+        "        why = out_refusal(path, gate, env)\n        if not why and not os.path.lexists(folder):",
+        "        why = None\n        if not why and not os.path.lexists(folder):",
+    ),
+    (
+        "sections: a heading in a cell parts a table",
+        '[_HEAD_MARK.sub("", part) for part in laid]',
+        "laid",
+    ),
+    (
+        "sections: a sign parts a number",
+        '    return settled_round_marks("".join(parser.parts)), parser.heads',
+        '    return settled("".join(parser.parts)), parser.heads',
+    ),
+    (
+        "sections: a line of signs alone is a line of its cell",
+        '            text += "; " + line if shown and any_shown else line',
+        '            text += "; " + line if text else line',
+    ),
+    (
+        "sections: a journal's references are followed",
+        '            return [] if given.get("ref-type") == "bibr" else',
+        "            return [] if False else",
+    ),
+    (
+        "sections: --out and --find together",
+        "        if args.out and (args.find or args.section):",
+        "        if False:",
+    ),
+]
+
+
 # The site check (issue #596). Each is one condition of `scripts/check_sites.py`.
 CHECK_INVERSIONS = [
     (
@@ -4221,6 +4452,8 @@ def main():
         source = ["tests/test_fetch_source.py", "tests/test_fetch_papers.py"]
         open_ += run(copy, SOURCE, SOURCE_INVERSIONS, source)
         open_ += run(copy, SOURCE, PAPER_INVERSIONS, source[::-1])
+        open_ += run(copy, SECTIONS, SECTION_INVERSIONS, ["tests/test_page_sections.py"])
+        open_ += run(copy, SOURCE, KEPT_INVERSIONS, ["tests/test_page_sections.py"])
         open_ += run(copy, PDF, PDF_INVERSIONS, ["tests/test_pdf_text.py"])
         open_ += run(copy, PREPARED, COUNT_INVERSIONS, ["tests/test_fetch_refused.py"])
         open_ += run(copy, TESTING, NOTE_INVERSIONS, ["tests/test_fetch_refused.py"])
@@ -4232,6 +4465,8 @@ def main():
         GATE_INVERSIONS
         + SOURCE_INVERSIONS
         + PAPER_INVERSIONS
+        + SECTION_INVERSIONS
+        + KEPT_INVERSIONS
         + PDF_INVERSIONS
         + COUNT_INVERSIONS
         + NOTE_INVERSIONS

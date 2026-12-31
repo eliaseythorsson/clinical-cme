@@ -723,6 +723,8 @@ def test_the_readers_line_gives_both_figures_and_says_when_nothing_was_printed(t
         assert fs.main([url] + list(argv), out, {}, page) == fs.EXIT_READ
         return out.getvalue().split("\n", 1)
 
+    line, text = first("--find", "word")
+    assert cme.fetch_chars({"line": line}) == (499, len(text) - 1), line
     for argv, printed in (((), 499), (("--max-chars", "20"), 20), (("--out", None), None)):
         argv = [a or str(tmp_path / "page.txt") for a in argv]
         line, text = first(*argv)
@@ -730,6 +732,34 @@ def test_the_readers_line_gives_both_figures_and_says_when_nothing_was_printed(t
         assert row == (499, printed), line
         if printed is not None:
             assert len(text) == printed + 1  # what it printed, and the line's end
+
+
+def test_a_page_read_by_section_counts_what_was_printed_of_it_and_a_kept_look_is_no_fetch(learner):
+    """#927: the characters printed against the characters of the page; a further look at the
+    reader's own copy asks no website, so it adds what it printed and no page."""
+    turn(learner, "--store", learner.store())
+    learner.draft(lines(learner.listed()))
+    learner.write(
+        os.path.join("next", "network.jsonl"),
+        fetched(
+            ("author", "read: www.who.int text/html 90000 (printed 7000)"),
+            ("author", "read: www.who.int text/html 90000 (kept) (printed 3000)"),
+            ("checker", "read: www.who.int application/pdf 50000 (12 pages) (printed 9000)"),
+            ("checker", "read: www.who.int application/pdf 50000 (12 pages) (kept) (to a file)"),
+            (
+                "checker",
+                "read: www.cdc.gov text/html 800 (kept) (printed 100)",
+            ),  # its fetch: before
+        ),
+    )
+    assert turn(learner)["phase"] == "prepared"
+    assert cost(learner)["page_text"] == {"reads": 2, "held": 140000, "printed": 19100}
+    log = learner.read_json("publish", "data", "state.json")["network"]["log"]
+    rows = sorted(r[6:] for r in log if r[3] != "examiner")
+    assert rows == [
+        ["www.who.int", "ok", 1, 50000, 9000],
+        ["www.who.int", "ok", 1, 90000, 10000],
+    ]
 
 
 def test_an_older_network_log_loads_and_goes_on_beside_new_rows(tmp_path):
