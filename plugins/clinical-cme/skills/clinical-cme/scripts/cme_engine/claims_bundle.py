@@ -51,7 +51,7 @@ def claims_bundle_path(work):
 # Its header names the `place`, and one of another place is never searched (claims_search.py).
 
 
-def _row(line):
+def _bank_line_row(line):
     """The object of a bank file's line, or None."""
     try:
         return json.loads(line)
@@ -62,7 +62,7 @@ def _row(line):
 def _claims_beside(files, rel):
     """{id: claim} of the claims file that the readings file `rel` stands beside."""
     text = files.get(BANK_FOLDER + rel[len(BANK_READINGS_FOLDER) :]) or ""
-    rows = [_row(line) for line in text.splitlines() if line.strip()]
+    rows = [_bank_line_row(line) for line in text.splitlines() if line.strip()]
     return {
         c["id"]: claim_known(c)
         for c in reversed(rows)  # of one id the first, as below
@@ -85,7 +85,7 @@ def write_claims_bundle(path, files, place, commit=None, date=None, parts=None):
         for line in files[rel].splitlines():
             if not line.strip():
                 continue
-            row = _row(line)
+            row = _bank_line_row(line)
             cid = (
                 row.get("id" if folder == BANK_FOLDER else "claim")
                 if isinstance(row, dict)
