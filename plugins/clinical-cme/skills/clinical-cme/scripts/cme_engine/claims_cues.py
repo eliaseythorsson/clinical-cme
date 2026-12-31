@@ -311,10 +311,25 @@ CUES = (
     ("with or without", 1, AFTER, 3, "without", "", "or"),
     ("without", 1, AFTER, 2, "without", ""),
     # how good the evidence and the effect are
-    ("weak grade", 1, EITHER, 60, "weak conditional", r"(?:ly)? (?:recommend|suggest)\w*"),
+    (
+        "weak grade",
+        1,
+        EITHER,
+        60,
+        "weak weakly conditional conditionally",
+        r" (?:recommend|suggest)\w*",
+    ),
     ("weak grade", 1, EITHER, 60, "weak conditional", r"\b[^()]*\)"),
     ("weak grade", 1, EITHER, 60, "low", r"[ -](?:quality|certainty|evidence)\b[^()]*\)"),
     ("weak grade", 1, EITHER, 60, "class", r" (?:iib|2b)\b"),
+    (
+        "weak grade",
+        1,
+        EITHER,
+        60,
+        "certainty quality",
+        r"(?: of (?:the )?evidence)? (?:is|was|are|were|being) (?:very |mostly )?low\b",
+    ),
     (
         "no evidence",
         3,
@@ -361,6 +376,22 @@ CUES = (
     ),
     # it speaks against it
     (
+        "harm outweighs",
+        3,
+        EITHER,
+        12,
+        "risk risks harm harms",
+        r"\b(?:(?!benefit)[^.;,()]){0,40}?\boutweigh(?:s|ed)? (?:[\w-]+ ){0,2}?(?:benefit|gain|advantage)s?\b",
+    ),
+    (
+        "no benefit from",
+        3,
+        AFTER,
+        8,
+        "gain gains gained benefit benefits benefited get gets got",
+        r" (?:nothing|little|no more|less) (?:[\w-]+ )?(?:from|by)\b",
+    ),
+    (
         "against",
         3,
         AFTER,
@@ -391,6 +422,7 @@ CUES = (
         r" (?:no|little|limited|doubtful|uncertain|questionable|unproven|unclear) (?:[\w-]+ )?"
         r"(?:use|value|benefit|help|significance)\b",
     ),
+    ("says little", 3, BEFORE, 10, "say says said tell tells told", r" (?:very )?little\b"),
     (
         "adds little",
         3,
@@ -418,8 +450,8 @@ CUES = (
         BEFORE,
         14,
         "only solely exclusively",
-        r" (?:if|when|once|after|in|for|with|where|until|as|by|on|under|within|at|during|to|those"
-        r"|patients|people|selected|through)\b[^.;,]*",
+        r" (?:if|when|once|after|in|for|from|with|where|until|as|by|on|under|within|at|during|to"
+        r"|those|patients|people|selected|through|above|below)\b[^.;,]*",
     ),
     (
         "only limited",
@@ -459,6 +491,32 @@ CUES = (
         r"(?: [\w-]+){0,1}? (?:over|to|than)\b",
     ),
     ("preferred over", 2, AFTER, 5, "superior", r" to\b"),
+    (
+        "preferred over",
+        2,
+        AFTER,
+        5,
+        "recommended suggested advised chosen used",
+        r"(?: [\w-]+){0,2}? (?:over|in preference to)\b(?! (?:the )?(?:\d|a |time|course|weeks?|days?))",
+    ),
+    (
+        "preferred over",
+        2,
+        AFTER,
+        5,
+        "more",
+        r" (?:effective|accurate|sensitive|specific|reliable|useful|suitable|efficacious)(?:ly)?"
+        r"(?: [\w-]+){0,3}? than\b",
+    ),
+    (
+        "replaced",
+        2,
+        BEFORE,
+        10,
+        "changed switched replaced exchanged",
+        r" (?:to|by|with|for)\b",
+        "be",
+    ),
     (
         "preferred over",
         2,
@@ -526,6 +584,31 @@ CUES = (
         "",
     ),
     (
+        "misleads",
+        2,
+        BEFORE,
+        10,
+        "mislead misleads overestimate overestimates underestimate underestimates overdiagnose",
+        "",
+    ),
+    (
+        "can miss",
+        2,
+        BEFORE,
+        8,
+        "miss misses",
+        "",
+        "can may could might often sometimes easily both",
+    ),
+    (
+        "poor test",
+        2,
+        BEFORE,
+        10,
+        "low lower",
+        r" (?:[\w-]+ )?(?:yield|sensitivity|specificity|accuracy|diagnostic value)\b",
+    ),
+    (
         "poor test",
         2,
         BEFORE,
@@ -565,8 +648,9 @@ CUES = (
         _between(2)
         + r"be"
         + _between(1)
-        + r"(?:considered|used|offered|tried|added|given|reasonable|useful|helpful|beneficial"
-        r"|appropriate|attempted|enough|sufficient|justified|discussed|performed|weighed)\b",
+        + r"(?:considered|used|offered|tried|added|given|done|measured|reasonable|useful|helpful"
+        r"|beneficial|appropriate|attempted|enough|sufficient|justified|discussed|performed"
+        r"|weighed)\b",
     ),
     (
         "may help",
@@ -574,7 +658,7 @@ CUES = (
         BEFORE,
         8,
         "may might could",
-        r" (?:help|benefit|improve|reduce|lower|prevent|be of|suit)\b",
+        r" (?:help|work|benefit|improve|reduce|lower|prevent|be of|suit)\b",
     ),
     ("either", 1, AFTER, 8, "either", r"\b[^.;]{0,90}? or\b"),
     ("an option", 1, BEFORE, 10, "option options alternative alternatives", ""),
@@ -587,6 +671,7 @@ CUES = (
         " cautioned",
         "",
     ),
+    ("off-label", 1, EITHER, 12, "off-label unlicensed unregistered", ""),
     (
         "raises the risk",
         1,
