@@ -47,13 +47,11 @@ from .cards import (
     write_deck,
 )
 from .claims_checks import checks_key_claims
-from .claims_format import CLAIM_DISPUTED_OUTCOMES
 from .claims_signing import (
     SIGNING_SETUP,
     cards_unsigned_at_close,
     cards_waiting_at_close,
     cards_wording_at_close,
-    signing_blocked,
     signing_reminded,
     signing_reminder_due,
     to_sign_at_close,
@@ -120,6 +118,7 @@ from .lint import (
 from .listen import note_cases
 from .network import suggest_network, take_network
 from .prepared import (
+    claims_lost,
     close_submission,
     round_claims,
     round_claims_used,
@@ -142,6 +141,7 @@ from .signatures import (
     SIGNING_SETTLED,
     own_signing,
     signing_answers,
+    signing_blocked,
     signing_here,
     signing_keep,
     signing_settled,
@@ -1216,7 +1216,7 @@ def cmd_close(args):
     # use at once (#842)
     left = _close_submit(work, st, info, sid, refl, times, today, res)
     if (info.get("saved") or {}).get("session") == sid:  # one on the round's own claim, too
-        signing_settled(st, _claims_lost(work, refl))
+        signing_settled(st, [cid for cid, _ in claims_lost(work, refl)])
     lost = not_held_at_close(st, sid)  # cards on a claim of the shared bank (#839): said once
     if lost:
         res["cards_not_held"] = lost
@@ -1346,17 +1346,6 @@ def _item_keys(work, sid):
     if not isinstance(rnd, dict) or rnd.get("log_id") != sid:
         return []
     return [key_id(it.get("key")) for it in rnd.get("items") or []]
-
-
-def _claims_lost(work, refl):
-    """The claims that a dispute the learner won, or that left both views standing, rests on, as the bank
-    knows them: the bank's, and the round's own, which the bank does not list as disputed."""
-    ids = {}
-    for part in (round_claims(work) or {}).values():
-        ids.update((part.get("ids") if isinstance(part, dict) else None) or {})
-    changes = [g for g in (refl or {}).get("grade_changes") or [] if isinstance(g, dict)]
-    named = [g.get("claim") for g in changes if g.get("outcome") in CLAIM_DISPUTED_OUTCOMES]
-    return [ids.get(cid, cid) for cid in named if isinstance(cid, str)]
 
 
 def _close_submit(work, st, info, sid, refl, times, today, res):

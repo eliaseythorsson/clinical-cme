@@ -1504,9 +1504,26 @@ def _submission_id(doc):
 # what was read as `says`), not a new claim; every other finding is a candidate with an `exm-`
 # id, which the bank keeps apart until its weekly task has read it against its page; no cap. A
 # dispute settled learner_right or both_defensible on a point that rests on a bank claim lists
-# the claim as `disputed` (#719 part 3): its id and the outcome, never a word of the debate. What
+# the claim as `disputed` (#719 part 3): its id and the outcome, never a word of the debate. So does
+# one on a claim that this round wrote (#905): the examiner names it by the author's id (qc2), the
+# bank gets it by its own (checks_claim_id), under which the save's document brought the claim. What
 # prompted a finding (`prompted`, the learner's answer) stays in the work folder: nothing of a
 # learner leaves it.
+
+
+def claims_lost(work, refl):
+    """[(claim, outcome)] of the disputes in the reflection that the learner won or that left both views
+    standing: the claim each rests on by the id the bank knows it by, one of the round's own too."""
+    ids = {}
+    for part in (round_claims(work) or {}).values():
+        ids.update((part.get("ids") if isinstance(part, dict) else None) or {})
+    changes = [g for g in (refl or {}).get("grade_changes") or [] if isinstance(g, dict)]
+    lost = [
+        (g["claim"], g["outcome"])
+        for g in changes
+        if g.get("claim") and g.get("outcome") in CLAIM_DISPUTED_OUTCOMES
+    ]
+    return [(ids.get(c, c) if isinstance(c, str) else c, outcome) for c, outcome in lost]
 
 
 def _finding_id(point, statement, url):
@@ -1530,8 +1547,8 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
         held = None
     found = held.get("findings") if isinstance(held, dict) else None
     found = found if isinstance(found, list) else []
-    changes = [g for g in (refl or {}).get("grade_changes") or [] if isinstance(g, dict)]
-    if not found and not any(g.get("claim") for g in changes):
+    lost = claims_lost(work, refl)
+    if not found and not lost:
         return None
     secret = claims_secret(st, info)
     if st.get("claims_secret") != secret:
@@ -1540,10 +1557,14 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
     date = iso(today)
     points = checks_bank_points()
     bank = {}  # the bank claims this round cited, by id, with their points
+    mine = {}  # and those it wrote itself, by the bank's ids
     for part in (round_claims(work) or {}).values():
         held = part.get("held") if isinstance(part, dict) else None
         if isinstance(held, dict):
             bank.update({k: {"point": v} for k, v in held.items() if isinstance(v, str)})
+        for c in (part.get("claims") if isinstance(part, dict) else None) or []:
+            if isinstance(c, dict) and isinstance(c.get("id"), str):
+                mine[c["id"]] = {"point": c.get("point")}
     try:  # what the save's submission sent already: its claims are this round's own
         saved = load_json(os.path.join(work, CLAIMS_SUBMISSION_FILE))
     except (CmeError, OSError):
@@ -1601,11 +1622,8 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
             continue
         if finding["id"] not in [x["id"] for x in findings]:
             findings.append(finding)
-    for g in changes:
-        cid = g.get("claim")
-        if not cid or g.get("outcome") not in CLAIM_DISPUTED_OUTCOMES:
-            continue  # upheld, or a point that rests on no bank claim
-        entry = bank.get(cid) if isinstance(cid, str) else None
+    for cid, outcome in lost:
+        entry = (bank.get(cid) or mine.get(cid)) if isinstance(cid, str) else None
         if entry is None:
             left["not_this_rounds"] += 1
             continue
@@ -1614,7 +1632,7 @@ def close_submission(work, st, info, sid, refl, created, today, warnings=None):
             "point": entry.get("point"),
             "round": rnd,
             "date": date,
-            "outcome": g["outcome"],
+            "outcome": outcome,
         }
         if claim_disputed_problems(item, points=points):
             left["out_of_form"] += 1

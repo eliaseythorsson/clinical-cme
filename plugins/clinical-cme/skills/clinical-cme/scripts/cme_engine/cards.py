@@ -58,6 +58,7 @@ from .signatures import (
     SIGNING_WAITS_FILE,
     SIGNING_WAITS_SENT,
     own_signing,
+    signing_blocked,
     signing_figures,
     signing_for_page,
     signing_here,
@@ -3264,7 +3265,9 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         out["replies"] = len(replies)
     if signed:
         out["signed"] = len(signed)
-    if deck_signing(st) and not led.get("signing"):
+    # old entries are in the way: only the learner's word goes on from there (#905)
+    stopped = own_signing(st) and signing_blocked(st)
+    if deck_signing(st) and not led.get("signing") and not stopped:
         out["signing"] = "not set up: references/signing_setup.md, then pass `signing` in --deck"
         if led.get("signing_was"):
             out["signing"] += "; a `since` of %s is ours" % led["signing_was"]

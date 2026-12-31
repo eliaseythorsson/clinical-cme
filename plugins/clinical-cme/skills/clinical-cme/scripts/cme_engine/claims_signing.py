@@ -600,23 +600,11 @@ SIGNING_NOT_YET = (
 
 
 SIGNING_ENTRIES = "entries"  # `settings --signing`: signatures of before stand on the page
-SIGNING_BLOCKED = "blocked"  # in SIGNING_KEY: only the learner's word goes on from there
 SIGNING_ENTRIES_SAY = (
     "Signing is off: your page holds signatures from an earlier set-up, and I cannot tell that they are "
     "yours. Your rounds work as usual. To begin afresh, say \u201cdelete my old signatures and set up "
     "signing\u201d."
 )
-
-
-def signing_blocked(st, on=None):
-    """Whether set-up stopped at entries that stand there (#842): no close asks for it again until the
-    learner has said so. `on`: set it, or lift it."""
-    state = {k: v for k, v in signing_state(st).items() if k != SIGNING_BLOCKED}
-    if on is not None and signing_state(st):
-        st[SIGNING_KEY] = state
-    if on:
-        st[SIGNING_KEY] = dict(state, **{SIGNING_BLOCKED: True})
-    return signing_state(st).get(SIGNING_BLOCKED) is True
 
 
 def signing_not_yet(st, today):

@@ -7,6 +7,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A dose you showed to be wrong stays in doubt** (#905), also when the round had brought it itself. The dispute did not
+  reach your claims bank then, so a later round could call the dose agreed again. The bank now holds it as contested:
+  no later round calls it agreed or makes a card on it until you settle it, also when its author writes the same claim
+  anew. Your card on it is set aside when the next round is prepared.
+- **Old signatures in the way of signing**: before they are deleted you are told that what your claims bank has taken
+  stays signed, and offered a copy. A close no longer says that signing is not set up while they are in the way.
 - **Each helper reads one brief made for the round** (ADR 0050), with the rules the round does not need left out,
   in place of up to 21 files. No rule was reworded. In a usual round the author reads about a fifth less, an author
   sent back about a third less, and one writing the questions while you wait about half.

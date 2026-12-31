@@ -58,7 +58,7 @@ seen in a round.
 | Lookup: a setting or the profile | `state_settings.md` | 18,120 | 18,500 |
 | Lookup: the learner's own claims bank | `claims_bank.md` | 2,309 | 2,500 |
 | Request: the claims bank exported or moved | `claims_bank_move.md` | 1,733 | 2,250 |
-| Setup, or after a close: a page set up for signing | `signing_setup.md` | 3,734 | 3,800 |
+| Setup, or after a close: a page set up for signing | `signing_setup.md` | 3,791 | 3,800 |
 | Lookup: a session entry | `state_session.md` | 6,232 | 6,250 |
 | Lookup: a round's usage record | `state_usage.md` | 3,567 | 3,750 |
 | Lookup: what preparing a round cost | `state_usage_prepared.md` | 3,760 | 4,250 |

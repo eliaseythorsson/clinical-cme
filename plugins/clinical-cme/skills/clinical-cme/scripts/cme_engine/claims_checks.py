@@ -776,6 +776,15 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
         read = [dict(r, standing="corroborated") if r["id"] == cid else r for r in pool["claims"]]
         return {**pool, "claims": read}
 
+    # a claim the bank holds in doubt, written anew by the author word for word: the bank knows it by
+    # its id, so it is no new one, and stays in doubt as it does under the bank's id (#905)
+    doubted = {
+        c["id"]
+        for c in new
+        if c.get("origin") == "round"
+        and c["id"] not in bank
+        and (bank.get(checks_claim_id(c)) or {}).get("standing") == "contested"
+    }
     out = {}
     for r in pool["claims"]:
         try:
@@ -810,6 +819,7 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
                     sound = cid not in bank or bank[cid].get("standing") in CLAIM_UNSIGNED_STANDINGS
                     # one reading alone (#840): it waits for another, or a signature
                     sound = sound and (said.get("card") is True if cid in bank else cid not in once)
+                    sound = sound and cid not in doubted
                     waits[cid] = (waits[cid][0], True, sound and claim_card_unsigned(pool, cid))
             except (KeyError, TypeError):  # a claim out of form: it waits for nothing
                 pass
@@ -862,6 +872,9 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False):
                 out[c["id"]].get("teach") is True
             )  # a tier 3 figure: with a second source (#796)
             out[c["id"]] = {"key": False, "teach": teach, "card": False, "why": [ONE_READING_WHY]}
+        elif c["id"] in doubted and claim_needs_signature(c) and c["id"] in out:
+            why = [CLAIM_UNSETTLED_WHY]
+            out[c["id"]] = dict(out[c["id"]], key=False, card=False, why=why)
     return out
 
 

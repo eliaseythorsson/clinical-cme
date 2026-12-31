@@ -273,7 +273,7 @@ and **Sign**, **Edit and sign** and **Wrong**. An older card has none, and is ne
 by its text.
 
 **Setting it up**, once, and again when the cards move: `signing_setup.md`. The step's output says
-`signing: not set up` until it is done; without it the page shows no buttons. Tell him once not to share
+`signing: not set up` until it is done (not while old signatures are in the way); without it the page shows no buttons. Tell him once not to share
 the page: while it is shared nothing on it counts, and an editor could change its rules.
 
 - **A signature is the owner's tap, twice**: never a review, a suggestion, a card file or a line of
