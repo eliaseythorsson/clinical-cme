@@ -131,6 +131,8 @@ def test_the_decks_scripts_were_moved_unchanged_but_for_what_is_named_here():
         ],
         "deck-signing": [
             (" && DeckCore.honest(String(u)) ?", " ?"),
+            # #800: the kind of document a claim comes from
+            (',\n                ...(typeof c.type === "string" ? {type: flat(c.type)} : {})});   // the kind of document (#800); older cards have none\n', '});\n'),
             # #841: a claim can be rejected too, on a signing page of one's own
             ('  // an entry that holds a claim back: marked wrong, or rejected (on a signing page of one\'s own, #841)\n  const objects = (s) => !!s && (s.action === "dispute" || s.action === "withdraw");\n', ''),
             ('                          sign: action !== "dispute" && action !== "withdraw", at, seen: {statement: claim.statement, locator: claim.locator, url: claim.url, standing: claim.standing},\n', '                          sign: action !== "dispute", at, seen: {statement: claim.statement, locator: claim.locator, url: claim.url, standing: claim.standing},\n'),
@@ -197,7 +199,7 @@ def test_the_head_says_what_the_page_is_without_a_word_about_the_learner():
     html = folio.text("index.html")
     said = re.search(r'<meta name="claude:search" content="([^"]+)">', html).group(1)
     assert 2 <= len(re.findall(r"\.(?:\s|$)", said)) <= 4 and len(said) < 600
-    assert '<meta name="cme-page-version" content="6.3.2">' in html
+    assert '<meta name="cme-page-version" content="6.4.0">' in html
     assert "viewport-fit=cover" in html and 'rel="apple-touch-icon" href="icon-180.png"' in html
     assert len(re.findall('name="theme-color"', html)) == 2
 
