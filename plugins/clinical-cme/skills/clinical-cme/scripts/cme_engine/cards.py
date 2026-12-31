@@ -58,6 +58,7 @@ from .signatures import (
     SIGNING_WAITS_FILE,
     SIGNING_WAITS_SENT,
     own_signing,
+    signing_blocked,
     signing_figures,
     signing_for_page,
     signing_here,
@@ -2601,6 +2602,49 @@ def settle_unsigned_cards(st, doc, today):
     return n + moved
 
 
+def cards_lost(st, sid, doc, lost, today):
+    """`close` of round `sid` (its document `doc`): the learner has just shown the claims `lost` (ids in the
+    bank) to be wrong, or both views stand. The cards that rest on one are set aside at once, as the next
+    preparation would once it finds the claim contested (settle_unsigned_cards): those released on a
+    figure in any round, and this round's others by the document's `claims_held` (#905). A signature from
+    before the dispute goes with it (ADR 0044). Returns the facts of this round's: not to be handed over."""
+    held = doc.get("claims_held") if isinstance(doc.get("claims_held"), dict) else {}
+    on = {}  # {fact: the claims it rests on, "<id>@<point>"} of the round's cards on one lost
+    for row in held.values():
+        if isinstance(row, dict) and str(row.get("claim")).partition("@")[0] in lost:
+            for fact in row.get("cards") or []:
+                on.setdefault(fact, []).append(row["claim"])
+    entries, out = cards_unsigned(st), set()
+    for e in entries:
+        if not {signature_claim(x)[0] for x in e["claims"] + waiting_all(e)} & lost:
+            continue
+        for k in ("signed", "found"):
+            e.pop(k, None)
+        e.setdefault("doubt", iso(today))
+        if e["round"] == sid:
+            out.add(e["fact"])
+    known, new = {e["fact"] for e in entries}, []
+    for c in doc.get("cards") or []:
+        if c.get("fact") in on and c["fact"] not in out:
+            out.add(c["fact"])
+            if c["fact"] not in known:
+                e = unsigned_entry(
+                    c, {"claims": on[c["fact"]], "made": c.get("released")}, sid, True
+                )
+                new.append(dict(e, doubt=iso(today)))
+    put_cards_unsigned(st, entries + new)
+    if new and CARDS_TO_SIGN_KEY in st:  # each has its place in one of the lists
+        st[CARDS_TO_SIGN_KEY] = [e for e in cards_to_sign(st) if e["fact"] not in out]
+    return out
+
+
+def cards_lost_say(n):
+    """What `close` prints as `cards_lost`: how many of the round's cards it held back, and the one line."""
+    line = "%d card%s from this round %s held back: what %s is in doubt after what we settled."
+    line = line % ((n, "", "is", "it says") if n == 1 else (n, "s", "are", "they say"))
+    return {"count": n, "line": line}
+
+
 def marked_unsigned(st):
     """The facts of the cards whose UNSIGNED mark stands: released so, and not found signed."""
     return {e["fact"] for e in cards_unsigned(st) if not e.get("signed") and not e.get(PLAIN)}
@@ -3265,7 +3309,9 @@ def write_deck(work, info, st, sid, cards, deck, today, late=(), again=()):
         out["replies"] = len(replies)
     if signed:
         out["signed"] = len(signed)
-    if deck_signing(st) and not led.get("signing"):
+    # old entries are in the way: only the learner's word goes on from there (#905)
+    stopped = own_signing(st) and signing_blocked(st)
+    if deck_signing(st) and not led.get("signing") and not stopped:
         out["signing"] = "not set up: references/signing_setup.md, then pass `signing` in --deck"
         if led.get("signing_was"):
             out["signing"] += "; a `since` of %s is ours" % led["signing_was"]

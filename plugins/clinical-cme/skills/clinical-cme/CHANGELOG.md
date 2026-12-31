@@ -7,6 +7,17 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A dose you showed to be wrong stays in doubt** (#905), also when the round had brought it itself, and when you say so
+  with a reflection given in a later conversation. In both cases the dispute did not reach your claims bank, so a later
+  round could call the dose agreed again. The bank now holds it as contested: no later round calls it agreed or makes a
+  card on it until you settle it, also when its author writes the same claim anew, word for word.
+- **A card on what a dispute put in doubt is not handed over with that close**: it is left out of the Anki file and set
+  aside in your deck at once, and the closing message says so. Before, a card on a dose was set aside only when the
+  next round was prepared.
+- A dispute won before this update, on a dose the round had brought itself, is taken up by the next preparation that
+  reads the dose in your bank, if your page is set up for signing. Otherwise raise it again should the dose come back.
+- **Old signatures in the way of signing**: before they are deleted you are told that what your claims bank has taken
+  stays signed, and offered a copy. A close no longer says that signing is not set up while they are in the way.
 - **Each helper reads one brief made for the round** (ADR 0050), with the rules the round does not need left out,
   in place of up to 21 files. No rule was reworded. In a usual round the author reads about a fifth less, an author
   sent back about a third less, and one writing the questions while you wait about half.
