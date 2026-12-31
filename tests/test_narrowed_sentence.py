@@ -803,7 +803,7 @@ def test_a_cell_that_two_rows_hold_names_no_sentence_and_goes_back(tmp_path):
     "body",
     [
         "Widgets never rattle [qc1].",
-        "### Rattling\nTwo things decide it:\n- Widgets never rattle [qc1].\nSource: Handbook [qc1]",
+        "### Rattling\nTwo things decide it:\n- Widgets never rattle [qc1].\nSource: Handbook",
         "| Sign | Widget |\n|---|---|\n| Widgets never rattle | [qc1] |",
     ],
 )
