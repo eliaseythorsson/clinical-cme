@@ -565,7 +565,7 @@ def test_a_text_in_doubt_is_not_lost_when_its_filing_is_cut_short(t, name):
 def test_a_draft_that_lost_its_piece_lines_lets_nothing_write_over_the_log(t, request, copies_on):
     """The text was taken for the whole, and stood in the log in place of what had gone out."""
     chat = request.getfixturevalue("chatting") if copies_on else None
-    drafted(t)
+    long_rule(t)  # by which a copy was known as the whole feedback
     pieces = texts(t)
     if chat:
         chat.sent(pieces[0], "08:32")
