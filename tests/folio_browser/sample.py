@@ -7,7 +7,8 @@ drawings (three facts) or plainly invented ("examplol", widgets), so no text of 
 Variants: rich (default) | setup (no page file yet) | first (set up, no round played) | nodeck (rounds, no
 cards) | own (the cards live on the older deck page) | done (nothing due today) | broke (three days missed)
 | legacy (a store from before the page file) | sign (signs claims on this page, for a bank of 1,900)
-| list (the same bank in a private repository, listed beside the page; CME_SAMPLE_CLAIMS=50000: with so many more)."""
+| list (the same bank in a private repository, listed beside the page; CME_SAMPLE_CLAIMS=50000: with so many more)
+| points (the same, with two decision points proposed to the owner)."""
 
 import datetime as dt
 import hashlib
@@ -19,7 +20,19 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SKILL = os.path.join(ROOT, "plugins", "clinical-cme", "skills", "clinical-cme")
-VARIANTS = ("rich", "setup", "first", "nodeck", "own", "done", "broke", "legacy", "sign", "list")
+VARIANTS = (
+    "rich",
+    "setup",
+    "first",
+    "nodeck",
+    "own",
+    "done",
+    "broke",
+    "legacy",
+    "sign",
+    "list",
+    "points",
+)
 MARK = "[UNSIGNED: no physician has signed this figure] "
 SIGNING = "2026-11-01T08:00:00Z"
 DOCUMENTS = (  # what a claim comes from (ADR 0046); the last is a claim from before there were types
@@ -628,10 +641,10 @@ def bank(files, database, day):
     return files, database
 
 
-def listed(files, database, day, extra=0):
+def listed(files, database, day, extra=0, proposed=False):
     """The same bank in a private repository (#775): the page has no part of it, but the list that the
     weekly job made of all of it (signing_list.py), the owner's comment and the edit suggested from it.
-    `extra`: so many claims more."""
+    `extra`: so many claims more. `proposed`: two decision points proposed to the owner (#808)."""
     sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
     import signing_list
 
@@ -660,8 +673,23 @@ def listed(files, database, day, extra=0):
         if c["standing"] == "signed":
             c["signed"] = "2026-12-%02d" % (n % 9 + 1)
         readings[sub, c["id"]] = rows
+    behind = [c["id"] for c in claims if c["standing"] == "checked"][:4]
+    point = {"subtopic": "RENAL-02b", "tag": "Sample guild 2024", "uncited": 1, "claims": behind}
+    texts = (
+        "Whether a widget with a thin note is taken out of use",
+        "When a bent spring is replaced",
+    )
+    points = [
+        dict(point, id="pp-0000000%d" % n, text=text, state="open") for n, text in enumerate(texts)
+    ]
+    points[1].update(tag="", uncited=4)
     docs = signing_list.build(
-        claims, readings, None, "2026-12-13T22:41:00Z", "2026-12-20T23:10:00Z"
+        claims,
+        readings,
+        None,
+        "2026-12-13T22:41:00Z",
+        "2026-12-20T23:10:00Z",
+        points=points if proposed else (),
     )
     files.update(docs)
     index = files["cards/index.json"]
@@ -710,6 +738,7 @@ def sample(variant="rich", day="2026-12-22", owner=True):
         if owner:
             files["cards/index.json"]["signing"] = SIGNING
     held = database(day, variant, owner)
-    if variant == "list":
-        return listed(*bank(files, held, day), day, int(os.environ.get("CME_SAMPLE_CLAIMS") or 0))
+    if variant in ("list", "points"):
+        more = int(os.environ.get("CME_SAMPLE_CLAIMS") or 0)
+        return listed(*bank(files, held, day), day, more, variant == "points")
     return bank(files, held, day) if variant == "sign" else (files, held)

@@ -735,3 +735,206 @@ def test_his_later_edit_stands_over_his_own_and_not_over_one_he_has_not_seen(fir
     now = wid("a", history=[dict(was, at=t1), agents], statement="Widgets take 7 mg.")
     if merged:
         assert after(now) == "Widgets take 7 mg."
+
+
+# ---------------------------------------------------------------- proposed decision points (#808)
+
+PP = "pp-0a1b2c3d"
+LINE = "Whether a widget with a thin note is taken out of use"
+
+
+def proposal(**more):
+    p = {"id": PP, "subtopic": "WID-01a", "subject": "thin note", "text": LINE, "uncited": 0}
+    p.update(
+        tag="Widget Guild 2024", claims=["c1", "c2", "c3"], proposed="2026-12-06", state="open"
+    )
+    return dict(p, **more)
+
+
+def write_proposals(root, *rows):
+    (root / "proposals").mkdir(parents=True, exist_ok=True)
+    text = "".join(x if isinstance(x, str) else json.dumps(x) + "\n" for x in rows)
+    (root / "proposals" / "points.jsonl").write_text(text, encoding="utf-8")
+
+
+def list_of(tmp_path, capsys, name="o"):
+    assert SL.main(["--bank", str(tmp_path / "bank"), "--out", str(tmp_path / name)]) == 0
+    said = json.loads(capsys.readouterr().out)
+    return json.loads((tmp_path / name / "data" / "signing" / "list.json").read_text()), said
+
+
+def test_the_list_names_the_proposals_that_wait_and_no_others(tmp_path, capsys):
+    write_bank(tmp_path / "bank", [claim("c%d" % n) for n in (1, 2, 3)])
+    head, said = list_of(tmp_path, capsys)
+    assert "points" not in head and said["points"] == 0  # as a list was before there were any
+    others = [proposal(id="pp-0000000%d" % n, state=s) for n, s in enumerate(("rejected", "filed"))]
+    waits = proposal(id="pp-00000009", state="approved", tag="")
+    write_proposals(tmp_path / "bank", proposal(), *others, waits)
+    head, said = list_of(tmp_path, capsys, "p")
+    assert [p["id"] for p in head["points"]] == [PP, "pp-00000009"] and said["points"] == 2
+    assert head["points"][0] == {k: proposal()[k] for k in SL.POINT_KEPT}
+    # a damaged line may be a rejection: then none is shown, and the claims are listed all the same
+    write_proposals(tmp_path / "bank", proposal(), "{no\n")
+    head, said = list_of(tmp_path, capsys, "q")
+    assert "points" not in head and said["points"] is None and head["count"] == 3
+
+
+def proposed(**more):
+    def change(files, db):
+        ids = list(listed(files))[:3]
+        files[SL.LIST]["points"] = [proposal(claims=ids + ["not-listed"], **more)]
+
+    return change
+
+
+def answered(out):
+    return (out["db"] or {}).get("proposals/" + PP)
+
+
+def test_a_proposal_is_one_line_with_the_claims_behind_it(view, made):
+    out = view(change=proposed())
+    seen = out.seen("sg-points")
+    assert LINE in seen and "Widget Guild 2024" in seen
+    behind = [
+        listed(json.loads(made)[0])[c]["locator"] for c in list(listed(json.loads(made)[0]))[:3]
+    ]
+    assert not any(x in seen for x in behind)
+    out = view(["sg-pp-claims-0"], change=proposed())
+    assert all(x in out.seen("sg-points") for x in behind)
+    assert out.html("sg-pp-behind-0").count("<li>") == 3
+    # one that is looked for stands alone
+    assert LINE not in view([look(C50)], change=proposed()).seen("signing-root")
+
+
+def test_a_proposal_is_approved_reworded_or_rejected_with_an_undo(view):
+    doc = answered(view(["sg-pp-approve-0"], change=proposed()))
+    assert (doc["id"], doc["action"], doc["text"]) == (PP, "approve", LINE)
+    out = view(["sg-pp-reject-0"], change=proposed())
+    assert answered(out)["action"] == "reject" and "Rejected by you" in out.seen("sg-points")
+    out = view(["sg-pp-reject-0", {"reload": True}, "sg-pp-undo-0"], change=proposed())
+    assert answered(out)["action"] is None and "sg-pp-approve-0" in out["ids"]
+    word = {"type": "sg-pp-text", "value": "  Which widget is\ntaken out of use "}
+    out = view(["sg-pp-reword-0", word, "sg-pp-save"], change=proposed())
+    assert answered(out)["text"] == "Which widget is taken out of use"
+    assert "Which widget is taken out of use" in out.seen("sg-points")
+    out = view(["sg-pp-reword-0", word, {"hot": True, "wait": 500}], change=proposed(), hot=True)
+    assert out["ids"]["sg-pp-text"]["value"].strip().startswith("Which widget is")
+    for bad in ("", "See [this]", "x" * 161, "Whether www.example.org is right"):
+        out = view(
+            ["sg-pp-reword-0", {"type": "sg-pp-text", "value": bad}, "sg-pp-save"],
+            change=proposed(),
+        )
+        assert not answered(out) and out.seen("sg-pp-err")
+
+
+def test_an_answer_that_was_read_stands_and_one_refused_is_asked_again(view):
+    def answer(**more):
+        def change(files, db):
+            proposed()(files, db)
+            row = {"id": PP, "action": "approve", "text": "Mine", "at": "2026-12-20T09:00:00.000Z"}
+            db["proposals/" + PP] = dict(row, **more)
+
+        return change
+
+    read = {"read": "2026-12-20T22:41:00Z"}
+    out = view(change=answer(**read))
+    assert "sg-pp-undo-0" not in out["ids"] and "sg-pp-approve-0" not in out["ids"]
+    out = view(change=answer(refused="a number of claim x", **read))
+    assert "a number of claim x" in out.seen("sg-points") and "sg-pp-approve-0" in out["ids"]
+    doc = answered(view(["sg-pp-approve-0"], change=answer(refused="no", **read)))
+    assert doc["text"] == LINE and "refused" not in doc and "read" not in doc
+    # read while the page stood open: neither undone nor overwritten
+    late = {"put": "proposals/" + PP, "data": dict(id=PP, action="approve", text="Mine", **read)}
+    out = view([late, "sg-pp-undo-0"], change=answer())
+    assert answered(out)["action"] == "approve" and "has been read" in out.seen("signing-root")
+
+
+def test_a_proposal_without_a_public_source_and_one_approved_go_on_in_a_chat(view):
+    out = view(change=proposed(tag="", uncited=3))
+    assert "sg-pp-approve-0" not in out["ids"] and "sg-pp-reject-0" in out["ids"]
+    assert "approve " + PP in out.html("sg-points")
+    out = view(change=proposed(state="approved"))
+    assert not {"sg-pp-approve-0", "sg-pp-reject-0"} & set(out["ids"])
+    assert "open the pull request for " + PP in out.html("sg-points")
+
+
+def test_nobody_but_the_owner_sees_a_proposal_and_an_older_list_has_none(view):
+    assert LINE not in view(change=proposed(), owner=False)["text"]
+    out = view()
+    assert not out.html("sg-points") and "proposals/" not in " ".join(out["reads"])
+
+
+ALONE = [{"path": "", "read": "owner", "write": "owner"}]
+TOOL = """import json, sys
+with open("asked.jsonl", "a") as fh:
+    fh.write(json.dumps(sys.argv[1:]) + "\\n")
+bad = any("5 mg" in x for x in sys.argv)
+print(json.dumps({"ok": False, "error": "a number"} if bad else {"ok": True}))
+sys.exit(bad)
+"""
+
+
+def take(tmp_path, capsys, *rows, **more):
+    """What the weekly task gets of the answers `rows`, and what the bank's own tool was asked."""
+    bank = tmp_path / "bank"
+    (bank / "tools").mkdir(parents=True, exist_ok=True)
+    (bank / "tools" / "point_proposals.py").write_text(TOOL)
+    (bank / "asked.jsonl").write_text("")
+    row = {"updatedAt": "2026-12-20T22:41:00Z"}
+    doc = {"audience": "owner", "rules": ALONE, "since": "2026-11-01T08:00:00Z"}
+    doc["answers"] = [dict(row, id=r["id"], data=r) for r in rows]
+    (tmp_path / "answers.json").write_text(json.dumps(dict(doc, **more)))
+    code = SL.main(["--answers", str(tmp_path / "answers.json"), "--bank", str(bank)])
+    said = capsys.readouterr()
+    asked = [json.loads(x) for x in (bank / "asked.jsonl").read_text().splitlines()]
+    return code, json.loads(said.out) if code == 0 else said.err, asked
+
+
+def reply(action="approve", text=LINE, **more):
+    row = {"id": PP, "action": action, "text": text, "read": "2026-12-20T22:41:00Z"}
+    return dict(row, at="2026-12-20T09:00:00.000Z", **more)
+
+
+def test_the_answers_are_carried_into_the_bank_by_its_own_tool(tmp_path, capsys):
+    write_proposals(tmp_path / "bank", proposal())
+    nasty = '--cme $(touch x) "; rm -rf .'
+    code, said, asked = take(tmp_path, capsys, reply(text=nasty))
+    assert (code, said["done"]) == (0, {PP: "approve"})
+    assert asked == [["approve", PP, "--text=" + nasty]]
+    assert take(tmp_path, capsys, reply("reject"))[2] == [["reject", PP]]
+    _, said, _ = take(tmp_path, capsys, reply(text="Whether 5 mg is given"))
+    assert said["done"] == {} and said["refused"] == {PP: "a number"}
+
+
+def test_only_an_open_proposal_and_an_answer_nobody_can_take_back_are_carried(tmp_path, capsys):
+    write_proposals(tmp_path / "bank", proposal(), proposal(id="pp-00000001", state="rejected"))
+    for row in (
+        reply(read=None),  # it can still be undone on the page
+        reply(action=None),
+        reply(refused="a number"),
+        reply(id="pp-00000001"),
+        reply(id="pp-0000000f"),
+        reply("file"),
+        reply(text=None),
+    ):
+        code, said, asked = take(tmp_path, capsys, row)
+        assert code == 0 and not asked and not said["done"], row
+
+
+@pytest.mark.parametrize(
+    "more",
+    [
+        {"audience": "org"},
+        {"rules": []},
+        {"rules": [{"path": "proposals", "read": "owner", "write": "viewer"}]},
+        {"rules": [*ALONE, {"path": "proposals/x", "read": "owner", "write": "viewer"}]},
+        {"since": None},
+    ],
+)
+def test_no_answer_counts_that_another_could_have_written(tmp_path, capsys, more):
+    write_proposals(tmp_path / "bank", proposal())
+    code, _, asked = take(tmp_path, capsys, reply(), **more)
+    assert code == 1 and not asked
+    # nor one written before the rules came into force
+    code, said, asked = take(tmp_path, capsys, reply(), since="2026-12-21T00:00:00Z")
+    assert code == 0 and not asked and not said["done"]

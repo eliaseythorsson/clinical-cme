@@ -7,7 +7,7 @@
 //   list.places([id, …])          {id: place}; one the list does not hold is left out
 //   list.search(text)             the places of the claims that hold every word of it (or its beginning), or that id
 //   list.pick(places | null, {area, kind, stand})   those of them, or of all, in an area, of a kind, of a standing
-//   list.count .doubt .due .signed .areas .kinds .generated .merged
+//   list.count .doubt .due .signed .areas .kinds .generated .merged .points (decision points proposed, #808)
 //
 // Read: list.json, which names the folder of the list's files, then a file for some hundreds of claims, one or two for a word, and one for an id. Each file says
 // of which list it is: a list made anew while the page is open gives an error with `renewed`, never a mixture.
@@ -67,7 +67,7 @@ var SigningList = (function(){
       return out;
     }
     return {claims, places, search, pick, count: doc.count, doubt: doc.doubt, due: doc.due, signed: doc.signed,
-      areas: doc.areas, kinds: doc.kinds, generated: doc.generated, merged: doc.merged || null};
+      areas: doc.areas, kinds: doc.kinds, generated: doc.generated, merged: doc.merged || null, points: Array.isArray(doc.points) ? doc.points : []};
   }
   return {open, words};
 })();

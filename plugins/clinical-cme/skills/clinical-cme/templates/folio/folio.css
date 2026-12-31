@@ -516,6 +516,7 @@ html:has(#v-deck:not([hidden]) .deck-status:not(:empty)){scroll-padding-bottom:9
 .claim .h3{margin-top:8px}
 .readings{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none;font-size:.9375rem;line-height:1.55;overflow-wrap:anywhere}
 .readings b{font-weight:500}
+.readings .behind{color:var(--mut)}
 .find{align-self:stretch;margin-top:10px}
 .find-by{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 12rem),1fr));gap:14px 28px;padding:4px 0 10px}
 .find-by>label{display:flex;flex-direction:column;gap:6px;color:var(--mut);font-size:.9375rem}

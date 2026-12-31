@@ -19,6 +19,8 @@
 // the words that were on the screen (`seen.digest`): it counts for those words and no others.
 // signatures/<id> is not all this view writes: private/<claim id> {id, claim, point, passage, comments: [{at, text}],
 // updated} is his alone, and suggestions/<id> (the comment review's) gets his answer.
+// proposals/<id> {id, action, text, at} is his answer to a decision point proposed to him (#808; signing_list.py says
+// who carries it on). The list names those that wait; a page without the list, or a list without them, shows none.
 // 5 and 6 need a bank on the page (`signing_own.bank` "page"). For the owner of a signing page of his own kind, group 4 is all there
 // is: claims in doubt, and the rest, stay on that page.
 // Folio.signing is how both scripts write entries: js/cards.js has no way of its own.
@@ -32,6 +34,8 @@
   // with the list: the list, what the engine names, his notes and the suggestions, what is still to be read, the
   // claims the page's other files hold, what is looked for, and what was typed and not saved
   let list = null, named = null, priv = new Map(), suggs = [], plan = [], held = new Map(), steps = null, find = {}, drafts = {}, looking = 0;
+  // his answers by the proposal's id, the claims behind those he opened, and the one he is rewording
+  let points = [], replies = new Map(), behindPoint = new Map(), wording = null;
 
   // ---- the entries, for this view and for js/cards.js -------------------------------------------------------
   // One turn at a time for whatever writes an entry, or changes cards by one: an Undo never overtakes the
@@ -238,7 +242,7 @@
   const more = () => queue.length - gone > shown || list && plan.length > 0 && !(plan.length === 1 && (plan[0].at || 0) >= (plan[0].places || plan[0].ids).length) || !list && !!own && own.bank === "page" && (answers === null || answers.length > 0 || parts === null || parts.length > 0);
 
   async function read(){
-    index = own = state = list = disputes = null; sigs = []; cards = []; priv = new Map(); suggs = []; plan = []; held = new Map();
+    index = own = state = list = disputes = null; sigs = []; cards = []; priv = new Map(); suggs = []; plan = []; held = new Map(); points = []; replies = new Map(); behindPoint = new Map();
     try { index = await F.files.json("cards/index.json"); } catch (e) { if (!e || !e.absent) throw e; }
     if (!index || typeof index.signing !== "string" || !index.signing) return "off";
     if (!await F.owner()) return "guest";
@@ -252,6 +256,11 @@
       await F.names(list.areas);
       const [notes, drafted] = await Promise.all([F.db.list("private", {key: "claim", ms: 60000}), F.db.list("suggestions", {key: "claim", ids: true, ms: 60000})]);
       priv = new Map(notes.map(p => [p.claim, p])); suggs = drafted;
+      points = list.points.filter(p => p && typeof p.text === "string" && /^pp-[0-9a-f]{8}$/.test(p.id) && Array.isArray(p.claims));
+      if (points.length) {
+        replies = new Map((await F.db.list("proposals", {ms: 60000})).map(a => [a.id, a]));
+        await F.names(points.map(p => p.subtopic));
+      }
     }
     const [all, deck] = await Promise.all([F.db.list("signatures", {fresh: true, ms: 60000}), F.db.list("cards", {ms: 60000})]);
     if (all.copy) throw new Error("not confirmed");
@@ -384,7 +393,7 @@
     }
     const m = (F.state.page && F.state.page.maintainer) || {}, elsewhere = !own ? link(m.signing, "your signing page") : "";
     root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Sign your claims.</h1><p class="lead">A signature means that you have read the claim against its source and that it holds. Signing is yours to do, and your responsibility. Your rounds never wait for it. A signature can release a card that waits.</p><p class="lead">Check that no condition is missing: who it applies to, what must be given with it, and for how long.</p>${list ? findHTML() : ""}<p class="status" id="sg-status" role="status"></p></div>
-      <div id="sg-list"></div><div class="actions"><button class="link" type="button" id="sg-more">Show more</button></div>
+      <div id="sg-points"></div><div id="sg-list"></div><div class="actions"><button class="link" type="button" id="sg-more">Show more</button></div>
       <div id="sg-done"></div><p class="lead" id="sg-end"></p>${list ? `<p class="lead">Your whole claims bank lies on this page, and whoever can open the page can read it. Before you share the page, say “take my claims bank off my page” in a chat. Its earlier versions keep the bank all the same.</p>` : ""}</div>`;
     $("sg-end").innerHTML = list ? listSays(elsewhere) : elsewhere ? `Claims in doubt, and those no card rests on, are on ${elsewhere}.` : own && own.bank !== "page" ? "These are the claims your cards rest on or wait for. Doses and thresholds that decided an answer are here too. The others lie in your repository: name one in a chat to go through it." : "";
     paint();
@@ -406,6 +415,71 @@
     box.innerHTML = rows.length ? `<section class="sec"><h2 class="h2">Signed here, not in your bank yet</h2><ul class="list">` + rows.map(s => `<li class="claim"><p class="said">${seen((s.edit && s.edit.statement) || (s.seen && s.seen.statement))}</p><p class="note">${did[s.action] || ""} ${esc(F.longDate(s.at))}${s.note ? ": " + esc(s.note) : ""}</p>`
       + (D.stateOf(s, state) === "new" ? `<div class="row"><button class="mini" type="button" data-act="undone" id="sg-undone-${esc(s.id)}" data-sig="${esc(s.id)}">Undo</button></div>` : "") + `</li>`).join("") + `</ul></section>` : "";
   }
+  // ---- decision points proposed to him (#808) ---------------------------------------------------------------
+  const POINT_MAX = 160;                                   // as the bank's tool takes it
+  const inChat = (p, what, label) => F.ui.chat(`Follow docs/tasks/point-proposals.md of clinical-cme: ${what}`, {label});
+  function pointHTML(p, k){
+    const a = replies.get(p.id), made = a && a.action && !a.refused ? a : null, open = p.state === "open", editing = wording && wording.id === p.id;
+    const b = (act, name, more) => `<button class="mini" type="button" id="sg-pp-${act}-${k}" data-pp="${k}" data-ppact="${act}"${more || ""}>${name}</button>`;
+    const claims = behindPoint.get(p.id), n = p.claims.length, where = F.nameOf(p.subtopic);
+    const rests = p.tag ? `Rests on: ${seen(p.tag)}.` : "The blueprint cites none of the guidelines behind it.";
+    const said = !open ? "Approved. It is not in the blueprint yet: that takes a pull request, which a chat opens for you. Add your bank and clinical-cme to the chat."
+      : made ? `${made.action === "reject" ? "Rejected" : "Approved"} by you, ${esc(F.longDate(made.at))}. ` + (made.read ? "It has been read, so it cannot be undone here." : made.action === "reject" ? "After the next weekly run it does not come back." : "The next weekly run puts it into your bank. The blueprint changes only after that, by a pull request.")
+      : (a && a.refused ? `<span class="status err">Your bank did not take your answer: ${seen(a.refused)}.</span> ` : "") + (p.tag ? "" : "To approve it, say in a chat which source it should rest on. Add your bank and clinical-cme to the chat.");
+    const acts = !open ? "" : made ? (made.read ? "" : b("undo", "Undo")) : editing ? "" : (p.tag ? b("approve", "Approve") + b("reword", "Reword") : "") + b("reject", "Reject");
+    return `<li class="claim" id="sg-pp-${k}"><p class="said">${seen(made && made.action === "approve" ? made.text : p.text)}</p><p class="source">${where ? esc(where) + " · " : ""}${rests}${p.tag && p.uncited ? ` ${F.capital(F.words(p.uncited))} of the claims ${p.uncited === 1 ? "rests" : "rest"} on a guideline it does not cite.` : ""}</p>`
+      + (said ? `<p class="note">${said}</p>` : "")
+      + `<div class="row">${acts}${b("claims", claims ? "Hide the claims" : `Show the ${n === 1 ? "claim" : F.words(n) + " claims"} behind it`, ` aria-expanded="${!!claims}"`)}</div>`
+      + (editing ? `<div class="sign-panel" role="group" aria-label="Reword the decision point"><div class="stack-form"><label>What is to be decided<textarea class="area" id="sg-pp-text" maxlength="500">${esc(wording.text)}</textarea></label></div><p class="note">This line becomes public. Ask the question without answering it: no figure, and no source by name.</p>`
+        + `<div class="actions"><button class="link" type="button" id="sg-pp-save" data-pp="${k}" data-ppact="save">Approve in these words</button><button class="link quiet" type="button" id="sg-pp-cancel" data-pp="${k}" data-ppact="cancel">Cancel</button></div><p class="status err" id="sg-pp-err" role="alert"></p></div>` : "")
+      + (claims ? `<ul class="readings" id="sg-pp-behind-${k}">${claims.map(c => `<li>${seen(c.statement)} <span class="behind">${[c.source.title, c.source.year, c.locator].filter(Boolean).map(seen).join(" · ")}</span></li>`).join("") || "<li>None of them is in the list any more.</li>"}</ul>` : "")
+      + (!open ? inChat(p, `open the pull request for ${p.id}`, "Open the pull request in a chat") : !p.tag && !made ? inChat(p, `approve ${p.id}`, "Approve it in a chat") : "") + `</li>`;
+  }
+  function paintPoints(){
+    const box = $("sg-points");
+    if (!box) return;
+    box.innerHTML = points.length && !wanted() ? `<section class="sec"><h2 class="h2">New decision points proposed</h2><p class="lead">Several claims in your bank are about something that no decision point asks. Only you see this, and the blueprint changes only with your yes.</p><ul class="list">${points.map(pointHTML).join("")}</ul></section>` : "";
+  }
+  const pointFocus = (id) => { if ($(id)) $(id).focus({preventScroll: true}); };
+  // one answer, whole: never over one that has been read, unless the bank refused it
+  async function reply(p, k, action, text){
+    let late = false;
+    busy = true;
+    try {
+      const now = await F.db.change("proposals/" + p.id, (was) => {
+        late = !!(was && was.action && was.read && !was.refused);
+        return late ? undefined : {id: p.id, action, text, at: new Date().toISOString()};
+      }, {sure: true});
+      replies.set(p.id, now); wording = null; paintPoints();
+      status(late ? "Your answer has been read, so it stands. To change it, open a chat." : action ? (action === "reject" ? "Rejected." : "Approved.") : "Undone.");
+      pointFocus(late ? `sg-pp-claims-${k}` : action ? `sg-pp-undo-${k}` : `sg-pp-${p.tag ? "approve" : "reject"}-${k}`);
+    } catch (e) {
+      const said = "Not saved. Check the connection and try again.";
+      if ($("sg-pp-err")) $("sg-pp-err").textContent = said; else status(said, true);
+    } finally { busy = false; }
+  }
+  async function onPoint(k, act){
+    const p = points[k];
+    if (!p || busy) return;
+    if (act === "approve") return reply(p, k, "approve", p.text);
+    if (act === "reject") return reply(p, k, "reject", null);
+    if (act === "undo") return reply(p, k, null, null);
+    if (act === "reword") { wording = {id: p.id, text: p.text}; paintPoints(); if ($("sg-pp-text")) $("sg-pp-text").focus(); return; }
+    if (act === "cancel") { wording = null; paintPoints(); return pointFocus(`sg-pp-reword-${k}`); }
+    if (act === "save") {
+      const text = $("sg-pp-text").value.replace(/\s+/g, " ").trim(), probs = D.textProblems("The line", text, POINT_MAX);
+      if (/[[\]]/.test(text)) probs.push("Leave out the brackets: what it rests on is added after it");
+      if (probs.length) { $("sg-pp-err").textContent = probs.join(". ") + "."; return; }
+      return reply(p, k, "approve", text);
+    }
+    if (behindPoint.delete(p.id)) { paintPoints(); return pointFocus(`sg-pp-claims-${k}`); }
+    busy = true;
+    try {
+      const at = await list.places(p.claims), rows = await list.claims(p.claims.map(id => at[id]).filter(x => x !== undefined));
+      behindPoint.set(p.id, rows.map(claimIn).filter(Boolean)); paintPoints(); pointFocus(`sg-pp-claims-${k}`);
+    } catch (e) { lost(e); }
+    finally { busy = false; }
+  }
   // Rows keep their numbers, also when one is done: nothing moves under the thumb.
   function paint(){
     const list = $("sg-list");
@@ -417,6 +491,7 @@
     });
     list.innerHTML = html ? html + "</ul></section>" : `<p class="lead">Nothing waits for you here.</p>`;
     $("sg-more").hidden = !more();
+    paintPoints();
     paintDone();
   }
   const status = (text, err) => { const p = $("sg-status"); if (p) { p.textContent = text; p.classList.toggle("err", !!err); } if (text) F.say(text); };
@@ -590,6 +665,7 @@
     if (b.id === "sg-go") return go();
     if (b.id === "sg-cancel") return cancel();
     if (b.id === "sg-more") return showMore();
+    if (b.hasAttribute("data-ppact")) return onPoint(+b.getAttribute("data-pp"), b.getAttribute("data-ppact"));
     const act = b.getAttribute("data-act"), i = +b.getAttribute("data-i");
     if (act === "undone") return undo(sigs.find(s => s.id === b.getAttribute("data-sig")), queue.findIndex(e => e.claim.id === (sigs.find(s => s.id === b.getAttribute("data-sig")) || {}).claim));
     if (act === "forget") return forget(i, b.getAttribute("data-at"));
@@ -601,6 +677,7 @@
   $("signing-root").addEventListener("input", (ev) => {
     const t = ev.target;
     if (t.id === "sg-text") { clearTimeout(typing); typing = setTimeout(() => { find.text = t.value.trim(); look(); }, 400); return; }
+    if (t.id === "sg-pp-text") { if (wording) wording.text = t.value; return; }
     if (!open || !t.closest || !t.closest(".sign-panel")) return;
     if (t.id === "sg-note") open.note = t.value; else if (t.id === "sg-passage") open.passage = t.value; else if (open.form) open.form[t.id.slice(5)] = t.value;
     const c = queue[open.i].claim;
@@ -610,6 +687,6 @@
     const k = {"sg-stand": "stand", "sg-area": "area", "sg-kind": "kind"}[ev.target.id];
     if (k) { find[k] = ev.target.value; look(); }
   });
-  F.hot.keep("signing", () => ({find, drafts}), (v) => { if (v && v.find) find = v.find; if (v && v.drafts) drafts = v.drafts; });
+  F.hot.keep("signing", () => ({find, drafts, wording}), (v) => { if (v && v.wording) wording = v.wording; if (v && v.find) find = v.find; if (v && v.drafts) drafts = v.drafts; });
   F.view("signing", {title: "Signing", show: (arg, root) => F.ui.load(root, {say: "Opening your claims", run: read, draw, h: true, title: "Your claims could not be read.", text: "Check the connection and try again. Nothing you have signed is lost."})});
 })();

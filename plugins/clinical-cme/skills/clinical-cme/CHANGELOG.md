@@ -28,6 +28,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   systematic review, a review or a teaching article (#800). A claim from before there were types says as much as is known.
 - A claim from a review, a textbook or a teaching article is marked **Expert opinion**, signed or not: a signature
   says that the claim is what the source says, not that the source is more than an opinion.
+- **New decision points are proposed in the Signing view** (#808), only to the owner of the blueprint and at most two a
+  month: one line, with the claims behind it to open. Approve it, reword it or reject it, and undo that until the
+  weekly task has read it. The blueprint itself changes only by a pull request after that.
 
 ## Page update 6.3.2
 

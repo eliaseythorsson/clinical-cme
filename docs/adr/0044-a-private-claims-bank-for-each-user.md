@@ -127,6 +127,10 @@ Approved by the owner on 2026-12-24. The older page stays as it is until he says
   hour after its time. When the claim was changed since that list, the entry is older than every list known, or the claim was withdrawn or lapsed
   before the run, it does not count and he is asked again. An earlier edit of his own, on either page, is no such change: his later word
   stands. The bank's merge and his own rounds judge alike.
+- **Decision points proposed to the owner (#808) come with the list**, and his answer lies in the page's database
+  (`proposals/<id>`). The weekly run marks an answer as read, which ends its Undo, and `signing_list.py --answers` gives
+  it to the bank's own tool, which decides. The pull request on the blueprint is opened in a chat of his: a scheduled
+  run never pushes to a public repository.
 - **A signed claim is corrected by the physician alone**: found in the view, then "Edit and sign".
 - **Who carries it**: while `claims_signing` names the older page, the weekly merge carries the entries of both
   pages, and his rounds read both at once. With `"page"` the engine carries them after each preparation.
