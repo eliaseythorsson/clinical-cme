@@ -12,6 +12,7 @@ import re
 import sys
 import zlib
 
+from .bank_merge import BANK_OUT_WORDS
 from .bank_own import bank_large_say, bank_publish, disputes_leave, signatures_leave
 from .bank_place import own_bank
 from .card_readings import take_card_readings
@@ -62,7 +63,9 @@ from .claims_format import (
     CLAIM_FINDING_PREFIX,
     CLAIM_STATEMENT_MAX,
     CLAIM_VERDICTS,
+    claim_digest_ok,
     claim_disputed_problems,
+    claim_exact,
     claim_finding_problems,
     claim_line,
     claim_reading_line,
@@ -1334,6 +1337,10 @@ def _write_claims_out(work, info, st, today, keyed=None):
         }
         if held:
             part["held"] = held
+            # and what each said, by its digest (#906): the part's readings, and a live finding on one,
+            # are of those words. Never in the reading's own line: an older engine that saves the
+            # round, or merges its document, would leave the whole line out and call it done
+            part["held_words"] = {cid: claim_exact(bank[cid]) for cid in held}
         # those the checker read differently, whether or not its words made a reading: a search
         # while grading gives none of them (claims_search.py)
         doubted = checks_read_differently(folder, sealed, bank)
@@ -1458,7 +1465,7 @@ def round_submission(work, st, rnd, created, warnings=None):
     if not parts:
         return None
     graded = _graded_parts(rnd)
-    claims, readings = [], []
+    claims, readings, words = [], [], {}
     left_out = {"parts": 0, "claims": 0, "readings": 0}
     for sealed in SEALED_FILES:  # a part not in the record keeps its lines sealed
         part = parts.get(sealed) if sealed in graded else None
@@ -1473,6 +1480,8 @@ def round_submission(work, st, rnd, created, warnings=None):
                     left_out[kind] += 1
                 elif line[key] not in [x[key] for x in into]:
                     into.append(line)
+                    if kind == "readings":
+                        words.update(_read_words(part, line[key]))
     if any(left_out.values()) and warnings is not None:
         warnings.append(
             "left out of what goes to the claims bank, from a damaged %s: %d part(s) not an object, "
@@ -1489,7 +1498,17 @@ def round_submission(work, st, rnd, created, warnings=None):
         "readings": readings,
         "engine": SKILL_VERSION,
     }
+    if words:
+        doc[BANK_OUT_WORDS] = words
     return dict(doc, id=_submission_id(doc))
+
+
+def _read_words(part, cid):
+    """{cid: the digest of what bank claim `cid` said as the round held it}, by a part's
+    `held_words`; {} for a round prepared before #906, or a damaged one."""
+    words = part.get("held_words") if isinstance(part, dict) else None
+    digest = words.get(cid) if isinstance(words, dict) else None
+    return {cid: digest} if claim_digest_ok(digest) else {}
 
 
 def _submission_id(doc):
@@ -1616,11 +1635,13 @@ def close_submission(work, st, info, sid, lost, created, today, warnings=None, l
     rnd = claims_round(secret, sid)
     date = iso(today)
     points = checks_bank_points()
-    bank = {}  # the bank claims this round cited, by id, with their points
+    bank, said = {}, {}  # the bank claims this round cited, by id: their points, and their words
     for part in (round_claims(work) or {}).values():
         held = part.get("held") if isinstance(part, dict) else None
         if isinstance(held, dict):
             bank.update({k: {"point": v} for k, v in held.items() if isinstance(v, str)})
+            for k in held:
+                said.update(_read_words(part, k))
     try:  # what the save's submission sent already: its claims are this round's own
         saved = load_json(os.path.join(work, CLAIMS_SUBMISSION_FILE))
     except (CmeError, OSError):
@@ -1705,6 +1726,9 @@ def close_submission(work, st, info, sid, lost, created, today, warnings=None, l
         doc["findings"] = findings
     if disputed:
         doc["disputed"] = disputed
+    words = {r["claim"]: said[r["claim"]] for r in readings if r["claim"] in said}
+    if words:
+        doc[BANK_OUT_WORDS] = words
     doc["engine"] = SKILL_VERSION
     return dict(doc, id=_submission_id(doc)), {k: v for k, v in left.items() if v}
 

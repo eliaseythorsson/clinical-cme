@@ -1886,7 +1886,8 @@ def checks_submission(folder, today, parts, points=None, rnd=None):
 
 def checks_readings(folder, today, rnd, parts, points=None, helpers=True, forms=None):
     """(readings, counts) of the bank claims this round read again: the readings in the bank's
-    format, each claim once (the part that read it first), and `written`, `agree`, `disagree`,
+    format, each claim once (the part that read it first; without the digest of its words, which travels
+    beside the lines: prepared.py, `held_words`), and `written`, `agree`, `disagree`,
     `unreachable` (no reading) and `out_of_form`. `points`: as `claim_problems` takes them
     (default: the default blueprint's). `parts`: as `checks_submission` takes it, here the ids of
     the bank claims whose reading is written and that the part's checker had on its list."""

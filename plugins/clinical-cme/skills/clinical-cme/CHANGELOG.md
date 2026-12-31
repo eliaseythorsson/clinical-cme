@@ -7,6 +7,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A reading of a claim counts only for the words it was made on** (#906). When a claim in your bank is corrected,
+  the readings of the old wording stay on file and no longer count as agreeing with the new one. No claim changes
+  its standing by this. Two devices on different versions: one that is not updated yet still reads your bank. What
+  a newer version's round read again, and what its own rounds add to a sub-topic with newer readings, waits there
+  until it is updated; nothing of it is lost.
+- **A claim can name the publisher's correction it follows**, or say that a printed figure is taken for a slip, so
+  that whoever reads it again knows what to compare it with.
 - **A dose you showed to be wrong stays in doubt** (#905), also when the round had brought it itself, and when you say so
   with a reflection given in a later conversation. In both cases the dispute did not reach your claims bank, so a later
   round could call the dose agreed again. The bank now holds it as contested: no later round calls it agreed or makes a

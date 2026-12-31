@@ -93,9 +93,10 @@ def test_the_list_holds_every_claim_once_in_the_order_agreed():
         claim("s1", 5, kind="dose", standing="signed", signed="2026-12-01"),
         claim("s2", 5, kind="dose", standing="signed", signed="2026-12-05"),
     ]
+    exact = cme.claim_exact(rows[1])  # a mark counts for the words it was made on (#906)
     reads = {
         ("WID-02a", "used"): [{"date": "2026-12-02", "verdict": "agree", "round": "a" * 16}],
-        ("WID-02a", "dose"): [{"date": "2026-12-02", "verdict": "agree", "exact": "0" * 32}] * 2,
+        ("WID-02a", "dose"): [{"date": "2026-12-02", "verdict": "agree", "exact": exact}] * 2,
         ("WID-03a", "doubt"): [
             {"date": "2026-12-03", "verdict": "disagree", "says": "7 mg.", "round": "b" * 16},
             {"date": "2026-12-01", "verdict": "agree", "round": "c" * 16},
@@ -117,6 +118,23 @@ def test_the_list_holds_every_claim_once_in_the_order_agreed():
     assert {d["list"] for d in docs.values()} == {head["list"]}
     assert docs == SL.build(rows, reads, DISPUTED, MERGED, "2026-12-20T00:00:00Z")
     assert by["doubt"]["disputes"] == ["2026-12-04"] and "disputes" not in by["down"]
+
+
+def test_only_a_reading_of_the_present_words_is_shown_as_agreeing():
+    """#906: three agreed, two of them with the wording before it was corrected."""
+    was = claim("a", 1, kind="dose")
+    before = {"at": "2026-12-14", "statement": was["statement"], "locator": was["locator"]}
+    now = dict(was, statement="A widget takes 5 mg.", standing="corroborated", history=[before])
+    old = {"date": "2026-12-14", "verdict": "agree", "exact": cme.claim_exact(was)}
+    new = {"date": "2026-12-14", "verdict": "agree", "digest": cme.claim_exact(now)}
+    against = {"date": "2026-12-10", "verdict": "disagree", "says": "5 mg.", "round": "b" * 16}
+    got = SL.entry(now, [old, dict(old), new, against])
+    assert got["agree"] == 1 and "digest" not in json.dumps(got)
+    assert got["differ"] == [
+        {"date": "2026-12-10", "says": "5 mg."}
+    ]  # all that a signature settles
+    got = SL.entry(dict(now, standing="contested"), [old, new, against])
+    assert [r["verdict"] for r in got["readings"]] == ["disagree", "agree"]
 
 
 def test_a_large_bank_stays_under_what_one_publish_takes(monkeypatch):
