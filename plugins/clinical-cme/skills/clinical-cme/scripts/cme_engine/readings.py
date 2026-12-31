@@ -1387,7 +1387,7 @@ _LONG_OPENS = (  # one that may go on after either: `if dry, warm and clean`
 )
 _REASON_WORDS = "as because since"
 _BY_NAME = frozenset(("it", "this", "these", "they"))  # `as it works`, but not `as drops`
-_SURE, _RANK, _DEGREE, _EVERY, _REASON, _HELPS, _WEAKER, _PLAIN, _JOINING, _SHORT, _LONG = (
+_SURE, _RANK, _DEGREE, _EVERY, _REASON, _HELPS, _WEAKER, _ADDABLE, _JOINING, _SHORT, _LONG = (
     frozenset(w.split())
     for w in (
         _SURE_WORDS,
@@ -1558,7 +1558,7 @@ def _left_out(words, gone, held, parts, limits=False, doses=False):
         people = bool(_ANYONE.search(said))
         if people and not joined:
             return "limit"  # `in adults and children`: said of adults alone, it says less
-        if {w.key for w in part if w.word not in _PLAIN and not w.joins} & held:
+        if {w.key for w in part if w.word not in _ADDABLE and not w.joins} & held:
             return "limit"
         why = words[a].word in _REASON and any(w.word in _HELPS | _BY_NAME for w in part)
         if doses and not (why or (joined and (people or inside[a - 1] == "short"))):
@@ -1630,7 +1630,7 @@ def _takes_in(said, text, theirs, new, known, held, page, limits):
     weaker = [w for w in new if w.word in _WEAKER and w.key not in known]
     if weaker and limits:
         return "words"
-    new = {w.key for w in new if w.word not in _WEAKER and w.word not in _PLAIN}
+    new = {w.key for w in new if w.word not in _WEAKER and w.word not in _ADDABLE}
     if new & {w.key for w in theirs}:
         return "order"
     # a claim of two facts lends no word: whose condition would it be?

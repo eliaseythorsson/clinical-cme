@@ -186,7 +186,7 @@ def _line_parts(line):
     return (line, [(0, len(line))]) if _is_row(line) else line_sentences(line)
 
 
-def _places(lines, sentence):
+def _stands_at(lines, sentence):
     """Where a body's sentences read as `sentence`: [(line number, the line, start, end)]. A table row
     is found by one of its cells or sentences too, when it is the only one that holds it."""
     want, found, rows = sentence_key(sentence), [], []
@@ -248,7 +248,7 @@ def _without(body, sentence):
     nothing left rests on that; None when the sentence is not there."""
     lines, done, ids = body.split("\n"), False, set()
     while True:
-        at = _places(lines, sentence)
+        at = _stands_at(lines, sentence)
         if not at:
             break
         i, line, a, b = at[0]
@@ -269,7 +269,7 @@ def _around(body, sentence):
     source left out."""
     lines = body.split("\n")
     units, out = [u for u in _units(lines) if u[2] != "source"], []
-    for i, _, a, _ in _places(lines, sentence):
+    for i, _, a, _ in _stands_at(lines, sentence):
         n = next((n for n, u in enumerate(units) if u[0] == i and u[1] >= a), None)
         if n is not None:
             out.append((units[:n], units[n], units[n + 1 :]))
@@ -359,7 +359,7 @@ def narrow(body, sentence, now):
     """`body` with `now` in place of the sentence, wherever it stands; None when it does not. A lead-in keeps its
     colon, and a sentence its full stop."""
     lines = body.split("\n")
-    at, new = _places(lines, sentence), {}
+    at, new = _stands_at(lines, sentence), {}
     for i, line, a, b in reversed(at):  # from the end of a line, so that the places before it hold
         was, said = line[a:b].rstrip(), now
         if strip_citations(was).rstrip().endswith(":"):
@@ -457,7 +457,7 @@ def _block(text, block):
 
 def said_in(body, sentence):
     """A sentence as it stands in a body of them, its claim ids with it; None when it is not there."""
-    at = _places(body.split("\n"), sentence)
+    at = _stands_at(body.split("\n"), sentence)
     return at[0][1][at[0][2] : at[0][3]].strip() if at else None
 
 
@@ -484,7 +484,7 @@ def mend(text, faults, claims, wrong=None):
     ready, done, left = {}, {}, {}
     for f in faults:
         _, body, start, _ = _block(text, f["block"]) or (None, "", 0, 0)
-        at = _places(body.split("\n"), f["sentence"])
+        at = _stands_at(body.split("\n"), f["sentence"])
         if at:
             i, line, a, b = at[0]
             entry = (f, line[a:b].strip(), narrowed_text(f.get("narrowed")))
