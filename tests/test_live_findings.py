@@ -185,6 +185,11 @@ def test_a_disagreeing_finding_says_what_was_read_and_a_rounds_own_claim_is_no_r
     doc, _ = close_doc(nxt)
     (reading,) = doc["readings"]
     assert reading["verdict"] == "disagree" and reading["says"] == finding(3)["statement"]
+    # of the words the round held (#906); a round prepared before they were kept leaves them out
+    words = {k: v for part in held["parts"].values() for k, v in part["held_words"].items()}
+    assert doc["read_words"] == {BANK_C: words[BANK_C]} and len(words[BANK_C]) == 32
+    assert "digest" not in reading
+    assert doc["checksum"] == cme.bank_out_checksum(doc) and cme.bank_out_problem(doc) is None
     assert out["for_bank"]["left_out"] == {"not_this_rounds": 1}
 
 

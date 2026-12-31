@@ -451,7 +451,7 @@ def claims_signed_apply(bank, doc, st=None, now=None, by=None, disputed=None):
     return bank, counts
 
 
-def _disputes(work, st):
+def bank_disputes(work, st):
     """The disputes in one's own bank, as bank_read or bank_repo.py laid them in the work folder."""
     path = os.path.join(os.path.abspath(work), CLAIMS_BANK_DIR, *BANK_DISPUTED.split("/"))
     if not signing_here(st) or not os.path.isfile(path):
@@ -477,7 +477,7 @@ def claims_signed_read(work, st, bank):
             "file and run with --fetched: the round reads the bank as merged" % (path, e)
         )
     by = {}
-    bank, counts = claims_signed_apply(bank, doc, st, by=by, disputed=_disputes(work, st))
+    bank, counts = claims_signed_apply(bank, doc, st, by=by, disputed=bank_disputes(work, st))
     out = dict(file=path, **counts)
     if by:  # to set against what the page shows (#775)
         out["by_action"] = by
@@ -541,7 +541,7 @@ def in_use_read(work, st, bank, held=()):
     bank's own list of disputes."""
     texts = signing_texts(st)
     ids = in_use_unsound(texts, bank["claims"]) + [x for x in held or [] if x in texts]
-    ids += [cid for cid, _ in _disputes(work, st) if cid in texts]
+    ids += [cid for cid, _ in bank_disputes(work, st) if cid in texts]
     ids = list(dict.fromkeys(ids))
     lost, path = False, claims_signed_file(work)
     if own_signing(st) and os.path.isfile(path):
@@ -555,7 +555,7 @@ def in_use_read(work, st, bank, held=()):
         for c in bank["claims"]
         if c.get("standing") in CLAIM_UNSIGNED_STANDINGS and not c.get("dispute")
     ]
-    past = {cid for cid, _ in _disputes(work, st)}
+    past = {cid for cid, _ in bank_disputes(work, st)}
     done = signing_state(st).get("settled") or []
     again = [x for x in done if x in sound and x not in past and x not in ids]
     return dict({"ids": ids, "lost": lost}, **({"again": again} if again else {}))
@@ -600,23 +600,11 @@ SIGNING_NOT_YET = (
 
 
 SIGNING_ENTRIES = "entries"  # `settings --signing`: signatures of before stand on the page
-SIGNING_BLOCKED = "blocked"  # in SIGNING_KEY: only the learner's word goes on from there
 SIGNING_ENTRIES_SAY = (
     "Signing is off: your page holds signatures from an earlier set-up, and I cannot tell that they are "
     "yours. Your rounds work as usual. To begin afresh, say \u201cdelete my old signatures and set up "
     "signing\u201d."
 )
-
-
-def signing_blocked(st, on=None):
-    """Whether set-up stopped at entries that stand there (#842): no close asks for it again until the
-    learner has said so. `on`: set it, or lift it."""
-    state = {k: v for k, v in signing_state(st).items() if k != SIGNING_BLOCKED}
-    if on is not None and signing_state(st):
-        st[SIGNING_KEY] = state
-    if on:
-        st[SIGNING_KEY] = dict(state, **{SIGNING_BLOCKED: True})
-    return signing_state(st).get(SIGNING_BLOCKED) is True
 
 
 def signing_not_yet(st, today):

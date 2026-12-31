@@ -37,6 +37,8 @@ without a cited tag answers. Decided with issues #797 and #798.
   the next update of the library puts them into the record. The record and the index's header keep when
   each thing was last said (`corrected`), and only a later word changes it. The document's claims change with it and
   keep their ids, history and signatures.
+- **The Signing view says the type of each claim's document** (#800), and marks a tier 3 claim "Expert
+  opinion", signed or not. A claim with no type, from before there were types, shows its tier in words.
 - **Names and folders (#798).** A new article is named `<journal or series> <short title> <year>`, a
   new guideline by its tag, and every document lies in one folder by specialty, the blueprint's
   domains. A document that was there before its folder had records keeps its file name. The model's

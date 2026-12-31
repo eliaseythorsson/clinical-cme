@@ -19,7 +19,6 @@ from .claims_signing import (
     SIGNING_ENTRIES_SAY,
     SIGNING_REFUSED,
     SIGNING_SETUP,
-    signing_blocked,
     signing_not_yet,
 )
 from .constants import (
@@ -32,7 +31,7 @@ from .ledger import fill_defaults, to_previous
 from .network import suggest_network, take_network
 from .page import position_lapses, set_page_link
 from .record import lapse_positions, position_for_round, standing_positions
-from .signatures import SIGNING_OWN, own_signing
+from .signatures import SIGNING_OWN, own_signing, signing_blocked
 from .spacing import SPACING_PRESETS, spacing_problems, spacing_status
 from .start import status_block
 from .store import NEUTRAL, ROUND, commit, written
