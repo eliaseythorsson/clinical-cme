@@ -2377,6 +2377,8 @@ def release_signed_cards(st, sid, today, have=()):
 # finds a claim contested, disputed, withdrawn, lapsed or edited since marks it in `doubt`: the deck
 # sets the card aside (reason CLAIM_DOUBT) until it is rewritten from a claim that holds, or the
 # claim is signed as it stood. A verified card on the same fact (a rewrite) ends the entry.
+# One in doubt because the round asked for more than its claim supports (LIMITED, #942: a dispute with the demand at
+# fault) waits for that rewrite alone: the claim is sound, and no signature on it says that the card is.
 
 CARDS_UNSIGNED_KEY = "cards_unsigned"
 CARDS_UNSIGNED_MAX = 500  # beyond it the oldest go, and keep their mark
@@ -2384,6 +2386,9 @@ UNSIGNED_OK_DAYS = 7  # the weekly audit reads the bank again
 CARD_UNSIGNED = "unsigned"  # on a released card, outside CARD_SHAPE like CARD_FIGURE
 UNSIGNED_MARK = "[UNSIGNED: no physician has signed this figure] "  # deck.html holds the same
 TWICE = "twice"  # on a waiting card with `unsigned_ok`: two forms of its figures were equal (#840)
+LIMITED = (
+    "limited"  # on an entry in `doubt`: the demand its card may teach is, not its claim (#942)
+)
 PLAIN = "plain"  # on an entry of `cards_unsigned`: its card carries no mark (#840)
 PLAIN_READ = 12  # sub-topics whose bank files one preparation reads for the entries that are PLAIN
 HELD = "_held"  # on a card within `save` alone: the claims whose signature it lacks (take_held)
@@ -2585,6 +2590,8 @@ def settle_unsigned_cards(st, doc, today):
         state = settled.get(e["fact"])
         if e.get("signed") or state not in ("signed", "doubt", "open"):
             continue
+        if e.get(LIMITED):  # only a card written anew settles it
+            continue
         was = "doubt" if e.get("doubt") else "open"
         if state == was:
             continue
@@ -2602,22 +2609,28 @@ def settle_unsigned_cards(st, doc, today):
     return n + moved
 
 
-def cards_lost(st, sid, doc, lost, today):
+def cards_lost(st, sid, doc, lost, today, limited=()):
     """`close` of round `sid` (its document `doc`): the learner has just shown the claims `lost` (ids in the
     bank) to be wrong, or both views stand. The cards that rest on one are set aside at once, as the next
     preparation would once it finds the claim contested (settle_unsigned_cards): those released on a
     figure in any round, and this round's others by the document's `claims_held` (#905). A signature from
-    before the dispute goes with it (ADR 0044). Returns the facts of this round's: not to be handed over."""
+    before the dispute goes with it (ADR 0044). `limited`: claims that stand, on which this round rested a
+    demand that went beyond them (#942): of the cards on those, this round's own alone, since they may teach that
+    demand; each waits to be written anew. Returns the facts of this round's: not to be handed over."""
     held = doc.get("claims_held") if isinstance(doc.get("claims_held"), dict) else {}
+    lost, limited = set(lost), set(limited)
     on = {}  # {fact: the claims it rests on, "<id>@<point>"} of the round's cards on one lost
     for row in held.values():
-        if isinstance(row, dict) and str(row.get("claim")).partition("@")[0] in lost:
+        if isinstance(row, dict) and str(row.get("claim")).partition("@")[0] in lost | limited:
             for fact in row.get("cards") or []:
                 on.setdefault(fact, []).append(row["claim"])
     entries, out = cards_unsigned(st), set()
     for e in entries:
-        if not {signature_claim(x)[0] for x in e["claims"] + waiting_all(e)} & lost:
+        rests = {signature_claim(x)[0] for x in e["claims"] + waiting_all(e)}
+        if not rests & (lost | limited if e["round"] == sid else lost):
             continue
+        if not rests & lost:
+            e[LIMITED] = True
         for k in ("signed", "found"):
             e.pop(k, None)
         e.setdefault("doubt", iso(today))
@@ -2631,6 +2644,8 @@ def cards_lost(st, sid, doc, lost, today):
                 e = unsigned_entry(
                     c, {"claims": on[c["fact"]], "made": c.get("released")}, sid, True
                 )
+                if not {signature_claim(x)[0] for x in on[c["fact"]]} & lost:
+                    e[LIMITED] = True
                 new.append(dict(e, doubt=iso(today)))
     put_cards_unsigned(st, entries + new)
     if new and CARDS_TO_SIGN_KEY in st:  # each has its place in one of the lists
@@ -3816,6 +3831,17 @@ def suggestion_entries(led, out):
     return out
 
 
+LIMITED_HOW = (
+    "its claims hold, but a dispute showed that the round asked for more than they support: write it from them "
+    "and from what limits them (`limited_by` in claims_plan.json, or `claims-search --demand`), as what the claim "
+    "says and never as something always to be done"
+)
+
+
+def waiting_ids(e):
+    return [signature_claim(x)[0] for x in waiting_all(e)]
+
+
 def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX, gated=True):
     """The plan's `cards_rewrite`: the suspended cards the author rewrites in this round (at most
     CARDS_REWRITE_MAX; [] for none), each an update of its fact key. First those set aside for a
@@ -3840,6 +3866,7 @@ def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX, gated=True):
         dict(
             {"fact": e["fact"], "reason": CLAIM_DOUBT},
             **{k: e[k] for k in ("tags", "topic", "subtopic") if e.get(k)},
+            **({"how": LIMITED_HOW, "claims": waiting_ids(e)} if e.get(LIMITED) else {}),
         )
         for e in cards_unsigned(st)
         if e.get("doubt") and e["fact"] not in have

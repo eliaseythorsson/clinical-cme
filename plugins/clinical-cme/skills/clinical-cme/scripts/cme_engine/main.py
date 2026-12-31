@@ -747,6 +747,8 @@ def build_parser():
     what.add_argument("--copy-to", metavar="OWNER/NAME")
     what.add_argument("--switch", metavar="OWNER/NAME")
     what.add_argument("--drop-page", action="store_true")
+    what.add_argument("--links", action="store_true")
+    what.add_argument("--unlink", metavar="LINK")
     s = command("websites", cmd_websites)
     s.add_argument("--result")
     s = command("network", cmd_network)

@@ -8,6 +8,7 @@ import collections
 import re
 
 from .claims_cues import AFTER, BEFORE, CUE_TURNED, cues_of, plain_text
+from .claims_links import links_newest
 from .library_format import fold_text, fts_split, fts_words
 from .subjects import SEARCH_STOP, folded_words, sayable, subject_names
 
@@ -758,6 +759,17 @@ def limit_case(sid, *blueprints):
     return None
 
 
+def demand_subjects(text, index):
+    """What a demand asks for, as labels of the subject list, for a link (#942): the test, the drug or the step,
+    never the patients nor a word that says nothing beside it (`test`, `treatment`). Without an action in it, all
+    it names but conditions. [] when the list has no name for it. `index`: SubjectIndex."""
+    parts = [p for p in demand_parts(text, LimitNames(index)) if p.labels and not p.condition]
+    parts = [p for p in parts if not set(p.labels) & LIMIT_MANNER] or parts
+    parts = [p for p in parts if p.action] or parts
+    parts = [p for p in parts if not set(p.labels) <= LIMIT_BARE] or parts
+    return list(dict.fromkeys(x for p in parts for x in p.labels))
+
+
 def _within(place, spans):
     return any(a <= place < b for a, b in spans)
 
@@ -1067,6 +1079,22 @@ def _stands_to(name, sid, topic):
     return "field" if name.split("-")[0] == topic.split("-")[0] else "far"
 
 
+def limit_links(bank, labels, sid, *blueprints):
+    """[(claim number, link)] of the bank's links on an action that one of `labels` names, asked for in an item
+    of `sid` or of another sub-topic of its topic (#942): those of `sid` first, the newest first."""
+    topic = (limit_case(sid, *blueprints) or (None,))[0]
+    rows = [
+        (n, link, _stands_to(on, sid, topic))
+        for on, links in bank.links_on_action.items()
+        for n, link in links
+        if set(link.get("subjects") or []) & set(labels)
+    ]
+    rows = [x for x in rows if x[2] in ("own", "topic")]
+    order = {x["id"]: k for k, x in enumerate(links_newest([link for _, link, _ in rows]))}
+    rows.sort(key=lambda x: (x[2] != "own", order[x[1]["id"]]))
+    return [(n, link) for n, link, _ in rows]
+
+
 class LimitSearch:
     """What a bank (an open BankIndex) holds against demands: ask one after another (`against`), what
     was read for one is kept for the next. `index`: SubjectIndex; `blueprints`: where an item's
@@ -1137,6 +1165,16 @@ class LimitSearch:
             both = LIMIT_NEAR["both"]
             return (LIMIT_NEAR[filed][0], both[1]) if case.stands else both
         return LIMIT_NEAR["condition" if on else filed]
+
+    def note(self, n, sid, on):
+        """What is said of claim `n`, which a link says limits `on`, asked for in `sid`, in the form of those
+        that `against` finds by their words; `says` is empty where the claim has no such words."""
+        statement = self.bank.claim(n)["statement"]
+        cues = cues_of(plain_text(statement))
+        best = max(cues, key=lambda c: c.strength) if cues else None
+        said = statement[best.start : best.end] if best else ""
+        near = self.near(n, self.case(sid))[0]
+        return {"on": on, "says": " ".join(said.split())[:LIMIT_SAYS], "near": near}
 
     def parts(self, demand, case):
         """The parts of a demand for this case, each with the claims that hold it."""
@@ -1385,7 +1423,8 @@ class LimitSearch:
         )
 
     def against(self, demand, sid):
-        """What limits `demand`, of an item on sub-topic `sid`: {"looked_for": the names of what was
+        """What limits `demand`, of an item on sub-topic `sid`: {"labels": those of what was looked for, and of
+        the classes it is one of (a link's subjects are held against them), "looked_for": the names of what was
         looked for, "nothing_for": those of them that no claim limits, "condition": what was not, as the
         item's own condition, "rows": [(claim number,
         {"on", "says", "near"}, the words of the sentence that limits)], the best first, "others": how
@@ -1407,6 +1446,12 @@ class LimitSearch:
                 seen.add(n)
                 rows.append((n, note, words))
         return {
+            "labels": {
+                label
+                for p in asked
+                for label, how in self._names_of(p).items()
+                if how in ("own", "over")
+            },
             "looked_for": [p.name for p in asked],
             "nothing_for": nothing,
             "condition": [p.name for p in parts if p.own],

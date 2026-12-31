@@ -15,6 +15,8 @@ from .constants import (
     CLIP_GAP,
     CONF_PROB,
     CONFIDENCE_LEVELS,
+    DISPUTE_FAULTS,
+    DISPUTE_OUTCOMES,
     DRILL_RESULTS,
     ERROR_CATEGORIES,
     FOCUSED_ASPECTS,
@@ -1747,6 +1749,18 @@ def position_for_round(p):
 
 
 # ---------------------------------------------------------------- what the learner sets themselves
+
+
+def dispute_won(g):
+    """Whether the grade change `g` is a dispute that the learner won, or that left both views standing."""
+    return isinstance(g, dict) and g.get("outcome") in DISPUTE_OUTCOMES and g["outcome"] != "upheld"
+
+
+def dispute_fault(g):
+    """What was at fault in a dispute that was won (#942), one of DISPUTE_FAULTS; None where nobody said: a
+    round closed before it was asked for."""
+    said = g.get("fault")
+    return said if said in DISPUTE_FAULTS else None
 
 
 def item_named(items, keys, req):

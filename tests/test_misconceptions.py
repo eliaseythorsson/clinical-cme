@@ -346,7 +346,7 @@ def test_a_dispute_won_without_naming_the_item_takes_the_kept_notes_of_that_roun
     play(st, D2, [item(subtopic="RENAL-02b")], [gap(note={"had": "h", "right": "r"})])
     assert [e["session"] for e in st["past_notes"]] == [a]
     st["sessions"][0]["grade_changes"] = [
-        {"topic": TOPIC, "from": 2, "to": 4, "outcome": "learner_right"}
+        {"topic": TOPIC, "from": 2, "to": 4, "outcome": "learner_right", "fault": "claim"}
     ]
     cme.drop_overruled(st)
     assert st["past_notes"] == [] and [e["had"] for e in shown(st)] == ["h"]
@@ -595,7 +595,14 @@ def test_a_gap_the_learner_closed_or_an_item_they_won_is_not_listed(old):
     st = old.read_ledger()
     st["resolved"][0]["closed_by"] = "learner"
     st["sessions"][0]["grade_changes"] = [
-        {"item": "Q2", "topic": OTHER, "from": 2, "to": 4, "outcome": "learner_right"}
+        {
+            "item": "Q2",
+            "topic": OTHER,
+            "from": 2,
+            "to": 4,
+            "outcome": "learner_right",
+            "fault": "claim",
+        }
     ]
     old.write_ledger(st)
     old.open(today="2026-12-01")

@@ -682,7 +682,7 @@ def to_previous(sess):
         "items": items,
         "drill": sess.get("drill"),
         "grade_changes": [
-            {k: g.get(k) for k in ("outcome", "from", "to") if g.get(k) is not None}
+            {k: g.get(k) for k in ("outcome", "fault", "from", "to") if g.get(k) is not None}
             for g in sess.get("grade_changes") or []
         ],
         "reflection": {"skipped": bool((sess.get("reflection") or {}).get("skipped"))},

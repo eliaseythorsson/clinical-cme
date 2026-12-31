@@ -330,7 +330,14 @@ def test_a_dispute_of_such_an_answer_is_recorded_like_any_other(rnd):  # noqa: F
     q2["rubric"][0]["reason"] = "because the scan was late"
     q2["mastery"] = 4
     f["grade_changes"] = [
-        {"item": "Q2", "topic": q2["topic"], "from": 3, "to": 4, "outcome": "both_defensible"}
+        {
+            "item": "Q2",
+            "topic": q2["topic"],
+            "from": 3,
+            "to": 4,
+            "outcome": "both_defensible",
+            "fault": "neither",
+        }
     ]
     r = finish(rnd, f)
     assert r.returncode == 0, r.stdout + r.stderr

@@ -357,7 +357,7 @@ A card failed about four times or more (`STRUGGLING_LAPSES`); at the close it be
 _Avoid_: leech (fine with an Anki user), weak card
 
 **Suspended card**:
-A card set aside by the engine until rewritten: `flagged` by the learner as wrong, `source_changed` by a guideline check, `claim_doubt`: an **unsigned card** whose claim is now in doubt, or `claim_aside`: one resting on a claim the owner edited or disputed on another card (#757).
+A card set aside by the engine until rewritten: `flagged` by the learner as wrong, `source_changed` by a guideline check, `claim_doubt`: an **unsigned card** whose claim is now in doubt, or one of a round that asked for more than its claim supports (then only a rewrite brings it back, #942), or `claim_aside`: one resting on a claim the owner edited or disputed on another card (#757).
 _Avoid_: retired card, deleted card
 
 **Retired card**:
@@ -645,6 +645,13 @@ _Avoid_: comorbidity, secondary topic
 **Limiting claim**:
 A claim that narrows an action or speaks against it: optional, without evidence, not recommended, not needed, not to be waited for. The bank is searched for those that limit a **demand** (`claims-search --demand`, ADR 0045); an accurate one and an accurate claim that supports the action can both stand.
 _Avoid_: contrary claim, contradiction; contested (that is a claim's own standing)
+
+**Link** (between claims):
+What a won dispute with the **demand** at fault leaves in the bank: that one claim limits another, or an action in a sub-topic. Ids, subject labels, a day and how it was made; never a word of the debate. The limiting claim then comes with the other, and first, wherever that is offered or found, and neither claim changes its standing (ADR 0044, #942). Only a dispute, or a checker's ruling, makes one; the owner takes one back (`bank --unlink`).
+_Avoid_: relation, contradiction, dispute (that is the debate itself)
+
+**At fault** (of a dispute):
+What a dispute that the learner won, or that left both views standing, showed to be wrong: the **claim** (then contested), the **demand** made on it (then linked), or neither (`disputes.md`).
 
 **Outbox** (of the claims bank):
 What played rounds have written for the user's bank and is not merged into it yet: one document a save or close, kept in the store and listed in the ledger (ADR 0044).

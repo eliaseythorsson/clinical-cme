@@ -19,7 +19,7 @@ minutes of further reading (#710); a `reading_minutes` left in an older form is 
  "solid": "the learner's words", "gaps": "the learner's words", "skipped": false,
  "self_gaps": [{"topic": "ENDO-04", "gap": "Adrenal crisis management (self-reported)", "source": "self",
                 "domain": "ENDO", "label": "Adrenal insufficiency / crisis"}],
- "grade_changes": [{"item": "Case stage 2", "topic": "RENAL-02", "from": 3, "to": 3.5, "outcome": "both_defensible"}],
+ "grade_changes": [{"item": "Case stage 2", "topic": "RENAL-02", "from": 3, "to": 3.5, "outcome": "both_defensible", "fault": "neither"}],
  "items": [{"type": "case", "topic": "RENAL-02", "mastery": 3.5}],
  "learner_scores": [{"item": "Q2", "type": "mcq", "topic": "CARD-03", "score": 4, "note": "the learner's words"}],
  "learner_closed_gaps": [{"gap": "G0007", "note": "the learner's words"}],

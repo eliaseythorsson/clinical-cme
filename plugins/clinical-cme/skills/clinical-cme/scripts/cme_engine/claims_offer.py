@@ -8,10 +8,12 @@ import math
 import re
 
 from .claims_format import CLAIM_NEEDS_SIGNATURE, claim_needs_signature
+from .claims_links import limits_all
 from .constants import (
     CLAIMS_OFFER_CHARS,
     CLAIMS_OFFER_CONTESTED,
     CLAIMS_OFFER_FIRM,
+    CLAIMS_OFFER_LINKED,
     CLAIMS_OFFER_MAX,
     CLAIMS_OFFER_NAMED,
 )
@@ -33,6 +35,11 @@ from .lint import CLAIMS_PLAN_ASIDE
 #   5. in what is still free, the rest of 3, then of 4.
 #
 # The list is in that order: contested, the points', the sub-topic's own.
+#
+# **What limits a claim comes with it, and before all others** (#942, claims_links.py), also from another
+# sub-topic: a claim is offered with all that limits it or not at all, within the same two limits. And what
+# limits an action that a round has asked for in this sub-topic comes whatever else does, the newest
+# CLAIMS_OFFER_LINKED of them: the item may ask for it again.
 #
 # Within 3 and 4 the decision points take turns, so that one point's claims never fill the list (a
 # claim of the sub-topic alone goes with the point it is most like). A point's claims come by
@@ -117,14 +124,30 @@ def _turns(queues):
     return out
 
 
-def claims_offer(item, claims, uses):
+def claims_offer(item, claims, uses, linked=None, asked=()):
     """(the claims of `claims` that plan item `item` is offered, in order; `more`, what was left
     out, or None when nothing was). `claims`: its sub-topic's claims in use; `uses`: {claim id:
-    claim_uses}."""
-    if len(claims) <= CLAIMS_OFFER_MAX and (
-        sum(len(c["statement"]) for c in claims) <= CLAIMS_OFFER_CHARS
+    claim_uses}. `linked`: {id: the claims that limit it} by the bank's links; `asked`: those that limit an action
+    asked for in this sub-topic: claims in use, of any sub-topic."""
+    linked = linked or {}
+    asked = list({c["id"]: c for c in asked}.values())[:CLAIMS_OFFER_LINKED]
+    held_by = {cid: [c["id"] for c in some] for cid, some in linked.items()}
+    every = {c["id"]: c for c in claims}
+    for c in asked + [c for some in linked.values() for c in some]:
+        every.setdefault(c["id"], c)
+
+    def limiting_first(some):
+        """`some` with those that limit another of them, or an action asked for here, before the others."""
+        ids = [c["id"] for c in asked]
+        ids += [x for c in some for x in limits_all(c["id"], held_by)]
+        rows = {c["id"]: c for c in some}
+        ids = [x for x in dict.fromkeys(ids) if x in rows]
+        return [rows[x] for x in ids] + [c for c in some if c["id"] not in ids]
+
+    if len(every) <= CLAIMS_OFFER_MAX and (
+        sum(len(c["statement"]) for c in every.values()) <= CLAIMS_OFFER_CHARS
     ):
-        return list(claims), None
+        return limiting_first(list(every.values())), None
     like = _likeness(offer_targets(item), claims)
 
     def number(c):
@@ -160,10 +183,14 @@ def claims_offer(item, claims, uses):
         for c in pool:
             if places <= 0:
                 return
-            if c["id"] not in held and chars[0] + len(c["statement"]) <= CLAIMS_OFFER_CHARS:
-                chosen.append(c)
-                held.add(c["id"])
-                chars[0] += len(c["statement"])
+            if c["id"] in held:
+                continue
+            new = [every[x] for x in limits_all(c["id"], held_by) + [c["id"]] if x not in held]
+            size = sum(len(x["statement"]) for x in new)
+            if len(chosen) + len(new) <= CLAIMS_OFFER_MAX and chars[0] + size <= CLAIMS_OFFER_CHARS:
+                chosen.extend(new)
+                held.update(x["id"] for x in new)
+                chars[0] += size
                 places -= 1
 
     def firm(c):
@@ -182,6 +209,7 @@ def claims_offer(item, claims, uses):
             out["others"] = [c["id"] for c in left[CLAIMS_OFFER_NAMED:]]
         return out
 
+    take(asked, CLAIMS_OFFER_LINKED)
     take([c for c in contested if number(c) or score(c) >= OFFER_LIKE], CLAIMS_OFFER_CONTESTED)
     take([c for c in own + near if firm(c)], CLAIMS_OFFER_FIRM)
     take(own, (CLAIMS_OFFER_MAX - len(chosen)) * 2 // 3)
@@ -207,7 +235,7 @@ def claims_offer(item, claims, uses):
     ):
         if found["count"]:
             more[k] = found
-    return chosen, more
+    return limiting_first(chosen), more
 
 
 def claims_plan_text(doc):

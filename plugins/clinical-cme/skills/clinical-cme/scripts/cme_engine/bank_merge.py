@@ -7,6 +7,9 @@ import hashlib
 import json
 
 from .claims_format import (
+    BANK_LINKS,
+    CLAIM_LINK_FIELDS,
+    CLAIM_LINK_OPTIONAL,
     CLAIM_POINT_RE,
     CLAIM_PRIVATE,
     CLAIM_READING_DIGEST,
@@ -19,6 +22,9 @@ from .claims_format import (
     claim_disputed_problems,
     claim_finding_problems,
     claim_line,
+    claim_link_known,
+    claim_link_line,
+    claim_link_problems,
     claim_problems,
     claim_reading_known,
     claim_reading_line,
@@ -63,7 +69,11 @@ BANK_OUT_SIGNATURES = "signatures"
 # that does not know the field leaves the whole document waiting, where a line with a field it does not
 # know would be left out, a reading that disagrees with it, and the document called done
 BANK_OUT_WORDS = "read_words"
-BANK_OUT_IF_HELD = (BANK_OUT_SIGNATURES, BANK_OUT_WORDS)
+# the links that a dispute made, or that the bank's owner takes back (#942): in a document, and in its sum,
+# only when it holds any, and then in one that holds nothing else (bank_own.links_leave). An engine from before
+# them leaves that document waiting, and merges all that the round left beside it as it always did
+BANK_OUT_LINKS = "links"
+BANK_OUT_IF_HELD = (BANK_OUT_SIGNATURES, BANK_OUT_WORDS, BANK_OUT_LINKS)
 BANK_OUT_FIELDS = ("kind", "checksum") + BANK_OUT_IF_HELD + BANK_OUT_SUMMED
 BANK_REFUSED_SIGNATURES = (
     "refused_signatures"  # beside the counts: {entry id: {"why", "reason", "claim"}}
@@ -109,12 +119,16 @@ def bank_out_problem(doc):
     """Why `doc` is no document a round wrote for its bank, as it wrote it, or None."""
     if not isinstance(doc, dict) or doc.get("kind") != BANK_OUT_KIND:
         return "not a round's document for the bank"
-    if set(doc) - set(BANK_OUT_FIELDS):
+    links = doc.get(BANK_OUT_LINKS, [])
+    newer = [x for x in links if isinstance(x, dict)] if isinstance(links, list) else []
+    known = set(CLAIM_LINK_FIELDS + CLAIM_LINK_OPTIONAL)
+    if set(doc) - set(BANK_OUT_FIELDS) or any(set(x) - known for x in newer):
         return "it holds what this version does not know: update the plugin"
     if (
         not isinstance(doc.get("id"), str)
         or not all(isinstance(doc.get(k), list) for k in BANK_OUT_LISTS)
         or not isinstance(doc.get(BANK_OUT_SIGNATURES, []), list)
+        or not isinstance(links, list)
         or not isinstance(doc.get(BANK_OUT_WORDS, {}), dict)
         or not all(map(claim_digest_ok, doc.get(BANK_OUT_WORDS, {}).values()))
     ):
@@ -156,6 +170,7 @@ def bank_rels(doc):
         for rel, needed in (
             (BANK_FINDINGS, doc["findings"]),
             (BANK_DISPUTED, doc["disputed"] or doc["claims"] or doc.get(BANK_OUT_SIGNATURES)),
+            (BANK_LINKS, doc.get(BANK_OUT_LINKS)),
         )
         if needed
     ]
@@ -163,6 +178,8 @@ def bank_rels(doc):
 
 def bank_rel_known(rel):
     """Whether `rel` is a path a bank's file has (what a page's part names becomes a path)."""
+    if rel == BANK_LINKS:
+        return True
     sid = rel.rsplit("/", 1)[-1][: -len(".jsonl")]
     if CLAIM_POINT_RE.match(sid) and rel in (bank_path(sid), bank_readings_path(sid)):
         return True
@@ -386,6 +403,46 @@ def _merge_same_fact(files, out, sids, readings, edited=()):
             )
 
 
+def _merge_links(text, links, counts):
+    """The text of the bank's links with a document's `links` in it, None when they change nothing. Every line
+    stays as it is, also a damaged one or a newer version's, but that of a link which is made again on what
+    its claims say now, or which its owner takes back. One taken back never comes again by itself: it stays,
+    also where the link that it takes back has not come yet."""
+    lines, at = [x for x in (text or "").splitlines() if x.strip()], {}
+    for n, line in enumerate(lines):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not claim_link_problems(claim_link_known(row)):
+            at.setdefault(row["id"], (n, row))
+    before = list(lines)
+    for link in links:
+        if claim_link_problems(link):
+            counts["refused"] += 1
+            continue
+        n, held = at.get(link["id"], (len(lines), None))
+        again = held is not None and (
+            "undone" in link
+            or link["date"] >= held["date"]
+            and link.get("words") != held.get("words")
+        )
+        if held is not None and ("undone" in held or not again):
+            counts["passed_over"] += 1
+            continue
+        if held is None:
+            lines.append(claim_link_line(link))
+        elif "undone" in link:
+            link = dict(held, undone=link["undone"])
+            lines[n] = json.dumps(link, ensure_ascii=False)
+        else:
+            link = dict(held, **link)
+            lines[n] = json.dumps(link, ensure_ascii=False)
+        at[link["id"]] = (n, link)
+        counts[BANK_OUT_LINKS] += 1
+    return None if lines == before else "".join(x + "\n" for x in lines)
+
+
 def _with_words(reading, doc):
     """A reading of `doc` as the bank files it: with the digest of the words it was made on."""
     cid = reading.get("claim")
@@ -408,7 +465,8 @@ def bank_merge(files, doc, aside=()):
     problem = bank_out_problem(doc)
     if problem:
         raise BankFileRefused(problem)
-    counts = dict.fromkeys(BANK_OUT_LISTS + (BANK_OUT_SIGNATURES, "passed_over", "refused"), 0)
+    more = (BANK_OUT_SIGNATURES, BANK_OUT_LINKS)
+    counts = dict.fromkeys(BANK_OUT_LISTS + more + ("passed_over", "refused"), 0)
     by_sid = {sid: ([], [], {}) for sid in bank_out_subtopics(doc)}
     sigs = {sid: [] for sid in by_sid}
     for sig in doc.get(BANK_OUT_SIGNATURES) or []:
@@ -456,8 +514,12 @@ def bank_merge(files, doc, aside=()):
                 counts[kind] += 1
         if new:
             out[rel] = _appended(files.get(rel), new)
-    if BANK_OUT_SIGNATURES not in doc:
-        counts.pop(BANK_OUT_SIGNATURES)
+    links = _merge_links(files.get(BANK_LINKS), doc.get(BANK_OUT_LINKS) or [], counts)
+    if links is not None:
+        out[BANK_LINKS] = links
+    for k in more:
+        if k not in doc:
+            counts.pop(k)
     if refused:
         counts[BANK_REFUSED_SIGNATURES] = refused
     return out, counts
