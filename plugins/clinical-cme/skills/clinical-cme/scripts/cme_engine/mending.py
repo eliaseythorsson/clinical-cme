@@ -87,10 +87,16 @@ ITEM_FINDINGS = {
     "not_clinical": (True, "the decision is how a document is written, not a clinical choice"),
     # the Under the hood explanation (rule 17, #930)
     "repeated_concept": (True, "the explanation is on a concept the learner has just had"),
+    # issue #943: an MCQ that tests little, by what the solver said of it before he knew the key
+    "weak_options": (True, "fewer than two wrong options that would tempt a competent doctor"),
+    "unreal_datum": (True, "the answer depends on a datum nobody would have at that point"),
     "teach_only_key": (False, "key: expert opinion, not yet signed"),
     "give_away": (False, "the stem gives the answer away"),
     "too_narrow": (False, "the key may be too narrow"),
 }
+# those on a question as a whole: found again after the revision, the examiner scores it as a flawed one
+# (grading.md §2.4)
+FLAWED_ITEM = ("weak_options", "unreal_datum")
 # what only the engine finds, never the checker's to write: an `either` in a rubric (#795) whose two
 # claims do not allow it, or with one side left out
 ENGINE_FINDINGS = {"either": (True, "the two positions of a key do not stand")}
@@ -109,6 +115,15 @@ def teaches(block):
 def is_card(block):
     """Is this how a finding names a card (`card <fact key>`)?"""
     return str(block or "").strip().lower().startswith("card ")
+
+
+SUPPORT = "support"  # the last word of such a place
+
+
+def is_support(block):
+    """Is this how the checks name what supports an action of a rubric that is not its item's main decision
+    (`Q4.2 support`)? The engine makes an action optional that has none left (#939)."""
+    return str(block or "").strip().lower().endswith(" " + SUPPORT)
 
 
 def mended_by(kind, block):
@@ -141,7 +156,8 @@ def claim_mended_by(claim, places, says=""):
         return None
     if on_a_dose(claim, says):
         return BY_AUTHOR
-    return BY_ENGINE if all(teaches(p) or is_card(p) for p in places) else BY_AUTHOR
+    engines = all(teaches(p) or is_card(p) or is_support(p) for p in places)
+    return BY_ENGINE if engines else BY_AUTHOR
 
 
 # ---------------------------------------------------------------- a sentence narrowed or taken out

@@ -10,7 +10,14 @@ import re
 from .claims_cues import AFTER, BEFORE, CUE_TURNED, cues_of, plain_text
 from .claims_links import links_newest
 from .library_format import fold_text, fts_split, fts_words
-from .subjects import SEARCH_STOP, folded_words, sayable, subject_names
+from .subjects import (
+    SEARCH_STOP,
+    SubjectIndex,
+    folded_words,
+    sayable,
+    subject_list,
+    subject_names,
+)
 
 # ---------------------------------------------------------------- the words of a demand
 #
@@ -613,6 +620,96 @@ def demand_parts(text, names):
         part.last, part.aside = i - 1, outside is not None
         put(part, w.stem)
     return parts
+
+
+# ---- whether a line asks for something, and whether for two things (#939)
+#
+# For the author of a rubric, who is told that a line called reasoning names something to order or to give
+# (`demand_asks`), and that one line asks for two things (`demand_joins`). Both are rules on words and can err, so
+# the first is only a warning, and the second stops no round. A line joins two actions where a second verb of
+# doing follows an `and` with an object of its own (`hold warfarin and give vitamin K`; not `taper it`), or where
+# two things are named in one list (`ferritin and transferrin saturation`); not what one thing holds (`aspirin
+# and clopidogrel` after `with`, the chest and the abdomen of a CT), and not either of two (`or`).
+
+_JOINED_RE = re.compile(
+    r"\s*(,(?!\s*(?:and|then|plus)\b)|[;+&]|,?\s*\b(?:and|plus|then)\b(?:\s+then\b)?)\s*", re.I
+)
+_HOLDS = (
+    r"with|without|between|including|containing|cover|covers|covering|such\s+as|that|which|who|about|against"
+    r"|using|by|both|as|to|because|if|when|once|until|after|before|during|within|unless|from"
+)
+_HOLDS_RE = re.compile(r":|\b(?:%s)\b" % _HOLDS, re.I)
+_HOLDS_LOOSELY_RE = re.compile(
+    r"\b(?:of|for|in|at|on)\b", re.I
+)  # `a CT of the abdomen and a lipase`
+# what opens a part of a line that goes with the one before it
+_GOES_WITH_RE = re.compile(
+    r"(?:%s|of|for|in|at|on|or|nor|not|but|rather|\d\S*|others?|any\s+other|all\s+other|its|their"
+    r"|the\s+(?:rest|others?))\b" % _HOLDS,
+    re.I,
+)
+_ALSO_RE = re.compile(r"(?:then|also|at\s+once|now|first|next|immediately|early|promptly)\s+", re.I)
+_DOES_RE = re.compile(r"([a-z-]+)\s+(it|them|this|that|these|those|so|again)?\b", re.I)
+_DONE_RE = re.compile(
+    r"\b(?:requested|ordered|given|started|stopped|withheld|repeated|measured|sent|taken|performed"
+    r"|arranged|booked|prescribed|administered|referred|admitted|discharged)\b",
+    re.I,
+)
+# verbs of doing that say nothing of a test or a drug, for this alone
+_DOES_TOO = _set_of(
+    "call tell explain inform contact keep lay recheck isolate notify discuss advise teach educate warn"
+    " document observe watch raise restrict correct resume restart titrate adjust warm cool feed reassess"
+    " review examine search book drain target reverse lower fit apply"
+)
+
+
+def demand_names():
+    """LimitNames of the list that ships, for reading one line after another."""
+    return LimitNames(SubjectIndex(subject_list()))
+
+
+def _does(text):
+    """(whether a text opens with a verb of doing, whether its object is what was named before it)."""
+    m = _DOES_RE.match(_ALSO_RE.sub("", text, count=1))
+    word = m.group(1).lower() if m else ""
+    known = _verb(word) or word in _DOES_TOO or word in _TEST_VERBS
+    return bool(known), bool(m and m.group(2))
+
+
+def _things(text, names):
+    """The parts of a text that name something to order, to give or to do; not what a patient has."""
+    parts = [p for p in demand_parts(text, names) if (p.labels or p.under) and not p.condition]
+    return [p for p in parts if not p.labels or not set(p.labels) <= LIMIT_WIDE]
+
+
+def demand_asks(text, names, named=True):
+    """Whether a line opens with a verb of doing or, with `named`, names a test, a drug or a procedure, or
+    says that something is ordered or given (`torvin in the first bloods` is found by neither: a made-up name)."""
+    text = _ROLE_RE.sub("", text)
+    return _does(text)[0] or named and (bool(_DONE_RE.search(text)) or bool(_things(text, names)))
+
+
+def demand_joins(text, names):
+    """Whether a line asks for two things."""
+    text = _BRACKETS_RE.sub(" ", _ROLE_RE.sub("", text))
+    first, *rest = _JOINED_RE.split(text)
+    named, held = bool(_things(first, names)), bool(_HOLDS_RE.search(first))
+    loosely = bool(_HOLDS_LOOSELY_RE.search(first))
+    for how, part in zip(rest[::2], rest[1::2]):
+        part = part.strip()
+        does, same = _does(part)
+        if does and not same:
+            return True
+        if same or not part or _GOES_WITH_RE.match(part):
+            held = held or not same
+            continue
+        again = bool(_things(part, names))
+        apart = not loosely or re.match(r"an?\s", part, re.I)
+        if named and again and how != "," and not held and apart:
+            return True
+        named, held = named or again, held or bool(_HOLDS_RE.search(part))
+        loosely = loosely or bool(_HOLDS_LOOSELY_RE.search(part))
+    return False
 
 
 # ---------------------------------------------------------------- the claims that limit a demand

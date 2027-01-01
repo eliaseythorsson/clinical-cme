@@ -4,11 +4,11 @@
 author and by the round checker's item check (`item_check.md`).<!--end-->
 
 **Claims first** (blocking, only with the plan's `claims_first` true: a round prepared ahead with
-the setting on, written to `author_claims.md`). A prepared block (every kind but `reveal`) whose
-factual sentences do not each end with claim ids in square brackets (`[qc3]`, `[qc3, cc1]`); a card
+the setting on, written to `author_claims.md`). A prepared block (every kind but `reveal`) or a key's prose
+whose factual sentences do not each end with claim ids in square brackets (`[qc3]`, `[qc3, cc1]`); a card
 without a `claims:` line; claim ids in the text to present or the results bank; an id cited that
 no claims file in the folder holds (`claims_plan.json`, `claims_found.json`, `claims_<part>.jsonl`; checked only when
-one is there); one id on two claims. What counts as a factual sentence is a simple rule:
+one is there); one id on two claims. In a rubric ids stand only where they open a line (`do [qc1]: …`, rule 9). What counts as a factual sentence is a simple rule:
 
 - a block is split into lines, and a line into sentences at `.`, `!` or `?` followed by a space
   and no lower-case letter ("e.g.", "vs." and "et al." do not split), after a list's own mark
@@ -17,6 +17,9 @@ one is there); one id on two claims. What counts as a factual sentence is a simp
 - a sentence is factual when, without its links and claim ids, it holds a **digit** or one of the
   words **recommend** (and its forms), **indicated**, **contraindicated**, **first-line**,
   **second-line**, **guideline**;
+- in a **key's prose** it is factual too when it says that a test or a treatment **settles** or **decides**, is
+  **needed** (required, necessary) or **should** be done (must, has to), with a digit or without; not what an
+  answer has to say to score, nor a score or the number of a question;
 - it is cited when claim ids end it, before or after its closing punctuation (ids inside it may
   cite its clauses too); an id holds a letter (`[12]` is not one), and a link's text
   (`[NICE](…)`) is not one.

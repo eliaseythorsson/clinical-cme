@@ -54,7 +54,7 @@ from .claims_format import (
 from .claims_signing import CLAIM_UNSIGNED_STANDINGS, claim_card_unsigned
 from .constants import EXPERT_MARK
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
-from .keys import parse_rubrics
+from .keys import made_optional, parse_rubrics, support_cited, without_support
 from .lint import (
     BLOCK_CONCEPT,
     BLOCK_RE,
@@ -83,12 +83,15 @@ from .mending import (
     CLAIM_FAULTS,
     CONCEPT_FAULT,
     ENGINE_FINDINGS,
+    FLAWED_ITEM,
     ITEM_FINDINGS,
     ITEM_SEND_BACK,
+    SUPPORT,
     WRONG,
     claim_mended_by,
     figures_not_held,
     is_card,
+    is_support,
     mend,
     mended_by,
     resting_on,
@@ -119,6 +122,7 @@ from .round_items import (
     text_digest,
 )
 from .round_text import BANK_RE, key_id, present_blocks
+from .rubric import is_optional
 from .subjects import subject_list
 from .utilities import CmeError, die, iso, load_json, read_text, save_json
 from .work import (
@@ -152,8 +156,8 @@ from .work import (
 #                   "narrowed", "claims", "note"}, closed by {"end": true, "findings": n}.
 #   solver          (solver.md): only the text to present (CHECKS_STEMS, which the engine writes
 #                   from the sealed file's present and bank blocks; never a key): CHECKS_SOLVER, one
-#                   JSON line an item, {"item", "answer", "other_answers", "give_away", "too_narrow",
-#                   "missing"}, closed by {"end": true, "items": n}.
+#                   JSON line an item, {"item", "answer", "other_answers", "tempting", "unrealistic" (an
+#                   MCQ's), "give_away", "too_narrow", "missing"}, closed by {"end": true, "items": n}.
 #
 # `finish-prepare` reads the three files (checks_compose) and writes the part's evidence file
 # (EVIDENCE_FOR) from them, in the shape the draft and `save` read (evidence_check.md §4): a block
@@ -197,6 +201,7 @@ CHECKS_STEMS = "stems_%s.md"
 CHECKS_ITEMS = "items_to_check_%s.md"  # the re-check's: the items that changed, whole
 CHECKS_GIVEN = "items_given_%s.json"  # the engine's: what each item was when it was given to check
 CHECKS_LOG = "claims_log_%s.md"  # the author's (author_claims.md §2): the item checker reads it
+DEMANDS_FILE = "demands.json"  # what the round asks for and what limits it: `keys`, demands.py
 CHECKS_CUT = (
     "cut_%s.jsonl"  # the teaching sentences narrowed or taken out, at either check (checks_cut)
 )
@@ -228,6 +233,11 @@ LEFT_WHY = {
     "leans": "what follows may lean on it",
     "list": "a heading or a lead-in brings it in",
 }
+# the evidence file's last words on a part, when the engine made actions of its rubrics optional (#939)
+MADE_OPTIONAL = (
+    "\n## Made optional\n\nNo claim that was to support them stood its check, so they cost no mark and are "
+    "not advised:\n\n%s"
+)
 TOLD_FIELD = (
     "Told by sentence"  # of a claim: the blocks where each sentence on it has a line of its own
 )
@@ -240,6 +250,11 @@ DO_IN = (
 )
 DO_OUT = "read what is left: it must be true and whole without this. Say it only as its claims do, or not at all"
 DO_LEFT = "left in, as %s: correct it here from what its claims say; never drop it in silence"
+# of a finding on a question as a whole (mending.FLAWED_ITEM) that is still there after the revision
+SCORE_FIELD = "Score it"
+DO_SCORE = (
+    "as a flawed question (grading.md §2.4): say so, score it generously and record no gap from it"
+)
 # a kind the item checker wrote that ITEM_FINDINGS does not hold (#584 review): kept, shown to the
 # examiner, never sent back, and counted by its name when it looks like one (else NOT_A_NAME)
 UNKNOWN_KIND_LABEL = "a finding of a kind the engine does not know (%s)"
@@ -413,13 +428,19 @@ def checks_new_claims(folder, sealed):
 
 def checks_key_claims(sealed_text):
     """{key id: [claim ids]}: the ids each key's prose cites in a sealed file (the text after its
-    key header and rubric, before the next key, the present block or the bank)."""
-    return {kid: citation_ids(prose) for kid, prose in key_prose(sealed_text).items()}
+    key header and rubric, before the next key, the present block or the bank), and those that its rubric
+    says support the item's main decision (#939): the key rests on them as on its own."""
+    out = {kid: citation_ids(prose) for kid, prose in key_prose(sealed_text).items()}
+    for kid, _, main, ids in support_cited(sealed_text):
+        if main:
+            out[kid] = list(dict.fromkeys(out.get(kid, []) + ids))
+    return out
 
 
 def checks_cited(folder, sealed):
     """{claim id: [block ids]} for the claims a part cites: its kit's prepared blocks, its keys'
-    prose (as the item's `model` block) and its cards (as `card <fact>`)."""
+    prose (as the item's `model` block), what supports the other actions of its rubrics (as `Q4.2 support`) and
+    its cards (as `card <fact>`)."""
     out = {}
     kit = os.path.join(folder, text_file(sealed))
     kit_text = read_text(kit) if os.path.isfile(kit) else ""
@@ -432,6 +453,9 @@ def checks_cited(folder, sealed):
             bid = "%s model" % kid
             if bid not in out.setdefault(cid, []):
                 out[cid].append(bid)
+    for kid, n, main, ids in support_cited(read_text(path) if os.path.isfile(path) else ""):
+        for cid in ids if not main else ():
+            out.setdefault(cid, []).append("%s.%d %s" % (kid, n, SUPPORT))
     for card in parse_cards(kit_text, text_file(sealed))[0]:
         for cid in citation_ids("[%s]" % (card.get("claims") or "")):
             out.setdefault(cid, []).append("card %s" % card.get("fact"))
@@ -624,6 +648,7 @@ def _concept_given(folder):
     if os.path.isfile(path):
         os.remove(path)
     given = {"text": _concept_digest(folder), "flaws": sorted(_concept_flaws(folder))}
+    given = dict(_concept_record(folder) or {}, **given)
     save_json(given, os.path.join(folder, CONCEPT_GIVEN))
 
 
@@ -786,7 +811,7 @@ def checks_clear(folder):
                 path = checks_file(folder, kind, sealed, first=first)
                 if os.path.isfile(path):
                     os.remove(path)
-    for name in (CLAIMS_FOUND_FILE, CHECKS_FORMS, CONCEPT_GIVEN):
+    for name in (CLAIMS_FOUND_FILE, CHECKS_FORMS, CONCEPT_GIVEN, DEMANDS_FILE):
         if os.path.isfile(os.path.join(folder, name)):
             os.remove(os.path.join(folder, name))
     clear_sent_back(folder)
@@ -1454,6 +1479,17 @@ def checks_compose(
     wrong = {cid: v for cid, v in verdicts.items() if v["verdict"] in WRONG and cid in claims}
     author = _authors_claims(folder, every, claims, wrong)
     aside = _explained_alone(folder, parts, all_new) if every != parts else ()
+
+    def stands(cid):
+        """Whether an action may go on resting on a claim (#939): its page bears it out and it may carry a
+        sentence; or the author is to settle it first, and it is read again."""
+        may = uses.get(cid) or {}
+        if not revised and (cid in author or may.get("why") in ([UNREAD_WHY], [CLASH_WHY])):
+            return True
+        sound = checks_status(cid, bank, verdicts, revised)[0] == "confirmed"
+        return cid in claims and sound and bool(may.get("teach") or may.get("key"))
+
+    optional = {s: checks_unsupported(folder, s, stands) for s in parts}
     out = {
         "claims": dict.fromkeys(("confirmed", "changed", "overstated", "not verified"), 0),
         "bank": 0,
@@ -1469,6 +1505,7 @@ def checks_compose(
         "cut": 0,
         "settled": 0,
         "shown": 0,  # findings and claims not confirmed that the examiner reads beside a block
+        "made_optional": sum(map(len, optional.values())),
     }
     for cid in author:  # one that two parts cite is one
         _count_back(
@@ -1503,6 +1540,8 @@ def checks_compose(
             author,
             every,
         )
+        if optional[s]:
+            part += MADE_OPTIONAL % "".join("- %s\n" % x for x in optional[s])
         with open(os.path.join(folder, EVIDENCE_FOR[s]), "w", encoding="utf-8") as fh:
             fh.write(part)
         if keyed is not None:
@@ -1544,8 +1583,16 @@ def _explained_alone(folder, parts, new):
     text = "\n".join(read_text(path) for path in texts if os.path.isfile(path))
     was = [str(e.get("was")) for s in parts for e in checks_mended(folder, s).values()]
     text = "\n".join([text] + was)
-    ids = {c["id"] for c in new}
-    return {cid for cid in ids if not re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(cid), text)}
+    # and one that an earlier run found there: what supported an action is not named once that is optional (#939)
+    record = _concept_record(folder) or {}
+    seen = record.get("named") if isinstance(record.get("named"), list) else []
+    named = {
+        c["id"] for c in new if re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(c["id"]), text)
+    }
+    named |= {cid for cid in seen if isinstance(cid, str)}
+    if record:  # one begun before the record was kept goes on without
+        save_json(dict(record, named=sorted(named)), os.path.join(folder, CONCEPT_GIVEN))
+    return {c["id"] for c in new} - named
 
 
 def _concept_flaws(folder):
@@ -1654,19 +1701,38 @@ def _count_back(out, kind, **fault):
     out["faults"].append(dict(fault, kind=kind))
 
 
+def checks_unsupported(folder, sealed, stands):
+    """Make optional, in a part's sealed file, each action whose support did not stand (#939): none of the
+    claims that its rubric names for it `stands`. It costs no mark then, and no second pass: the learner is
+    credited for it, or hears nothing of it. Never an item's main decision, whose support is held as the
+    key's own claims are (checks_key_claims). Returns the elements, [`Q4.2`]."""
+    path, out = os.path.join(folder, sealed), []
+    was = text = read_text(path)
+    for kid, n, main, ids in support_cited(text):
+        if not main and not any(stands(cid) for cid in ids):
+            text = made_optional(text, kid, n)
+            out.append("%s.%d" % (kid, n))
+    if text != was:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        note_engine_change(folder, sealed, was, text)  # his revision is not held to the older line
+    return out
+
+
 def _authors_claims(folder, parts, claims, wrong):
     """The ids of the claims of `wrong` that go back to the author (mending.claim_mended_by), by every
     place the round's parts cite them in; never one that nothing cites. A line that is no block, key or card (a
-    rubric's, against author_claims.md §3) decides as a key does; and what rests on a claim rests on its second
-    source too, the cited claim that shares its `fact`."""
+    rubric's, against author_claims.md §3) decides as a key does, but for what supports one of its actions
+    (checks_cited); and what rests on a claim rests on its second source too, the cited claim that shares its
+    `fact`."""
     places = {}
     for s in parts:
         for cid, blocks in checks_cited(folder, s).items():
             places.setdefault(cid, []).extend(blocks)
         kit = os.path.join(folder, text_file(s))
         kit_text = CARD_RE.sub("", read_text(kit)) if os.path.isfile(kit) else ""
-        key = read_text(os.path.join(folder, s)) if s in KIT_FOR else ""
-        for cid in citation_ids(key + "\n" + BLOCK_RE.sub("", kit_text)):
+        sealed_text = without_support(read_text(os.path.join(folder, s))) if s in KIT_FOR else ""
+        for cid in citation_ids(sealed_text + "\n" + BLOCK_RE.sub("", kit_text)):
             places.setdefault(cid, []).append(s)
 
     def fact(cid):
@@ -1725,7 +1791,8 @@ def _part_says(folder, sealed):
     out = [(bid, re.split(r"[. ]", bid)[0], body, None, "") for bid, body in blocks.items()]
     out += [("%s model" % kid, kid, prose, None, "") for kid, prose in key_prose(key).items()]
     for kid, elements in parse_rubrics(key, sealed)[0].items():
-        said = "\n".join(e[k] for e in elements for k in ("element", "step") if e.get(k))
+        counted = [e for e in elements if not is_optional(e)]  # the others claim nothing (#939)
+        said = "\n".join(e[k] for e in counted for k in ("element", "step") if e.get(k))
         out.append(("%s model" % kid, kid, said, None, "in the rubric"))
     for card in parse_cards(text, text_file(sealed))[0]:
         said = CLOZE_RE.sub(r"\2", "%s\n%s" % (card.get("cloze"), card.get("context")))
@@ -1918,7 +1985,10 @@ def _compose_part(
     kit = os.path.join(folder, KIT_FOR[sealed])
     kit_text = read_text(kit) if os.path.isfile(kit) else ""
     told = _told_by_sentence(folder, sealed, kit_text, wrong or {}, left)
-    cited = checks_cited(folder, sealed)
+    cited, supports = checks_cited(folder, sealed), {}
+    for kid, number, _, ids in support_cited(read_text(os.path.join(folder, sealed))):
+        for cid in ids:
+            supports.setdefault(cid, []).append("%s.%d" % (kid, number))
 
     def held(sentence):
         return _claims_say(sentence, bank, claims, verdicts, wrong or {}, revised)
@@ -1964,12 +2034,14 @@ def _compose_part(
                 "**Tried:** %s"
                 % checks_text((verdicts.get(cid) or {}).get("tried") or "the claims check")
             )
-        blocks = [b for b in cited.get(cid, []) if not b.startswith("card ")]
+        blocks = [b for b in cited.get(cid, []) if not is_card(b) and not is_support(b)]
         if blocks:
             once = [b for b in blocks if (cid, b.lower()) in told]
             out["shown"] += st != "confirmed" and len(once) < len(blocks)
             lines.append("**Blocks:** %s" % ", ".join(blocks))
             lines += ["**%s:** %s" % (TOLD_FIELD, ", ".join(once))] if once else []
+        if cid in supports:  # actions of the rubric: the examiner weighs it with what limits them
+            lines.append("**Supports:** %s" % ", ".join(supports[cid]))
         lines += ["**Settled by:** %s" % by, ""]
     settle = {
         CLASH_WHY: "keep one line under this id in %s, as its page says, or give the other claim an "
@@ -2035,6 +2107,8 @@ def _compose_part(
             lines.append("**Blocks:** %s" % f["block"])
         if f.get("counts"):
             lines.append("**%s:** %s" % (EITHER_FIELD, f["counts"]))
+        if revised and kind in FLAWED_ITEM:
+            lines.append("**%s:** %s" % (SCORE_FIELD, DO_SCORE))
         lines += more + ["**Note:** %s" % note, ""]
     for f in left:
         if f["cut"][0] in CLAIM_FAULTS:  # the checker's own findings are above
@@ -2279,6 +2353,9 @@ def _findings(folder, sealed, lines, claims, uses, status, revised=False, held_t
         kind = x.get("kind")
         if isinstance(kind, str) and kind in ENGINE_FINDINGS:
             kind = NOT_A_NAME  # the engine's own to say: beside its finding, never in its place
+        # one on the question as a whole: the examiner reads it there, wherever the checker placed it
+        if kind in FLAWED_ITEM and (item or block):
+            block = "%s model" % key_id(item or re.split(r"[. ]", block)[0])
         add(
             {
                 "kind": kind if isinstance(kind, str) or kind is None else NOT_A_NAME,
@@ -2449,6 +2526,8 @@ def checks_flags(text):
             do = DO_OUT if now == MENDED_OUT else DO_IN % _as_comment(now)
         elif why:
             do = DO_LEFT % checks_text(why)
+        elif field.get(SCORE_FIELD.lower()):
+            do = "score it " + checks_text(field[SCORE_FIELD.lower()])
         line = "<!-- check: %s%s: %s%s — %s -->" % (
             checks_text(status),
             " (%s)" % head if head else "",

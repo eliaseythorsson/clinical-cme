@@ -402,13 +402,13 @@ def test_a_claim_found_by_a_link_stands_first_and_needs_no_words_of_its_own():
         {"claims": [dict(c, id="a", limits=near), dict(c, id="b", linked={"action": ["torvin"]})]},
         {"claims": [dict(c, id="d", limits=near), dict(c, id="e")]},
     ]
-    assert [[x["id"] for x in some] for some in cme._limits_with_room(found, 5000)] == [
+    assert [[x["id"] for x in some] for some in cme.limits_with_room(found, 5000)] == [
         ["b", "a"],
         ["d", "e"],
     ]
-    shown = cme._limits_with_room(found, 300)
+    shown = cme.limits_with_room(found, 300)
     assert [x["id"] for some in shown for x in some] == ["b"]
-    entry = cme._limit_entry(shown[0][0])
+    entry = cme.limit_entry(shown[0][0])
     assert entry["linked"] == {"action": ["torvin"]} and "near" not in entry
     got = cme._may_be_used([{"claims": [dict(c, id="a", point="CARD-01a.1", words="w")]}])
     assert (got["a"]["point"], got["a"]["words"]) == ("CARD-01a.1", "w")
@@ -424,7 +424,7 @@ def test_a_claim_that_may_carry_no_sentence_is_marked_so(w):
     notes = {c["id"]: c.get("note") for c in elements(w)[MEASURED - 1]["limits"]}
     assert "read again" in notes["doubt"] and notes["firm"] is None
     c = {"id": "x", "limits": {"on": "a", "near": "b"}, "statement": "s", "source_line": "l"}
-    said = [cme._limit_entry(dict(c, uses={"teach": may})).get("note") for may in (True, False)]
+    said = [cme.limit_entry(dict(c, uses={"teach": may})).get("note") for may in (True, False)]
     assert said[0] is None and "no sentence of the feedback may rest on it" in said[1]
 
 

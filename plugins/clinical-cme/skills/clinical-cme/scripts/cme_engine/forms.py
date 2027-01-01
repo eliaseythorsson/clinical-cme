@@ -11,7 +11,7 @@ import time
 
 from .asides import Asides, quoted
 from .claims_checks import checks_either
-from .claims_limits import LIMIT_NEAR
+from .claims_limits import LIMIT_NEAR, demand_asks, demand_names
 from .claims_search import limiting_claims, note_form_search
 from .clock import answer_depth, answer_siblings, part_keys
 from .constants import (
@@ -29,9 +29,25 @@ from .constants import (
     SEVERITIES,
 )
 from .keys import RUBRIC_MARKS, RUBRIC_TYPES
+from .lint import strip_citations
 from .misconceptions import gap_note
 from .round_text import key_id
-from .rubric import ASKS, CHANGES, element_aside, element_costs, elements_aside, unsaid
+from .rubric import (
+    ACTION,
+    ASKS,
+    AUTHOR_SAYS,
+    CHANGES,
+    MAIN_MISSED_MAX,
+    OPTIONAL_MARKS,
+    REASONING,
+    credit_lifts,
+    element_aside,
+    element_costs,
+    element_marked,
+    elements_aside,
+    is_optional,
+    unsaid,
+)
 from .scheduling import adjusted_item_mastery
 from .usage import figures_on, listening_on
 from .utilities import clip, die, domain_of, load_json, read_text, save_json
@@ -59,6 +75,7 @@ def grading_codes():
         "mastery": "0-5, halves allowed",
         "confidence": list(CONFIDENCE_LEVELS) + ["null (the learner gave none)"],
         "rubric_mark": list(RUBRIC_MARKS),
+        "optional_mark": list(OPTIONAL_MARKS),
         "cause": list(CAUSES),
         "asks": list(ASKS),
         "changes": list(CHANGES),
@@ -97,6 +114,10 @@ def grading_guide(listening, figures=False):
         "patient (`changes`), with what, or why nothing, in `without`. `changes` nothing sets it aside: it "
         "costs nothing and is not advised. `aside`: one of two actions joined in an "
         "element, `<the action>: <why>`, the mark then being for the other (grading.md section 2.1).",
+        "What the author wrote of an element is filled in, to keep or change: what it `asks` for, and after "
+        "`author:` in `without` what goes wrong when the action is left out. `changes` is always yours. An element "
+        "with `optional` is marked hit, or `not done`: it can earn credit, never costs a mark, and is not "
+        "advised.",
         "Each item: `mastery` (a focused question and the case by feedback_live.md section 2; an MCQ "
         "4-5 correct with sound reasoning, 3 correct with flawed reasoning, 1-2 wrong).",
         "`given` is what grading uses and nobody edits: `depth`, how far behind the recommendation the "
@@ -189,8 +210,43 @@ def _either_refused(work, part):
     return checks_either(read_text(path)) if path else {}
 
 
-def form_item(kid, h, rubric, depth=None, positions=None, sibling=None, record=None, refused=None):
-    """One entry of the grading form for the item of key `kid`. `refused`: _either_refused."""
+def _form_element(name, e, cited, names):
+    """One element of the grading form: what its author wrote, and blanks for the marks. Of an action written
+    with its support (#939) the form holds what it asks for and, after AUTHOR_SAYS, what goes wrong without
+    it, for the examiner to keep or change, and not the claims; `names` (None in a rubric of the form before):
+    a line beside such actions is reasoning, as its author calls it, unless it names a test or a drug.
+    An optional one has a mark and nothing to answer for. `cited`: written claims first: no claim id is left in
+    what the learner is shown."""
+    shown = {k: e[k] for k in ("element", "step", "either", "stage") if k in e}
+    if cited:
+        shown.update({k: strip_citations(shown[k]) for k in ("element", "step") if k in shown})
+    entry = dict({"id": name}, **shown)
+    if is_optional(e):
+        return dict(entry, optional=True, mark=None, quote="", note="")
+    asks, without = None, ""
+    if e.get("kind") == ACTION:
+        asks, without = ACTION, AUTHOR_SAYS + e["without"] if e.get("without") else ""
+    elif names and not e.get("either") and not demand_asks(e["element"], names):
+        asks = REASONING
+    entry.update(mark=None, quote="", note="", cause=None)
+    entry.update(asks=asks, changes=None, without=without, aside="")
+    return dict(entry, **({"either": True, "reason": ""} if e.get("either") else {}))
+
+
+def form_item(
+    kid,
+    h,
+    rubric,
+    depth=None,
+    positions=None,
+    sibling=None,
+    record=None,
+    refused=None,
+    cited=False,
+    names=None,
+):
+    """One entry of the grading form for the item of key `kid`. `refused`: _either_refused; `cited`, `names`:
+    _form_element."""
     one = {n: whose for (k, n), whose in (refused or {}).items() if k == kid}
     rubric = [
         {k: v for k, v in e.items() if k != "either"} if n in one else e
@@ -238,14 +294,9 @@ def form_item(kid, h, rubric, depth=None, positions=None, sibling=None, record=N
     if given:
         it[FORM_GIVEN] = given
     if typ in RUBRIC_TYPES:
+        written = names if any(e.get("kind") for e in rubric or []) else None
         it["rubric"] = [
-            {
-                "id": "%s.%d" % (kid, n),
-                **e,
-                **dict(mark=None, quote="", note="", cause=None),
-                **dict(asks=None, changes=None, without="", aside=""),
-                **({"either": True, "reason": ""} if e.get("either") else {}),
-            }
+            _form_element("%s.%d" % (kid, n), e, cited, written)
             for n, e in enumerate(rubric or [], 1)
         ]
     it["mastery"] = None
@@ -302,6 +353,8 @@ def write_grading_form(work, part, today=None, keys=None):
         and bool((plan.get("counts") or {}).get("case") or in_work(work, SEALED_FILES[1]))
     )
     added = []
+    demands = any(e.get("kind") for k, r in rubrics.items() if k not in have for e in r)
+    names = demand_names() if demands else None
     for kid, h in headers.items():
         if kid not in have:
             items.append(
@@ -314,6 +367,8 @@ def write_grading_form(work, part, today=None, keys=None):
                     siblings.get(kid),
                     learner_record(st, h, drilled.get(kid), case_follows),
                     refused,
+                    plan.get("claims_first") is True,
+                    names,
                 )
             )
             added.append(kid)
@@ -405,8 +460,8 @@ def round_from_form(rnd):
                         del coding[part]
         rubric = it.get("rubric")
         if isinstance(rubric, list) and rubric:
-            marks = [e.get("mark") if isinstance(e, dict) else None for e in rubric]
-            unmarked = sum(1 for m in marks if m not in RUBRIC_MARKS)
+            # an optional one without a mark it can have is named by `unsaid` (#939)
+            unmarked = sum(1 for e in rubric if not is_optional(e) and not element_marked(e))
             if unmarked:
                 warnings.append(
                     "%s: %d rubric element(s) not marked %s"
@@ -463,10 +518,11 @@ def round_from_form(rnd):
 
 
 def _marks_left(it, name, short, errors, gaps):
-    """At the save, what the marks of an item leave unsaid, or count though it was set aside (#938); and
-    the claims shown beside each element cut to their ids. Returns warnings: the round is graded, and a
-    form begun before this has no such statement."""
-    out, aside = [], elements_aside(it)
+    """At the save, what the marks of an item leave unsaid, or count though it was set aside (#938) or is
+    optional (#939); and the claims shown beside each element cut to their ids, what the author wrote kept only
+    where a mark down rests on it. Returns warnings: the round is graded, and a form begun before this has no
+    such statement."""
+    out, aside = [], [a for a in elements_aside(it) if not a.get("done")]
     mine = [
         g
         for g in (gaps if isinstance(gaps, list) else [])
@@ -479,39 +535,51 @@ def _marks_left(it, name, short, errors, gaps):
         out.append(
             "%s: not said in its marks: %s (grading.md section 2.1)" % (name, "; ".join(left))
         )
+    mastery = it.get("mastery")
     if aside and errors > short:
         out.append(
-            "%s: %d error record(s) for %d element(s) marked down: one set aside has none "
+            "%s: %d error record(s) for %d element(s) marked down: one set aside or optional has none "
             "(grading.md section 2.1)" % (name, errors, short)
         )
     if aside and not short:
-        mastery = it.get("mastery")
         if isinstance(mastery, (int, float)) and mastery < 4:
             out.append(
-                "%s: every element that counts was met, and the score is %s: what was set aside costs "
-                "nothing (grading.md section 2.1)" % (name, mastery)
+                "%s: every element that counts was met, and the score is %s: what was set aside or is "
+                "optional costs nothing (grading.md section 2.1)" % (name, mastery)
             )
         if mine:
             out.append(
                 "%s: a gap is written on its topic, and every element that counts was met: one set "
-                "aside opens none (grading.md section 2.1)" % name
+                "aside or optional opens none (grading.md section 2.1)" % name
             )
     elif aside and mine:
         found = Asides([it])
         for g in mine:
             named = found.named(it.get("key"), str(g.get("gap") or ""))
             if named:
+                what = "is optional" if all(a.get("optional") for a in named) else "was set aside"
                 out.append(
-                    "%s: a gap names what was set aside (%s): that opens none; leave it out of the gap "
+                    "%s: a gap names what %s (%s): that opens none; leave it out of the gap "
                     "unless another use of it is meant (grading.md section 2.1)"
-                    % (name, quoted(named))
+                    % (name, what, quoted(named))
                 )
+    if credit_lifts(it) and isinstance(mastery, (int, float)) and mastery > MAIN_MISSED_MAX:
+        out.append(
+            "%s: its main decision was missed, and the score is %s: credit for an optional action lifts no "
+            "item over that, %s at most (grading.md section 2.1)" % (name, mastery, MAIN_MISSED_MAX)
+        )
     for e in it["rubric"]:
         if isinstance(e, dict):
             ids = [
                 c["id"] for c in e.pop("limits", None) or [] if isinstance(c, dict) and c.get("id")
             ]
             e.update({"limits": ids} if ids else {})
+            # what the author wrote is no word of the examiner's, but where a mark down rests on it
+            theirs = str(e.get("without") or "")
+            if theirs.startswith(AUTHOR_SAYS):
+                e["without"] = theirs[len(AUTHOR_SAYS) :] if element_costs(e) else ""
+            if e.get("mark") == "hit" and not e.get("changes") and not e.get("without"):
+                e["asks"] = None
             for k in ("nothing_for", "asks", "changes", "without", "aside"):
                 if k == "nothing_for" or not e.get(k):
                     e.pop(k, None)
@@ -783,7 +851,10 @@ def limits_beside(work, st, items, added, today, case_follows):
     whatever the bank does."""
     todo = [it for it in items if isinstance(it, dict) and _limits_wanted(it, added)]
     elements = [
-        (it, e) for it in todo for e in it["rubric"] if isinstance(e, dict) and e.get("element")
+        (it, e)
+        for it in todo
+        for e in it["rubric"]
+        if isinstance(e, dict) and e.get("element") and not is_optional(e)
     ]
     if not elements:
         return
@@ -793,7 +864,7 @@ def limits_beside(work, st, items, added, today, case_follows):
         got = limiting_claims(work, work_info(work), st, demands, today)
     except Exception as exc:  # noqa: BLE001 - nothing waits on the bank (#938)
         got = {"bank": None, "failed": type(exc).__name__}
-    say = _limits_said(got)
+    say = limits_said(got)
     for it in todo:
         given = it.setdefault(FORM_GIVEN, {})
         given.pop("limits", None)
@@ -803,7 +874,7 @@ def limits_beside(work, st, items, added, today, case_follows):
     if say and not say["searched"]:
         return
     room = (LIMITS_MAX // 2 if case_follows else LIMITS_MAX) - _limits_held(items)
-    shown = _limits_with_room(got["demands"], room)
+    shown = limits_with_room(got["demands"], room)
     first = {}  # {claim: the element it stands beside in full}
     for (_, e), one, claims in zip(elements, got["demands"], shown):
         _put_limits(e, one, claims, first)
@@ -821,22 +892,22 @@ def _limits_wanted(it, added):
     )
 
 
-def _limits_said(got):
-    """What the form says of the search itself, None when the whole bank was asked: that none was made, or
-    that only part of the bank was."""
+def limits_said(got, unsearched=LIMITS_UNSEARCHED, in_part=LIMITS_IN_PART):
+    """What is said of the search itself, None when the whole bank was asked: that none was made (`unsearched`),
+    or that only part of the bank was (`in_part`)."""
     bank = got["bank"]
     if bank and bank.get("claims"):
-        return {"searched": True, "say": LIMITS_IN_PART} if bank.get("note") else None
+        return {"searched": True, "say": in_part} if bank.get("note") else None
     if bank:
         why = "the claims bank is empty"
     elif got.get("failed"):
         why = "the search failed (%s)" % got["failed"]
     else:
         why = "the claims bank %s" % ("has not come" if got.get("run") else "is not here")
-    return {"searched": False, "say": LIMITS_UNSEARCHED % why}
+    return {"searched": False, "say": unsearched % why}
 
 
-def _limits_with_room(found, room):
+def limits_with_room(found, room):
     """Of each demand of `found` (limiting_claims) the claims that fit, together, into `room` characters."""
     order = []
     for i, one in enumerate(found):
@@ -854,7 +925,7 @@ def _limits_with_room(found, room):
             rank[far] += 1
     out, seen = [[] for _ in found], set()
     for _, i, c in sorted(order, key=lambda x: x[0]):
-        entry = _limit_entry(c, "case.10" if c["id"] in seen else None)
+        entry = limit_entry(c, "case.10" if c["id"] in seen else None)
         room -= _limit_chars(entry) + (0 if out[i] else LIMITS_FRAME)
         if room < 0:
             break
@@ -863,7 +934,7 @@ def _limits_with_room(found, room):
     return out
 
 
-def _limit_entry(c, beside=None):
+def limit_entry(c, beside=None):
     """A claim as the form shows it; `beside`: the earlier element where it stands in full."""
     out = {"id": c["id"]}
     out.update({k: c["limits"][k] for k in ("on", "near") if c.get("limits")})
@@ -895,7 +966,7 @@ def _put_limits(e, one, claims, first):
     """The claims `claims` of the search `one` put into the element `e`, before its marks."""
     marks = {k: e.pop(k) for k in list(e) if k not in ("id", "element", "step", "stage")}
     if claims:
-        e["limits"] = [_limit_entry(c, first.get(c["id"])) for c in claims]
+        e["limits"] = [limit_entry(c, first.get(c["id"])) for c in claims]
         for c in claims:
             first.setdefault(c["id"], e["id"])
         if one.get("nothing_for"):

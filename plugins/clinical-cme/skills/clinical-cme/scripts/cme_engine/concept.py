@@ -5,6 +5,7 @@
 
 import os
 
+from .asides import Asides
 from .claims_checks import checks_used
 from .claims_format import claim_expert
 from .lint import citation_ids, concept_block, hood_parts, strip_citations
@@ -85,14 +86,24 @@ def concept_take(work, plan, doc, key):
         save_json(dict(doc, key=key), os.path.join(work, CONCEPT_READY))
 
 
-SET_ASIDE = "the Under the hood explanation is left out of the page's list: something of its item was set aside"
+SET_ASIDE = "left out of the page's list: something of its item was set aside, or it names an optional action"
 
 
-def concept_given(work, st, rnd, warnings=None):
+def _not_to_be_told(rnd, it, held, st):
+    """May the explanation hold what the feedback on its item `it` advises nobody to do? Nobody reads it for that
+    before the page shows it: so it stays sealed where the examiner set something aside (#938), and where it
+    names the thing of an optional action (#939), which most items have."""
+    if any(not a.get("optional") for a in elements_aside(it)):
+        return True
+    some = [x for x in rnd["items"] if isinstance(x, dict)]
+    return bool(Asides(some, st).named(it.get("key"), "%s\n%s" % (held["title"], held["text"])))
+
+
+def concept_given(work, st, rnd, kept_off=None):
     """What `save` keeps in the session document as `under_the_hood`: {"item", "topic", "title", "text", "sources"},
     when the plan's round brought an explanation and the item it belongs to is in the round as recorded (`rnd`).
     None otherwise: it stays sealed with that item, or since the learner has turned it off meanwhile, or since
-    something of that item was set aside (#938): nobody reads the text for that before the page shows it."""
+    it may hold what the feedback advises nobody to do (_not_to_be_told; `kept_off`, a list, is told so)."""
     if not under_the_hood_on(st):
         return None
     try:
@@ -106,9 +117,9 @@ def concept_given(work, st, rnd, warnings=None):
         return None
     for it in rnd.get("items") or []:
         if isinstance(it, dict) and key_id(it.get("key") or "") == key_id(held["item"]):
-            if elements_aside(it):
-                if warnings is not None:
-                    warnings.append(SET_ASIDE)
+            if _not_to_be_told(rnd, it, held, st):
+                if kept_off is not None:
+                    kept_off.append(SET_ASIDE)
                 return None
             kept = {k: held[k] for k in ("title", "text", "sources")}
             return dict({"item": held["item"], "topic": it.get("topic")}, **kept)

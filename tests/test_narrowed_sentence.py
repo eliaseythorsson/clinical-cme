@@ -198,6 +198,8 @@ def test_a_sentence_beyond_its_claims_that_decides_an_answer_goes_back(
         "second_answer",
         "undefined_term",
         "not_clinical",
+        "weak_options",
+        "unreal_datum",
     ],
 )
 def test_every_other_kind_that_went_back_still_does_wherever_it_is(tmp_path, kind, block):

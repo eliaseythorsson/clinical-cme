@@ -1076,3 +1076,61 @@ def test_an_item_with_something_set_aside_keeps_its_explanation_off_the_page(tmp
     element.update(changes=cme.NOTHING, without="Nothing would have changed.")
     assert cme.elements_aside(rnd["items"][0])
     assert cme.concept_given(work, st, rnd, warnings) is None and len(warnings) == 1
+
+
+@pytest.mark.parametrize("text, given_", [("Torvin is a ring.", False), ("A ring swells.", True)])
+def test_one_that_names_an_optional_action_stays_off_the_page(tmp_path, text, given_):
+    """The feedback advises nobody to do it (#939). An optional action alone keeps nothing off: most items have one."""
+    work = str(tmp_path)
+    held = {"v": 1, "item": "Q1", "title": "T", "text": text, "sources": [], "key": "k"}
+    write(work, cme.CONCEPT_READY, json.dumps(held))
+    write(work, "plan.json", json.dumps({"prepared": {"used": True, "concept": "k"}}))
+    st = {"config": dict(cme.DEFAULT_CONFIG), "profile": {}}
+    element = {"element": "measure torvin", "optional": True, "mark": "not done"}
+    rnd = {"items": [{"key": "Q1", "topic": "WID-01", "rubric": [element]}]}
+    assert cme.elements_aside(rnd["items"][0])[0]["optional"] is True
+    assert bool(cme.concept_given(work, st, rnd)) is given_
+
+
+# ---------------------------------------------------------------- beside the checks of the items (#939, #943)
+
+
+def with_an_action(folder):
+    """The case's rubric asks for one thing more, on a claim of its own."""
+    text = read(folder, "sealed_case.md")
+    line = "- do [cc9]: oil the hinge || it sticks :: Oil it\n"
+    text = re.sub(r"(<!-- rubric: case -->\n(?:Stage 1\n)?- )", r"\1the decision: ", text)
+    write(folder, "sealed_case.md", text.replace("<!-- /rubric -->", line + "<!-- /rubric -->", 1))
+    block = "<!-- block: case.4 teach -->\nA dry hinge is heard [cc1].\n<!-- /block -->\n"
+    kit = read(folder, "kit_case.md").replace("<!-- block: ", block + "<!-- block: ", 1)
+    write(folder, "kit_case.md", kit)
+    rows = [claim("cc1"), claim("cc9", statement="A dry hinge sticks.", kind="mechanism")]
+    write(folder, "claims_case.jsonl", jsonl(rows))
+
+
+def test_what_it_says_to_do_is_no_demand_of_the_round(on):
+    folder = on.p("next")
+    with_an_action(folder)
+    lint = ("keys", folder, "--plan", on.p("next", "plan.json"))
+    before = json.loads(on.run(*lint).stdout)
+    asked = on.read_json("next", "demands.json")["demands"]
+    assert [d["what"] for d in asked if "hinge" in d["what"]] == ["oil the hinge"]
+    said = "Measure the swing of every escapement and oil it [hc1]."
+    write(folder, FILE, GOOD.replace(concept_sentence(3, 2), said))
+    assert json.loads(on.run(*lint).stdout)["demands"] == before["demands"]
+    assert on.read_json("next", "demands.json")["demands"] == asked
+
+
+def test_support_that_fell_stays_in_the_evidence_when_the_checks_are_read_again(on):
+    """The action is optional by then and names no claim; what its page said is the examiner's all the same."""
+    folder = on.p("next")
+    with_an_action(folder)
+    checks(folder)
+    rows = [{"id": "cc1", "verdict": "confirmed"}]
+    rows.append({"id": "cc9", "verdict": "changed", "says": "it does not"})
+    write(folder, "claims_verdicts_case.jsonl", jsonl(rows))
+    for _ in range(2):
+        _, out = on.finish()
+        assert "do [optional]: oil the hinge" in read(folder, "sealed_case.md")
+        assert "A dry hinge sticks." in on.payload()["files"]["evidence_case.md"]
+        assert "A dry hinge" not in json.dumps(given(on))
