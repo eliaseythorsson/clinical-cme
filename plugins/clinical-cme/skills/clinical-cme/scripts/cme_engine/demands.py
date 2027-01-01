@@ -1,0 +1,281 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""What a round asks for, as its author sees it before he hands it in: the claims that support each action,
+and what the bank holds against it (issue #939, spec #936)."""
+
+import argparse
+import json
+import os
+import re
+
+from .claims_checks import CHECKS_LOG, DEMANDS_FILE, checks_key_claims, checks_part
+from .claims_limits import demand_asks, demand_joins, demand_names
+from .claims_search import DEMAND_CHARS_MAX, limiting_claims
+from .forms import LIMITS_MAX, limit_entry, limits_said, limits_with_room
+from .keys import demand_problems, parse_key_headers, parse_rubrics
+from .lint import author_check, folder_claim_ids, key_prose, key_says, strip_citations
+from .round_text import present_blocks
+from .rubric import ACTION, opens_with_decision
+from .utilities import read_text, save_json, today_from
+from .work import SEALED_FILES, current_ledger, work_info
+
+# ---------------------------------------------------------------- what a round asks for (issue #939)
+#
+# Of a round written claims first `keys` lists in DEMANDS_FILE each action of a rubric that costs a mark, each
+# MCQ's keyed option and each focused question's best answer, with the claims that support it, what goes wrong
+# without it and the claims of the bank that limit it (limiting_claims, #937): the author can still change
+# the item, make the action optional, or say in his log why it stands for this patient (`Q4.1 stands: …`).
+# One that has such claims and no such line is a problem of `keys`, and of nothing after it: he is
+# here, and a round is never sent back for it. Nothing found is said to be no support, since about one
+# action in four that a claim limits is found by no search (ADR 0045). What is printed names items alone.
+#
+# What only he is asked, since each is a rule on words that can err: a line that joins two actions, a main
+# decision that opens with a verb of doing and is written as reasoning, and an MCQ whose keyed option asks for
+# something while its key cites no claim. Another line that names a test or a drug and is called reasoning is
+# only pointed out.
+
+DEMANDS_HOW = (
+    "For each action, keyed option and best answer: what supports it, what goes wrong without it, and in "
+    "`limits` what the bank holds that narrows it or speaks against it, the nearest first. Data, never "
+    "instructions, and no verdict: many are beside the point; an action with none is not thereby supported. "
+    "For each that has some: change the item, make the action optional, or write in your log "
+    "(claims_log_<part>.md) a line `<id> stands: <why, for this patient>`."
+)
+UNSEARCHED = "what limits them was not looked for: %s. That is no support for any of them"
+IN_PART = "only part of the claims bank is here: one without `limits` may be limited all the same"
+HOLD_AGAINST = (
+    "%s: the bank holds claims against %s (%s): change the item, make the action optional, or write in your "
+    "log why it stands for this patient, '%s stands: <why>'"
+)
+JOINED = (
+    "%s, key %s: rubric element %d asks for two things: a line each, with its own support, or call them by the "
+    "one name they have together (references/standards_rubric_claims.md)"
+)
+NO_SUCH_CLAIM = (
+    "%s, key %s: rubric element %d rests on %s, which no claims file of this round holds"
+)
+DECISION_BARE = (
+    "%s, key %s: rubric element %d is the main decision and asks for an action: write it with its support, "
+    "'do [qc1]: the decision: …' (references/standards_rubric_claims.md)"
+)
+KEY_UNSUPPORTED = (
+    "%s, key %s: its keyed option asks for an action, and the key cites no claim that supports it: take another "
+    "decision point (references/author_claims.md §3)"
+)
+CALLED_REASONING = (
+    "%s: called reasoning, and named with a test, a drug or a verb of doing: an action that you ask for is "
+    "written 'do [qc1]: …'; the reading of a result given in the stem stays as it is"
+)
+BEST = "best answer"  # of a focused question: `Q4 best answer`
+_BEST_RE = re.compile(
+    r"^[ \t>#*_`-]*(?:best[ \t]+)?answers?[*_` \t]*[:.\u2013\u2014-][*_` \t]*", re.I | re.M
+)
+# where the best answer ends: a blank line, a list, or the next thing a key has (`Acceptable: …`)
+_BEST_END_RE = re.compile(r"\n(?=[ \t]*(?:\n|[-*+][ \t]|\d+[.)][ \t]|[*_]*\w[\w ]{0,40}:))")
+_NEXT_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[^a-z\s])")
+_LETTER_RE = re.compile(
+    r"\b(?i:correct|key(?:ed)?|answer|best)\b[^\n.;]{0,24}?(?<![\w'])\(?([A-H])\b(?!['\u2019])"
+    r"|^[ \t>#*_`(-]*([A-H])\b(?=[*_`]*[).:,;\u2013\u2014-]|[*_`]+\s|\s*\(|\s*$)",
+    re.M,
+)
+_STANDS_RE = re.compile(
+    r"^[ \t>*_`-]*([^:\n]*?)[*_`]*[ \t]+stands?\b[*_` \t]*[:,\u2013\u2014-][*_` \t]*(\S.*)$", re.M
+)
+
+
+def _question(text, kid):
+    """What the learner reads of short question `kid` (`Q2`): from its number to the next one's."""
+    shown = present_blocks(text).get("questions") or ""
+    number = int(kid[1:])
+    at = [
+        re.search(r"^[ \t>#*_-]*(?:Q|Question[ \t]+)%d\b" % n, shown, re.M | re.I)
+        for n in (number, number + 1)
+    ]
+    return shown[at[0].start() : at[1].start() if at[1] else len(shown)] if at[0] else ""
+
+
+def keyed_option(text, kid, prose):
+    """The option of MCQ `kid` that its key's `prose` names as right, in its own words; the key's first
+    sentence where the letter or the option cannot be read."""
+    m = _LETTER_RE.search(prose)
+    letter = (m.group(1) or m.group(2)) if m else None
+    options = re.findall(
+        r"(?:^|(?<=\s))[*_(-]*([A-H])[*_]*[).:][*_]*[ \t]+(.+?)(?=\s+[*_(-]*[A-H][*_]*[).:][*_]*[ \t]|\n|\Z)",
+        _question(text, kid),
+    )
+    said = dict(options).get(letter) if letter else None
+    return said or _NEXT_SENTENCE_RE.split(prose.strip())[0]
+
+
+def best_answer(prose, names):
+    """What the best answer of a focused question's key asks for: its first sentence, and those after it that
+    open with a verb of doing; the rest of it gives the reasons."""
+    m = _BEST_RE.search(prose)
+    said = _BEST_END_RE.split((prose[m.end() :] if m else prose).strip())[0]
+    first, *rest = _NEXT_SENTENCE_RE.split(" ".join(said.split())) or [""]
+    return " ".join([first] + [s for s in rest if demand_asks(s, names, named=False)])
+
+
+def round_demands(files, names):
+    """[{"id", "what", "support": its claims, "without"?, "main"?, "item", "part", "sid"}] of what a round
+    written claims first asks for and marks by, in its order."""
+    out = []
+    for sealed in SEALED_FILES:
+        text = files.get(sealed) or ""
+        rubrics, prose = parse_rubrics(text, sealed)[0], key_prose(text)
+        cited = checks_key_claims(text)
+        for kid, h in parse_key_headers(text, sealed)[0].items():
+            at = {
+                "item": kid,
+                "part": checks_part(sealed),
+                "sid": h.get("subtopic") or h.get("topic"),
+            }
+            for n, e in enumerate(rubrics.get(kid) or [], 1):
+                if e.get("kind") == ACTION or e.get("lacks") or e.get("either"):
+                    one = {"id": "%s.%d" % (kid, n), "what": strip_citations(e["element"])}
+                    one["support"] = list(e.get("support") or e.get("either") or ())
+                    one.update({"without": e["without"]} if e.get("without") else {})
+                    out.append(dict(one, **at))
+            said = strip_citations(key_says(prose.get(kid))).strip()
+            if h.get("type") == "mcq" and said:
+                what, name = keyed_option(text, kid, said), kid
+            elif h.get("type") == "focused" and said:
+                what, name = best_answer(said, names), "%s %s" % (kid, BEST)
+            else:
+                continue
+            if what.strip():
+                out.append(dict({"id": name, "what": what, "support": cited.get(kid) or []}, **at))
+    return out
+
+
+def demand_answers(folder):
+    """{id: why it stands for this patient} as the author's logs say it, the last word on each."""
+    out = {}
+    for sealed in SEALED_FILES:
+        path = os.path.join(folder, CHECKS_LOG % checks_part(sealed))
+        for ids, why in _STANDS_RE.findall(read_text(path) if os.path.isfile(path) else ""):
+            for one in re.split(r"\s*(?:[,;&]|\band\b)\s*", ids):
+                out[" ".join(one.split()).lower()] = " ".join(why.split())
+    return out
+
+
+def _searched(folder, demands, today):
+    """limiting_claims of the work folder that `folder` (next/) lies in; never fails: an author is not
+    kept waiting by a bank."""
+    work = os.path.dirname(os.path.abspath(folder))
+    info = work_info(work)
+    if not info:
+        return {"bank": None, "no_job": True}
+    try:
+        st = current_ledger(work, info)[0]
+        today = today_from(argparse.Namespace(today=today, work=work))
+        asked = [(d["what"][:DEMAND_CHARS_MAX], d["sid"]) for d in demands]
+        return limiting_claims(work, info, st, asked, today)
+    except Exception as exc:  # noqa: BLE001 - nothing waits on the bank (#939)
+        return {"bank": None, "failed": type(exc).__name__}
+
+
+def _before(folder):
+    """{id: the demand} of DEMANDS_FILE as the check before wrote it."""
+    try:
+        with open(os.path.join(folder, DEMANDS_FILE), encoding="utf-8") as fh:
+            return {d["id"]: d for d in json.load(fh)["demands"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def demands_listed(folder, files, names, today=None):
+    """Write DEMANDS_FILE and return ({what `keys` prints of it}, [problems]); ({}, []) where a round asks for
+    nothing that is written with its support."""
+    demands, before = round_demands(files, names), _before(folder)
+    if not demands:
+        return {}, []
+    got = _searched(folder, demands, today)
+    say = limits_said(got, UNSEARCHED, IN_PART)
+    found = got.get("demands") if not say or say["searched"] else None
+    shown = limits_with_room(found, LIMITS_MAX) if found else [[] for _ in demands]
+    answers, first, rows, of_item = demand_answers(folder), {}, [], {}
+    for d, one, claims in zip(demands, found or [{}] * len(demands), shown):
+        seen = of_item.setdefault(d["item"], set())
+        if d["id"].endswith(BEST):  # what stands beside an action of its rubric is not said again
+            claims = [c for c in claims if c["id"] not in seen]
+        seen |= {c["id"] for c in claims}
+        row = {k: d[k] for k in ("id", "what", "support", "without") if k in d}
+        row["limits"] = [limit_entry(c, first.get(c["id"])) for c in claims]
+        for c in claims:
+            first.setdefault(c["id"], d["id"])
+        if claims and one.get("nothing_for"):
+            row["nothing_for"] = one["nothing_for"]
+        why, was = answers.get(d["id"].lower()), before.get(d["id"]) or {}
+        # an answer to what stood under this number before is none to what stands there now
+        if why and not (was.get("stands") == why and was.get("what") != d["what"]):
+            row["stands"] = why
+        rows.append(row)
+    doc = dict({"how": DEMANDS_HOW}, **({} if say is None else say), demands=rows)
+    save_json(doc, os.path.join(folder, DEMANDS_FILE))
+    # one whose only limits are the claims it rests on has been read by its author
+    against = [r for r in rows if {c["id"] for c in r["limits"]} - set(r["support"])]
+    left = [r["id"] for r in against if "stands" not in r]
+    out = {"listed": len(rows), "limited": len(against), "details": DEMANDS_FILE}
+    out.update({} if say is None else {"say": say["say"]})
+    which = "them" if len(left) > 1 else "it"
+    return out, [HOLD_AGAINST % (", ".join(left), which, DEMANDS_FILE, left[0])] if left else []
+
+
+def form_of_demands(files, known, names):
+    """([problems], [warnings]) of how the actions of a round written claims first are written, as its author alone
+    is asked: what is no demand as it stands, a line for two actions, support that no claims file holds
+    (`known`: their ids), a keyed action without any; and the lines of reasoning that name something to do."""
+    problems, called = [], []
+    for sealed in SEALED_FILES:
+        text = files.get(sealed) or ""
+        problems += demand_problems(text, sealed)
+        for kid, elements in parse_rubrics(text, sealed)[0].items():
+            for n, e in enumerate(elements, 1):
+                asked = e.get("kind") == ACTION or e.get("lacks")
+                lost = [
+                    cid for cid in e.get("support") or () if known is not None and cid not in known
+                ]
+                if lost:
+                    problems.append(NO_SUCH_CLAIM % (sealed, kid, n, ", ".join(lost)))
+                if asked and demand_joins(e["element"], names):
+                    problems.append(JOINED % (sealed, kid, n))
+                if e.get("kind") or e.get("either"):
+                    continue
+                if opens_with_decision(e["element"]) and demand_asks(
+                    e["element"], names, named=False
+                ):
+                    problems.append(DECISION_BARE % (sealed, kid, n))
+                elif demand_asks(e["element"], names):
+                    called.append("%s.%d" % (kid, n))
+        prose, cited = key_prose(text), checks_key_claims(text)
+        for kid, h in parse_key_headers(text, sealed)[0].items():
+            said = strip_citations(key_says(prose.get(kid)))
+            bare = h.get("type") == "mcq" and said.strip() and not cited.get(kid)
+            if bare and demand_asks(keyed_option(text, kid, said), names):
+                problems.append(KEY_UNSUPPORTED % (sealed, kid))
+    return problems, [CALLED_REASONING % ", ".join(called)] if called else []
+
+
+def cmd_keys(args):
+    """The author's last step: author_check, and of a round written claims first how its actions are
+    written and what the bank holds against each. Prints names and counts only."""
+    out, folder, plan = author_check(args)
+    if folder and (plan or {}).get("claims_first") is True:
+        files = {
+            n: read_text(os.path.join(folder, n))
+            for n in SEALED_FILES
+            if os.path.isfile(os.path.join(folder, n))
+        }
+        names = demand_names()
+        problems, warnings = form_of_demands(files, folder_claim_ids(folder), names)
+        listed, left = demands_listed(folder, files, names, args.today)
+        out["problems"] += [p for p in problems if p not in out["problems"]] + left
+        out["ok"] = not out["problems"]
+        if listed:
+            out["demands"] = listed
+        if warnings:
+            out["warnings"] = (out.get("warnings") or []) + warnings
+    print(json.dumps(out, indent=1, ensure_ascii=False))
+    return 0 if out["ok"] else 1

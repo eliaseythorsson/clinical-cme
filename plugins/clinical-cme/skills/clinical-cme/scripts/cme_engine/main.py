@@ -40,6 +40,7 @@ from . import (
     claims_wanted,
     clock,
     constants,
+    demands,
     draft,
     evidence,
     feedback_text,
@@ -93,12 +94,12 @@ from .claims_search import cmd_claims_search, own_repositories
 from .claims_signing import claims_signing_status
 from .claims_wanted import cmd_claims_wanted
 from .clock import SENT_PARTS, cmd_sent, cmd_usage_note, read_times
+from .demands import cmd_keys
 from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
 from .guidelines import round_tag_results
 from .init import cmd_blueprint_export, cmd_init, cmd_validate
 from .layout import DECK_HOMES, STATE_PATH, deck_home
-from .lint import cmd_keys
 from .listen import cmd_listen_match
 from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc, cmd_review_files
 from .network import cmd_network
@@ -479,8 +480,8 @@ MODULES = (
     page,
     work,
     round_text,
-    keys,
     rubric,
+    keys,
     tables,
     store,
     websites,
@@ -521,6 +522,7 @@ MODULES = (
     backfill,
     asides,
     forms,
+    demands,
     draft,
     testing,
     round_commands,

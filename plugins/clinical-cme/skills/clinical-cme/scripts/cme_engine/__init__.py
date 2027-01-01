@@ -110,10 +110,10 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the work folder
 #   round_text.py
 #     round text: present, part A, extras, page upgrade
-#   keys.py
-#     structured keys
 #   rubric.py
 #     what an element asks for, and whether it counts
+#   keys.py
+#     structured keys
 #   tables.py
 #     the command and file tables
 #   store.py
@@ -143,7 +143,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     reviews feed back (#106, ADR 0017)
 #     changed sources (#108, ADR 0017) -> tag-checks
 #   lint.py
-#     the lint of a written round -> keys
+#     the lint of a written round
 #   mending.py
 #     who mends a fault (ADR 0051)
 #     a sentence narrowed or taken out
@@ -220,6 +220,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the grading and reflection forms
 #     the learner's record (issue #715)
 #     the claims that limit an element (issue #938)
+#   demands.py
+#     what a round asks for (issue #939) -> keys
 #   draft.py
 #     the draft: prepared text by the marks -> draft
 #   testing.py

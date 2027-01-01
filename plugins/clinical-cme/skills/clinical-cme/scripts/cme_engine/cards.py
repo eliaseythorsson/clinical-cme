@@ -48,10 +48,11 @@ from .guidelines import (
     tag_not_read,
     write_tag_lists,
 )
-from .keys import RUBRIC_MARKS, parse_key_headers
+from .keys import parse_key_headers
 from .layout import CARDS_ON_PAGE, DECK_HOMES, LIMITED, deck_home, session_path
 from .record import gap_id_for
 from .round_text import ANKI_SLOT, figure_line_flaws, key_id, version_tuple
+from .rubric import element_marked
 from .scheduling import carded_fact_topics, number_gaps
 from .signatures import (
     SIGNING_OWN,
@@ -920,10 +921,7 @@ def marked_items(work):
             continue
         if it.get("mastery") is None or (it.get("type") == "mcq" and it.get("correct") is None):
             continue
-        if any(
-            not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS
-            for e in it.get("rubric") or []
-        ):
+        if any(not element_marked(e) for e in it.get("rubric") or []):
             continue
         out.add(key_id(it["key"]))
     return out
@@ -1490,7 +1488,8 @@ def release_cards(
         if aside:
             say = CARD_IN_DOUBT if aside.get("doubt") else CARD_TELLS_ASIDE
             who = ASKED_CARD if c.get("requested") else "the card"
-            warnings.append(say % (who, c["fact"], c["item"], aside["id"], aside["what"]))
+            what = ASIDE_IS[bool(aside.get("optional"))]
+            warnings.append(say % (who, c["fact"], c["item"], what, aside["id"], aside["what"]))
             if not aside.get("doubt"):
                 n["set_aside"] += 1
                 if held_topics is not None and c.get("topic"):
@@ -1578,13 +1577,14 @@ def release_cards(
 
 
 ASKED_CARD = "the requested card"
+ASIDE_IS = ("was set aside while marking", "is optional for that patient")  # [an optional element]
 CARD_TELLS_ASIDE = (
-    "%s %s (%s) is held back: it tells the learner to do what was set aside while marking (%s: %s). If it is "
+    "%s %s (%s) is held back: it tells the learner to do what %s (%s: %s). If it is "
     "on another use of the same thing, write it as a requested card, the same fact key if you like, in words "
     "that say which use (references/requests.md §4)"
 )
 CARD_IN_DOUBT = (
-    "%s %s (%s) is released, as it fits an action that was missed as well as one that was set aside (%s: %s): "
+    "%s %s (%s) is released, as it fits an action that was missed as well as one that %s (%s: %s): "
     "if it tells the learner to do that, say so in a line of correction"
 )
 

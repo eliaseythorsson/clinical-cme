@@ -170,27 +170,30 @@ either tests that step (a focused question with aspect `testing`) or does not tu
 result. The exception is an `interpretation` question, where the result to interpret is the
 question (`question_design.md` §11.1).
 
-1. **What counts as a crux test.** A test is the crux of an item when all three hold:
+1. **What counts as a crux test.** A test is the crux of an item when all four hold:
    - its result settles the diagnosis or the decision: with it in hand, the alternatives no
      longer have to be weighed;
    - it is outside the routine set for the setting (`case_design.md` §3), so somebody has to
      think of it;
    - thinking of it is the step that goes wrong in practice: the test is known for being
-     forgotten, ordered late or ordered only once the diagnosis has been suggested.
+     forgotten, ordered late or ordered only once the diagnosis has been suggested;
+   - a source supports that its result changes what is done **in this situation** (with
+     `claims_first` a claim does, the test's support in the rubric): not once the diagnosis is
+     evident without it.
 
    A routine result that happens to be decisive (a potassium, an ECG) is not a crux test: it
-   is given with the rest. A specialised test that is not the crux falls under the rarity
+   is given with the rest. A result that fails the fourth is given with the rest or left out, and is never
+   on the "Add if not ordered" line. A specialised test that is not the crux falls under the rarity
    budget alone (`case_design.md` §4).
 2. **How to decide.** Read the draft with the result deleted. If the item is now harder
    mainly because the learner has to think of the test, it is a crux test and the result
    stays out. If the learner would order it as a matter of course and the difficulty lies in
    what to do with it, it is not.
 3. **The example this rule comes from** (round S0037). A short question on a drowsy patient
-   taking valproate gave the plasma ammonia in the stem. The ammonia was correctly drawn and
-   correctly reported, and it gave the diagnosis away: in practice the forgotten step is
-   asking for it. Written to this rule, the stem stops before the test and asks what to
-   request and why (aspect `testing`), or the patient becomes a case and the ammonia waits
-   in the results bank.
+   taking valproate gave the plasma ammonia in the stem, and so the diagnosis away: the
+   forgotten step is asking for it. Written to this rule, the stem stops before the test and asks
+   what to request and why (aspect `testing`), or the patient becomes a case and the ammonia
+   waits in the results bank.
 4. **In the feedback**: `feedback_guide.md` §6.2. The rubric has an element for asking for
    the crux test, so that the step is graded.<!--end-->
 
@@ -283,8 +286,10 @@ write each as one line that can be marked against an answer (what makes a good e
 `question_design.md` §11.3 for a focused question; for the case, the decisions of each stage).
 After ` :: ` each element carries its **step**: the line the learner reads for it, an action in
 at most 20 words that states nothing its element does not (its reason only where not obvious).
-Read down, the steps are the model answer; the element is never shown.
+Read down, the steps are the model answer; the element is never shown.<!--if claims-->
+With `claims_first` each line asks for one thing and names its support: `standards_rubric_claims.md`.<!--end-->
 
+<!--if !claims-->
 ```
 <!-- rubric: Q4 -->
 - the decision: hold warfarin and give oral vitamin K :: Hold warfarin, give oral vitamin K
@@ -300,6 +305,7 @@ Stage 2
 - hypertonic saline bolus for severe symptoms, with the correction limit
 <!-- /rubric -->
 ```
+<!--end-->
 
 4. A rubric block starts `<!-- rubric: Q4 -->` (the key's own id) and ends `<!-- /rubric -->`;
    one per focused question and one for the case, each with at least one element. A missing,
@@ -352,8 +358,9 @@ with the learner's own library, the author writes from a row of a topic card tha
 decision and cites it by id; the checker reads each cited row by its id and settles the claim from
 it alone only when it is confirmed and says what the claim says.<!--end-->
 
+<!--if apart-->
 ## The lint
 
 How `cme.py` lints a round against these rules (what blocks, what is a judgement call, what the
 heuristics look at): `standards_lint.md`. The author reads it when `keys` prints a problem or a
-finding to review.
+finding to review.<!--end-->

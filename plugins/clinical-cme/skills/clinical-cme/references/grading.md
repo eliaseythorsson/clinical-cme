@@ -48,7 +48,7 @@ for that figure alone.
 
 ## 2. Prepared text and live text
 
-What is prepared ahead and what only the answer can prompt, written live: `feedback_guide.md` §7.
+<!--if apart-->What is prepared ahead and what only the answer can prompt, written live: `feedback_guide.md` §7.<!--end-->
 
 ### 2.1 Marks before text
 
@@ -69,6 +69,10 @@ the checked evidence:
   Nothing sets it aside: no loss of score, no cause, error, gap or point. A claim in `limits`
   decides nothing by itself, and no claim is no support: an action this patient needed is marked
   down as strictly as ever. Of two joined actions mark the one needed; the other goes in `aside`.
+  What its author wrote is filled in, after `author:` what goes wrong without the action: keep it or
+  change it. Whether it would have gone wrong here is yours to say.
+- **An `optional` element** is hit or `not done`: no source asks for it in this patient. Credit it when it
+  was done; it is never a miss, and lifts no item over a missed main decision (2 at most).
 - An answer that follows one of the learner's position notes (`given.positions`; rule 12 of
   `standards.md`, `disputes.md` §2) is not a miss on that point: mark it hit, with no gap and no error.
 
@@ -104,8 +108,7 @@ a key was contradicted, or a sentence narrowed, taken out or left in doubt; and 
 With a case to follow, mark the questions one at a time in the feedback's order: `turn` drafts
 each (`--item`) and its piece goes out before you mark the next; the last closes the part.
 
-Blocks sit between `<!-- block: Q4.2 missed -->` and `<!-- /block -->`. Read the draft, not the kit.
-What was set aside is listed at its top.
+Read the draft, not the kit. What was set aside or is optional is listed at its top.
 
 ### 2.3 What you write live, and what you may change
 
@@ -153,7 +156,7 @@ per topic, for example: "Noted — the reversal question you raised is on the li
 ## 4. The log needs the feedback verbatim
 
 Part A of the log copies both feedback messages as sent (`session_log.md` §2): give each to
-`turn --sent` right after sending it; it writes part 1 to `feedback_questions.md` (up to "The
+`turn --sent` right after sending it<!--if apart-->; it writes part 1 to `feedback_questions.md` (up to "The
 case follows.", never the case) and part 2 to `feedback.md` in the work folder (pieces joined), where
-`cme.py save` finds them. Keep tables and headings
+`cme.py save` finds them<!--end-->. Keep tables and headings
 in plain Markdown so the copy renders well on the page.

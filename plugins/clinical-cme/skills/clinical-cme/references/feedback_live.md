@@ -170,8 +170,8 @@ is welcome. Never elsewhere, never as a formula.
 
 ### 4.5 What is not advised
 
-Nothing the draft lists as set aside is asked for in the message, now or at follow-up, or named as
-missed. An action you add that no block, key or answer holds is searched for first, for what limits
+Nothing the draft lists as set aside or optional is asked for in the message, now or at follow-up, or
+named as missed. An action you add that no block, key or answer holds is searched for first, for what limits
 it: `--demand` in the message's one bank search (`claims_search.md`). Advise none that a claim
 limits for this patient.
 
@@ -180,8 +180,7 @@ limits for this patient.
 No word target: the length follows from the answer. The fixed parts are short by
 rule and the words go into the points, by the cause of each miss (§4): a round answered well is
 short. Use headings, short paragraphs and the tables above so it scans quickly. Do not pad
-correct answers to look thorough. `save` records each part's words and warns when a message
-repeats itself.
+correct answers to look thorough.
 
 **Tailoring goes into the live parts**; the finished blocks go as they stand. First words within
 about 30 seconds, then no stall: each piece lands before the last is read (200 words a minute,

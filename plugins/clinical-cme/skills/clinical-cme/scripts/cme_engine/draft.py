@@ -14,7 +14,7 @@ from .claims_checks import CHECKS_HEADER, EXPERT_MARK, checks_experts, checks_fl
 from .clock import answer_blocks, read_times, stamp, stamp_time
 from .constants import CAUSES
 from .forms import FORM_GIVEN
-from .keys import RUBRIC_MARKS, RUBRIC_STEP_MAX_WORDS, key_headers
+from .keys import RUBRIC_STEP_MAX_WORDS, key_headers
 from .lint import (
     ABBREVIATION_RE,
     BLOCK_DEEPER,
@@ -38,10 +38,15 @@ from .lint import (
 from .prepared import EVIDENCE_BLOCK_RE, STATUS_RE, contradicted_keys
 from .round_text import key_id
 from .rubric import (
+    MAIN_MISSED_MAX,
+    credit_lifts,
     element_costs,
+    element_marked,
     element_part_aside,
     elements_aside,
     elements_counted,
+    elements_shown,
+    is_optional,
     unsaid,
 )
 from .utilities import CmeError, die, load_json, read_text
@@ -259,10 +264,11 @@ def answer_steps(typ, rubric, points, named=None):
     """The answer step by step, as the learner sees it every time (issue #749): each element's
     mark and its step, a miss with the number of the point that teaches it (`points`: {element
     number: point number}), a slip with its one line. The element itself, and the learner's words
-    that earned the mark, stay in the grading form. One set aside has no line (#938), and a step that
-    names what was (`named`: {element number: that}) is written anew without it."""
+    that earned the mark, stay in the grading form. One set aside has no line (#938), nor an optional one that
+    the learner did not do (#939), and a step that names what was set aside (`named`: {element number: that}) is
+    written anew without it."""
     lines, stage = [STEPS_TITLE.get(typ, STEPS_TITLE["focused"])], None
-    for n, e in elements_counted(rubric):
+    for n, e in elements_shown(rubric):
         if e.get("stage") and e["stage"] != stage:
             stage = e["stage"]
             lines.append("Stage %d" % stage)
@@ -297,6 +303,12 @@ VERDICT_LIVE = (
     "what was right in one sentence, and what cost marks, named by its point's number and not "
     "explained; only where the answer calls for it, credit for anything defensible outside the "
     "key, and where the evidence differs from the key, the corrected key"
+)
+
+# credit for what no source asks for (#939) does not make up for the decision the item is on
+CREDIT_LIVE = (
+    "the main decision was missed: what the learner did beyond it is credited in words, and lifts the score "
+    "over %d by nothing" % MAIN_MISSED_MAX
 )
 
 # claims first (issue #452): a teaching block in place of finished text for every mark; the
@@ -461,6 +473,7 @@ def draft_item(it, blocks, flags, used, claims_first=False, cites=None, carried=
         groups = teaching_points(it, cites if claims_first else None)
         points = {n: i for i, g in enumerate(groups, 1) for n in g}
         out.append(live(VERDICT_LIVE))
+        out += [live(CREDIT_LIVE)] if credit_lifts(it) else []
         answer = EXPERT_LINE_RE.sub("", blocks.get(block_id(kid, None, "model")) or "")
         if len(answer.split()) > MODEL_ANSWER_WORDS:
             out.append(live(MODEL_LONG_LIVE % ("final diagnosis" if typ == "case" else "decision")))
@@ -586,24 +599,28 @@ CONTRADICTED_LINE = (
     "recall, rule 15, counts here too: its key stands): read its Notes, grade against the "
     "guidance, and correct a contradicted key and its blocks -->"
 )
-# what the examiner set aside while marking (#938): the list that opens the draft, one comment line
-# each, and the line above a block that still names it; never sent, as no comment line is
+# what the examiner set aside while marking (#938) and what is optional (#939): the list that opens the
+# draft, one comment line each, and the line above a block that still names it; never sent, as no comment
+# line is
 NOT_ADVISED_LINE = (
     "<!-- check: not to advise: the actions below were set aside, as leaving them out would have changed "
-    "nothing for that patient. No part of this message asks for one there, now, before discharge or at "
-    "follow-up, or counts it as missed -->"
+    "nothing for that patient, or are optional, as no source asks for them there. No part of this message "
+    "asks for one there, now, before discharge or at follow-up, or counts it as missed -->"
 )
 ASIDE_LINE = "<!-- check: set aside: %s -->"
+OPTIONAL_LINE = "<!-- check: optional: %s -->"
+OPTIONAL_DONE = "done: credit it, and ask nobody for it"
+OPTIONAL_LEFT = "not done: costs nothing"
 ASIDE_UNKNOWN = "; no prepared text could be searched for it: read each block of the item for it"
 ASIDE_BLOCK_START = "<!-- check: this text names something in what was set aside"
 ASIDE_BLOCK_LINE = ASIDE_BLOCK_START + (
-    " (%s). Take out what asks for that, now or later, or leave the text out; another use of the same "
-    "thing stays -->"
+    " or is optional (%s). Take out what asks for that, now or later, or leave the text out; another use of "
+    "the same thing stays -->"
 )
 STEPS_NAMED = "steps_named"  # in the draft's own copy of an item: {element: what its step names}
 STEP_WITHOUT_LIVE = (
-    "this step as an action, in at most %d words, without what was set aside (%s), if it asks for "
-    'that; another use of the same thing stays: "%s"'
+    "this step as an action, in at most %d words, without what was set aside or is optional (%s), if it asks "
+    'for that; another use of the same thing stays: "%s"'
 )
 ALL_ASIDE_LIVE = (
     "every element of %s was set aside, so it asked for nothing that counts: say so in one line, "
@@ -656,9 +673,11 @@ def _draft_context(work, part):
 
 
 def _name_asides(work, rnd, items, blocks, flags):
-    """What the examiner set aside in the round so far (#938), as Asides. Where the prepared text of the
-    same item still names it, a block gets a `check` line in `flags`, as one of a corrected key does, and
-    a step of `items` is to be written anew (its STEPS_NAMED). Another item's text is on another patient."""
+    """What the examiner set aside in the round so far (#938), and what is optional (#939), as Asides. Where
+    the prepared text of the same item still names it, a block gets a `check` line in `flags`, as one of a
+    corrected key does, and a step of `items` is to be written anew (its STEPS_NAMED): not for an optional
+    action, which was a line of its own when the steps were written. Another item's text is on another
+    patient."""
     graded = _draft_items(work, rnd, "all")
     try:
         st = current_ledger(work, work_info(work))[0]
@@ -678,6 +697,7 @@ def _name_asides(work, rnd, items, blocks, flags):
         for n, e in elements_counted(it.get("rubric")):
             part = element_part_aside(e)
             named = asides.named(it["key"], e.get("step") or e.get("element"))
+            named = [a for a in named if not a.get("optional")]
             if part or named:
                 steps[n] = '"%s"' % part[0] if part else quoted(named)
         for mine in items:
@@ -687,20 +707,17 @@ def _name_asides(work, rnd, items, blocks, flags):
 
 
 def _not_advised(asides):
-    """The list for the examiner that opens a draft: what was set aside, not to be advised (#938)."""
-    if not asides:
-        return []
-    clean = [
-        "%s: %s (%s)%s"
-        % (
-            a["id"],
-            a["what"],
-            a["why"] or "nothing would have changed",
-            "" if a["known"] else ASIDE_UNKNOWN,
-        )
-        for a in asides
-    ]
-    return [NOT_ADVISED_LINE] + [ASIDE_LINE % re.sub(r"-{2,}>?", "\u2013", x) for x in clean]
+    """The list for the examiner that opens a draft: what was set aside (#938) and what is optional (#939),
+    not to be advised."""
+    out = [NOT_ADVISED_LINE] if asides else []
+    for a in asides:
+        why = a["why"] or "nothing would have changed"
+        if a.get("optional"):
+            why = OPTIONAL_DONE if a["done"] else OPTIONAL_LEFT
+        said = "%s: %s (%s)%s" % (a["id"], a["what"], why, "" if a["known"] else ASIDE_UNKNOWN)
+        line = OPTIONAL_LINE if a.get("optional") else ASIDE_LINE
+        out.append(line % re.sub(r"-{2,}>?", "\u2013", said))
+    return out
 
 
 def write_draft(work, part, at=None):
@@ -858,6 +875,9 @@ def _draft_counts(work, out, lines, used, flags):
     aside = sum(1 for line in lines if line.startswith(ASIDE_LINE.split("%")[0]))
     if aside:
         out["set_aside"] = aside  # actions that count no more and are not advised (#938)
+    optional = sum(1 for line in lines if line.startswith(OPTIONAL_LINE.split("%")[0]))
+    if optional:
+        out["optional"] = optional  # actions that never counted, and are not advised (#939)
     repeats = sum(1 for line in lines if line.startswith("<!-- repeat:"))
     if repeats:
         out["repeats"] = repeats  # blocks that say again what an earlier one says
@@ -921,7 +941,8 @@ def _draft_items(work, rnd, part):
 def _require_marks(items):
     """Marks before text: stop while an MCQ or a rubric element is not marked, or a miss (an
     element marked partial or missed, a wrong MCQ) has no cause (issue #716); or an element marked
-    down does not say what it asks for and what leaving it out would have changed (#938)."""
+    down does not say what it asks for and what leaving it out would have changed (#938); an optional one is hit or
+    not done (#939)."""
     unmarked, uncaused, unshown = [], [], []
     for it in items:
         if it.get("type") == "mcq" and it.get("correct") is None:
@@ -929,9 +950,7 @@ def _require_marks(items):
         if it.get("type") == "mcq" and it.get("correct") is False and it.get("cause") not in CAUSES:
             uncaused.append(it["key"])
         left = sum(
-            1
-            for e in it.get("rubric") or []
-            if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS
+            1 for e in it.get("rubric") or [] if not is_optional(e) and not element_marked(e)
         )
         if left:
             unmarked.append("%s: %d rubric element(s)" % (it["key"], left))

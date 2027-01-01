@@ -194,6 +194,12 @@ def test_the_claims_first_author_is_not_told_the_default_authors_rules(tmp_path)
     assert "what a part-answer usually lacks" in default
     assert "what a part-answer usually lacks" not in claims and "teaching block" in claims
     assert "standards_kits_claims.md" not in held(default)
+    # what supports an action, for whoever may write or mend a rubric (#939)
+    rule, older = "standards_rubric_claims.md", "serum and urine osmolality"
+    assert rule not in held(default) and older in default and older not in claims
+    for parts in ("all", "revise", "headers"):
+        assert rule in held(author(tmp_path, USUAL, parts))
+    assert rule in BRIEFS.mend_files({"cards": False})
 
 
 def test_the_questions_written_while_the_learner_waits_bring_no_kit_rules(tmp_path):
