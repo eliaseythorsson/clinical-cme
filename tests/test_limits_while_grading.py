@@ -49,6 +49,7 @@ PLAYED = "2026-11-30"
 WHY = "the rash had settled it"
 ASIDE = {"mark": "missed", "quote": "", "asks": "action", "without": "nothing: " + WHY}
 PART = "repeat torvin before discharge: following it helps nobody"
+PROMPT = "**Quick reflection** (about a minute)\n1. **Comfort** with each area, 1\u20135: _\n"
 MISSED = {
     "mark": "missed",
     "quote": "",
@@ -744,7 +745,7 @@ def test_the_twin_loses_no_mark_and_the_test_is_neither_advised_nor_repeated(tmp
             plain = plain.replace(block[1], "")
     assert TEST not in plain.lower() and "dranol treats it" not in plain
     assert "case.2: measure torvin" in said and "case.4: repeat torvin" in said
-    run(w, "turn", "--work", w.path, "--sent", input="You named it.\n\nReflection?")
+    run(w, "turn", "--work", w.path, "--sent", input=plain + "\n\n" + PROMPT)
     out = run(w, "turn", "--work", w.path)
     assert out["phase"] == "reflection" and "fix" not in out["next"], out
     st = w.read_json("publish", "data", "state.json")
