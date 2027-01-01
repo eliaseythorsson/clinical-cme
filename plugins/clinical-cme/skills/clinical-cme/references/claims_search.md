@@ -56,8 +56,8 @@ An item with no claims of its own, or too few on its point, is searched for too.
 ## The examiner: while grading
 
 Only once the part's answers are in, before the web, and only for what they raise that the
-evidence file does not cover (an alternative, a stated uncertainty, a dispute); never for an item
-still to come. Without `--item`. All of a message's searches in one call, once: the learner waits.
+evidence file does not cover (an alternative, a stated uncertainty, a dispute), and for what limits
+an action you add (`feedback_live.md` §4.5); never for an item still to come. Without `--item`. All of a message's searches in one call, once: the learner waits.
 
 A claim with `teach` true may carry a sentence of the feedback; one with `key` true may also
 correct a key or settle whether an answer is right. Neither: leave it, and go to the web. A page

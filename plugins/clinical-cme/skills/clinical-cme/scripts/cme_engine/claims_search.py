@@ -796,6 +796,29 @@ def _note_live(work, note):
         fh.write(json.dumps(note, ensure_ascii=False) + "\n")
 
 
+def note_form_search(work, bank, ms, shown):
+    """The grading form's own search (#938, forms.py), as a line apart from the examiner's: `form`, [{"id":
+    the element, "ids": of the claims beside it}], and the time it took; no word of an element. `--used`
+    then takes a claim that the form shows. `shown`: [(the element's id, its claims as printed)]."""
+    form = [{"id": name, "ids": [c["id"] for c in claims]} for name, claims in shown]
+    note = {"at": now_ts(), "bank": bank["version"], "ms": ms, "searches": [], "form": form}
+    _note_live(work, dict(note, claims=_may_be_used({"claims": claims} for _, claims in shown)))
+
+
+def _may_be_used(ones):
+    """{id: what the bank lets the feedback do with it, its source line} of the claims of some searches."""
+    return {
+        c["id"]: {
+            "may": [k for k in ("teach", "key") if c["uses"].get(k)],
+            "source_line": c["source_line"],
+            # for a dispute that rests on it (#942): where it lies, and what it says
+            **{k: c[k] for k in ("point", "words") if c.get(k)},
+        }
+        for one in ones
+        for c in one["claims"]
+    }
+
+
 def _note_used(work, pairs):
     """`--used ID WHY`: the claims found while grading that the feedback rests on."""
     may = {}
@@ -935,7 +958,7 @@ def _bank_version(header):
     return version
 
 
-def _blueprints(st):
+def item_blueprints(st):
     """Where an item's sub-topic is looked up: the learner's own, then the shipped one."""
     return st.get("blueprint") or {}, cached_json(DEFAULT_BLUEPRINT_PATH)
 
@@ -949,7 +972,7 @@ def limiting_claims(work, info, st, demands, today):
     asker = _Asker(work, st, None, today, _read_differently(work), {}, True)
 
     def ask(bank):
-        limits = LimitSearch(bank, SubjectIndex(subject_list()), *_blueprints(st))
+        limits = LimitSearch(bank, SubjectIndex(subject_list()), *item_blueprints(st))
         return {
             "bank": _bank_version(bank.header),
             "demands": [_demand_searched(bank, limits, t, sid, asker)[0] for t, sid in demands],
@@ -1037,7 +1060,7 @@ def cmd_claims_search(args):
         if not secret:
             die("run `claims --work %s` and `claims --fetched` for the plan first" % work)
         rnd = claims_round(secret, st.get("next_id"))
-    prefer, blueprints = args.subtopic or subtopic, _blueprints(st)
+    prefer, blueprints = args.subtopic or subtopic, item_blueprints(st)
     demands = [_demand_of(t, prefer, blueprints) for kind, t in asked if kind == "demand"]
     words = [(t, kind == "fact") for kind, t in asked if kind != "demand"]
     index = SubjectIndex(subject_list(args.subjects)) if asked else None
@@ -1101,14 +1124,7 @@ def cmd_claims_search(args):
             "bank": version["version"],
             "ms": int((time.monotonic() - began) * 1000),
             "searches": [],
-            "claims": {
-                c["id"]: {
-                    "may": [k for k in ("teach", "key") if c["uses"].get(k)],
-                    "source_line": c["source_line"],
-                }
-                for one, _ in got
-                for c in one["claims"]
-            },
+            "claims": _may_be_used(one for one, _ in got),
         }
         for one, _ in got:
             key = "demands" if "demand" in one else "searches"
