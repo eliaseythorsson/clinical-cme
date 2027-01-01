@@ -10,9 +10,16 @@ import sqlite3
 import sys
 import time
 
-from .claims_bundle import bundle_header, bundle_lines, bundle_row
+from .claims_bundle import BUNDLE_LINKS, bundle_header, bundle_lines, bundle_row
 from .claims_cues import cue_mark, cues_digest
-from .claims_format import claim_known, claim_reading_known, claim_subtopic
+from .claims_format import (
+    claim_known,
+    claim_link_known,
+    claim_link_limited,
+    claim_link_problems,
+    claim_reading_known,
+    claim_subtopic,
+)
 from .constants import CLAIMS_INDEX_FILE
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
 from .library_format import FOLD_VERSION, FTS_TOKENIZE, fold_text
@@ -28,7 +35,8 @@ from .work import file_digest
 # is the search's own (claims_search.py). A claim's number is its rank by standing, tier, newest
 # source and id, so that a tie between two claims is settled by their numbers. Kept with it is how much
 # its statement limits an action (cue_mark, claims_cues.py), so that the search for what the bank holds
-# against a demand (claims_limits.py) reads only claims that do: the same build, once a round.
+# against a demand (claims_limits.py) reads only claims that do: the same build, once a round. And the
+# links of the bank (#942), each with the number of the claim that limits.
 #
 # Whole or not there: it is written beside its place and moved there once the bundle's hash holds.
 # Built anew when the bundle, the blueprint, the table of cues or this module's version is another. A damaged one is
@@ -36,7 +44,7 @@ from .work import file_digest
 # and builds it once more. A Python whose SQLite has no FTS5 cannot build it: NoSearch, and the
 # round goes on without the search.
 
-CLAIMS_INDEX_VERSION = 4
+CLAIMS_INDEX_VERSION = 5
 CLAIMS_INDEX_DEAD = 3600  # seconds: an unfinished build older than this has died
 CLAIMS_INDEX_BATCH = 5000
 SEARCH_STANDINGS = {"signed": 0, "corroborated": 1, "checked": 2, "contested": 3}
@@ -161,10 +169,15 @@ def build_claims_index(bundle, path):
             raise NoSearch("this Python's SQLite has no full-text search (%s)" % e) from None
         sources, subs = {}, {}
         source_of, sub_of, limits = array.array("i"), array.array("i"), bytearray()
+        links = []
         for at in range(0, len(ranked), CLAIMS_INDEX_BATCH):
             batch = [json.loads(claims[i]) for _, i in ranked[at : at + CLAIMS_INDEX_BATCH]]
             texts, rows, tags = [], [], []
             for n, c in enumerate(batch, at):
+                mine = c.pop(BUNDLE_LINKS, None)
+                for link in map(claim_link_known, mine if isinstance(mine, list) else []):
+                    if not claim_link_problems(link) and link["claim"] == c["id"]:
+                        links.append([n, link])
                 title, sub = str(_source(c).get("title") or ""), claim_subtopic(c["point"])
                 source_of.append(sources.setdefault(title.casefold(), len(sources)))
                 sub_of.append(subs.setdefault(sub, len(subs)))
@@ -199,6 +212,7 @@ def build_claims_index(bundle, path):
             "subs": sub_of.tobytes(),
             "limits": bytes(limits),
             "sub_names": json.dumps(list(subs)),
+            "links": json.dumps(links),
         }
         db.executemany("INSERT INTO meta VALUES (?, ?)", meta.items())
         db.commit()
@@ -229,12 +243,21 @@ class BankIndex:
             self.sub_of.frombytes(meta["subs"])
             self.sub_names = json.loads(meta["sub_names"])
             self.limits = bytes(meta["limits"])  # of each claim, by its number: cue_mark
+            links = [(n, link) for n, link in json.loads(meta["links"])]
             if not len(self.limits) == len(self.sub_of) == len(self.source_of):
                 raise ValueError("not one mark for each claim")
         except (KeyError, TypeError, ValueError) as e:
             self.close()
             raise sqlite3.DatabaseError("not as it was built: %s" % e) from None
         self.total = len(self.source_of)
+        # [(the number of the claim that limits, the link)], by the claim it limits and by the sub-topic in
+        # which the action was asked for (#942)
+        self.links_on_claim, self.links_on_action = {}, {}
+        for n, link in links:
+            cid = claim_link_limited(link)
+            if cid:
+                self.links_on_claim.setdefault(cid, []).append((n, link))
+            self.links_on_action.setdefault(link["on"], []).append((n, link))
 
     @staticmethod
     def _open(path):

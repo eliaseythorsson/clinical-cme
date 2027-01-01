@@ -1805,7 +1805,11 @@ def check_dispute(rnd):
         "logged_in": logged_in,
         "problems": problems,
         "grade_changes": [
-            {k: g.get(k) for k in ("item", "topic", "from", "to", "outcome")} for g in changes
+            dict(
+                {k: g.get(k) for k in ("item", "topic", "from", "to", "outcome")},
+                **({"fault": g["fault"]} if g.get("fault") else {}),
+            )
+            for g in changes
         ],
     }
 

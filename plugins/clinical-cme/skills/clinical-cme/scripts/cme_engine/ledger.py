@@ -20,11 +20,11 @@ from .constants import (
     SCHEMA,
     SKILL_VERSION,
 )
-from .layout import CARDS_ON_PAGE, PAGE_LINK
+from .layout import CARDS_ON_PAGE, LIMITED, PAGE_LINK
 from .misconceptions import BLUEPRINT_FILE, PAST_NOTES, cut_resolved
 from .scheduling import ensure_topic
 from .usage import MIX_KEYS, PRESET_KEYS, empty_agg
-from .utilities import die, iso
+from .utilities import die, iso, parse_date
 
 # ---------------------------------------------------------------- engine stamp and ledger format (issues #83, #136)
 #
@@ -298,7 +298,10 @@ LEDGER_OPTIONAL = {
 # `claims_wanted` (#805, claims_wanted.py): {subjects: {label: {n, last}}, dismissed}: how many rounds
 # looked for a subject in the claims bank in vain. An older engine carries it and counts none of its
 # own rounds, which leaves a count too low and nothing else.
+# `claims_links` (#942, claims_disputes.py): {session: [the links its disputes made]} of the last rounds, so
+# that a dispute corrected later takes back what the bank has of them. An older engine carries it.
 LEDGER_CARRIED = {
+    "claims_links": dict,
     "fact_gap_pass": dict,
     "claims_secret": str,
     "network": dict,
@@ -486,8 +489,21 @@ def make_current(st):
         if cfg.pop("claims_inbox", None) and cfg["claims_first"] and not cfg["claims_bank"]:
             st["bank_started"] = dict(st.get("bank_started") or {}, **{BANK_SHARED: True})
         reclaim_cards(st)
+        limited_held(st)
         stamp_ledger(st)
     return st
+
+
+def limited_held(st):
+    """A card held back because its round asked for more than its claim supports stays so (`st` in place). An
+    engine that does not know LIMITED lets it go as soon as it finds the claim sound, or signed: it is put back
+    as it was, until a card written anew ends the entry."""
+    entries = st.get("cards_unsigned")
+    for e in entries if isinstance(entries, list) else ():
+        if isinstance(e, dict) and parse_date(e.get(LIMITED)) and not e.get("doubt"):
+            e["doubt"] = e[LIMITED]
+            for k in ("signed", "found"):
+                e.pop(k, None)
 
 
 # ---------------------------------------------------------------- cards an older engine sent elsewhere (ADR 0042)
@@ -682,7 +698,7 @@ def to_previous(sess):
         "items": items,
         "drill": sess.get("drill"),
         "grade_changes": [
-            {k: g.get(k) for k in ("outcome", "from", "to") if g.get(k) is not None}
+            {k: g.get(k) for k in ("outcome", "fault", "from", "to") if g.get(k) is not None}
             for g in sess.get("grade_changes") or []
         ],
         "reflection": {"skipped": bool((sess.get("reflection") or {}).get("skipped"))},

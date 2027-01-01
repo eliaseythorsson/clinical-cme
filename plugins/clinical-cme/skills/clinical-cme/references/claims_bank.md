@@ -31,6 +31,9 @@ none): `signing_setup.md`. In the Signing view and on a card they sign, edit, ma
 doses in use come first. The next preparation carries it into the bank. The close reminds at most every
 `signing_reminder_days` (7; 0: never). "Turn signing off": `'{"claims_signing": null}'`; back: `"page"`.
 
+**Links** (what disputes have taught it, `disputes.md`): `bank --links` lists them, `bank --unlink <id>`
+takes one back for good. Say what the two claims say, and ask first.
+
 Export it, or move it to GitHub: `claims_bank_move.md`.
 
 `claims-wanted` lists the subjects rounds looked for in the bank in vain: subjects and counts only,

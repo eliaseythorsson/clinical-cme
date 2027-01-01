@@ -13,7 +13,7 @@ checked, verified → corroborated, reviewed → signed), and changed to ADR 003
 
 This module is the source of truth for the shared rules. The claims repository's `check.py`
 holds a copy of its sections from "a claim's
-fields" up to "standing" (the format, the entry check, the bank's files, readings and a
+fields" up to "standing" (the format, the entry check, the bank's files, readings, links and a
 submission's guards), marked there, and its tests compare the copy with this module.
 
 Standard library only, and it imports nothing from the engine: it comes first in the module map
@@ -1543,6 +1543,150 @@ def read_readings_file(text, points=None, point=None, claims=None, own=False):
     return readings, problems
 
 
+# ---------------------------------------------------------------- links
+#
+# A link says that one claim **limits** what another speaks for (#942; CONTEXT.md): both are accurate,
+# and a demand went beyond the first. A dispute that the learner wins about a demand makes one, or the
+# checker's ruling on a demand; its author never does. Every later round that meets the one is given the
+# other, and first.
+#
+# The bank keeps its links apart from its claims, in one file, BANK_LINKS, one a line. An engine from
+# before them never opens that file, and reads and adds to all the others as it did.
+#
+# Of a link: `id`, by what it links (claim_link_id), so that the same one made twice is one; `claim`, the
+# limiting claim, and its `point`; `limits`, the claim it limits, as `<id>@<point>`, left out when the demand
+# rested on none; `on`, the sub-topic in which the action was asked for; `subjects`, what was asked for, as
+# labels of the subject list (needed where `limits` is not there); `stop`, true when the demand was to stop or to
+# withhold it; `date`; `by`, how it was made
+# (CLAIM_LINK_BY); `words`, {"claim", "limits"}: the digest of what each of the two said that day
+# (claim_exact), a side left out when nobody could tell; `undone`, the day the bank's owner took it back: it
+# then stays, so that the same link does not come again. Ids, labels, days and digests, and no other field:
+# never a word of the debate, nothing about a learner, no name of a round.
+#
+# It counts only while both claims are as they were (claim_link_counts): neither is withdrawn or lapsed or
+# says something else since, by the rule that a reading is held to (claim_reading_counts). A claim that is not
+# there yet, a live finding that nobody has read against its page, limits nothing until it is. A link that
+# does not count stays as a record.
+
+BANK_LINKS = "links/links.jsonl"
+CLAIM_LINK_PREFIX = "lnk-"
+CLAIM_LINK_FIELDS = ("id", "claim", "point", "on", "date", "by")
+CLAIM_LINK_OPTIONAL = ("limits", "subjects", "stop", "words", "undone")
+CLAIM_LINK_BY = ("dispute", "check")
+CLAIM_LINK_GONE = ("withdrawn", "lapsed")  # a claim of either standing takes its links with it
+
+
+def claim_link_limited(link):
+    """The id of the claim that `link` limits, or None: it limits an action that rested on no claim."""
+    return (claim_same_as(link.get("limits")) or (None,))[0]
+
+
+def claim_link_id(link):
+    """A link's name: a hash of the two claims, the sub-topic, the subjects of the action and its direction."""
+    subjects = link.get("subjects") if isinstance(link.get("subjects"), list) else []
+    key = [link.get("claim"), claim_link_limited(link), link.get("on"), sorted(map(str, subjects))]
+    key += ["stop"] if link.get("stop") else []
+    said = json.dumps(key, separators=(",", ":"))
+    return CLAIM_LINK_PREFIX + hashlib.sha256(said.encode("ascii")).hexdigest()[:16]
+
+
+def claim_link_problems(link, points=None):
+    """What is wrong with one link, as a list of lines (empty when nothing is). `points` as in
+    `claim_problems`. That a claim it names is not in the bank is no fault of it: it then counts for nothing."""
+    if not isinstance(link, dict):
+        return ["a link is a JSON object"]
+    out = []
+    unknown = sorted(set(link) - set(CLAIM_LINK_FIELDS) - set(CLAIM_LINK_OPTIONAL))
+    if unknown:
+        out.append("fields not in the format: %s" % ", ".join(unknown))
+    missing = [f for f in CLAIM_LINK_FIELDS if f not in link]
+    if missing:
+        return out + ["missing: %s" % ", ".join(missing)]
+    mine = link["claim"], link["point"]
+    named = {"claim": "%s@%s" % mine if all(isinstance(x, str) for x in mine) else None}
+    if "limits" in link:
+        named["limits"] = link["limits"]
+    pairs = {side: claim_same_as(text) for side, text in named.items()}
+    if not pairs["claim"]:
+        out.append("claim, point: the limiting claim's id and its point")
+    if "limits" in link and (not pairs["limits"] or pairs["limits"][0] == link["claim"]):
+        out.append("limits: another claim, as <id>@<point>")
+    on = link["on"]
+    match = CLAIM_POINT_RE.match(on) if isinstance(on, str) else None
+    if not match or match.group(2):
+        out.append("on: the sub-topic in which the action was asked for, such as RHEUM-01b")
+    if points is not None:
+        lie = {claim_subtopic(pair[1]) for pair in pairs.values() if pair}
+        lie |= {on} if match and not match.group(2) else set()
+        out.extend("%s is not a sub-topic of the blueprint" % x for x in sorted(lie - set(points)))
+    subjects = link.get("subjects")
+    if "subjects" in link:
+        out.extend(_claim_subjects_problems(subjects, None))
+    elif "limits" not in link:
+        out.append("subjects: what was asked for, when it names no claim that it limits")
+    if "stop" in link and not (link["stop"] is True and "subjects" in link):
+        out.append("stop: true, with the `subjects` that were to be stopped, or left out")
+    if not claim_date_ok(link["date"]):
+        out.append("date: the day it was made, YYYY-MM-DD")
+    if "undone" in link and not claim_date_ok(link["undone"]):
+        out.append("undone: the day it was taken back, YYYY-MM-DD")
+    if link["by"] not in CLAIM_LINK_BY:
+        out.append("by: one of %s" % ", ".join(CLAIM_LINK_BY))
+    words = link.get("words", {})
+    if (
+        not isinstance(words, dict)
+        or set(words) - set(named)
+        or not all(map(claim_digest_ok, words.values()))
+    ):
+        out.append("words: of each claim it names, 32 hex digits of what the claim said")
+    if not out and link["id"] != claim_link_id(link):
+        out.append("id: %s, by what it links" % claim_link_id(link))
+    return out
+
+
+def claim_link_line(link):
+    """A link as its line in the bank's file: its fields in the format's order."""
+    keys = [k for k in CLAIM_LINK_FIELDS + CLAIM_LINK_OPTIONAL if k in link]
+    return json.dumps({k: link[k] for k in keys}, ensure_ascii=False)
+
+
+def read_links_file(text, points=None):
+    """(links, problems) of the text of the bank's links. Each problem is a line "line N: …"; a link
+    with any problem is left out."""
+    links, problems, seen = [], [], set()
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            link = json.loads(line)
+        except ValueError as e:
+            problems.append("line %d: not JSON (%s)" % (n, e))
+            continue
+        found = claim_link_problems(link, points=points)
+        if not found and link["id"] in seen:
+            found = ["link %s twice" % link["id"]]
+        problems.extend("line %d: %s" % (n, p) for p in found)
+        if not found:
+            seen.add(link["id"])
+            links.append(link)
+    return links, problems
+
+
+def claim_link_counts(link, claim, limited=None):
+    """Whether `link` holds now. `claim`: the limiting claim as the bank has it; `limited`: the one it
+    limits, when it names one; None for one that is not at hand."""
+    if link.get("undone"):
+        return False
+    words = link.get("words") or {}
+    sides = [("claim", claim)] + ([("limits", limited)] if "limits" in link else [])
+    return all(
+        c is not None
+        and c.get("standing") not in CLAIM_LINK_GONE
+        and claim_reading_counts(c, {"date": link["date"], CLAIM_READING_DIGEST: words.get(side)})
+        for side, c in sides
+    )
+
+
 # ---------------------------------------------------------------- a submission
 #
 # A submission is what one submitter (an invited learner's rounds, through the inbox page) sends
@@ -2648,9 +2792,17 @@ def claim_reading_known(reading):
     return {k: v for k, v in reading.items() if k in known}
 
 
+def claim_link_known(link):
+    """A link of the bank with the fields this engine knows."""
+    if not isinstance(link, dict):
+        return link
+    return {k: v for k, v in link.items() if k in CLAIM_LINK_FIELDS + CLAIM_LINK_OPTIONAL}
+
+
 def bank_text_known(text, known=claim_known):
     """The text of a bank file with each line cut to the fields this engine knows (`known`:
-    claim_known, or claim_reading_known for a readings file); a line that is not JSON as it is."""
+    claim_known, or claim_reading_known for a readings file, claim_link_known for the links); a line that
+    is not JSON as it is."""
     out = []
     for line in text.splitlines():
         try:
