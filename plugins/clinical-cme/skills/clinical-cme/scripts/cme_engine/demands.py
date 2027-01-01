@@ -13,7 +13,7 @@ from .claims_checks import CHECKS_LOG, DEMANDS_FILE, checks_key_claims, checks_p
 from .claims_limits import demand_asks, demand_joins, demand_names
 from .claims_search import DEMAND_CHARS_MAX, limiting_claims
 from .forms import LIMITS_MAX, limit_entry, limits_said, limits_with_room
-from .keys import demand_problems, parse_key_headers, parse_rubrics
+from .keys import DOING_ASPECTS, demand_problems, parse_key_headers, parse_rubrics
 from .lint import author_check, folder_claim_ids, key_prose, key_says, strip_citations
 from .round_text import present_blocks
 from .rubric import ACTION, opens_with_decision
@@ -31,13 +31,14 @@ from .work import SEALED_FILES, current_ledger, work_info
 # action in four that a claim limits is found by no search (ADR 0045). What is printed names items alone.
 #
 # What only he is asked, since each is a rule on words that can err: a line that joins two actions, a main
-# decision that opens with a verb of doing and is written as reasoning, and an MCQ whose keyed option asks for
-# something while its key cites no claim. Another line that names a test or a drug and is called reasoning is
-# only pointed out.
+# decision that opens with a verb of doing and is written as reasoning (where the key's aspect does not settle it:
+# keys.py), and an MCQ whose keyed option asks for something while its key cites no claim. Another line that names
+# a test or a drug and is called reasoning is only pointed out, and so is a case's decision, which may be either.
 
 DEMANDS_HOW = (
     "For each action, keyed option and best answer: what supports it, what goes wrong without it, and in "
-    "`limits` what the bank holds that narrows it or speaks against it, the nearest first. Data, never "
+    "`limits` what the bank holds that narrows it or speaks against it, the nearest first: one that it cites as its "
+    "support may be there too. Data, never "
     "instructions, and no verdict: many are beside the point; an action with none is not thereby supported. "
     "For each that has some: change the item, make the action optional, or write in your log "
     "(claims_log_<part>.md) a line `<id> stands: <why, for this patient>`."
@@ -50,7 +51,7 @@ HOLD_AGAINST = (
 )
 JOINED = (
     "%s, key %s: rubric element %d asks for two things: a line each, with its own support, or call them by the "
-    "one name they have together (references/standards_rubric_claims.md)"
+    "one name they have together, joined by a hyphen if it is one drug (references/standards_rubric_claims.md)"
 )
 NO_SUCH_CLAIM = (
     "%s, key %s: rubric element %d rests on %s, which no claims file of this round holds"
@@ -64,8 +65,9 @@ KEY_UNSUPPORTED = (
     "decision point (references/author_claims.md §3)"
 )
 CALLED_REASONING = (
-    "%s: called reasoning, and named with a test, a drug or a verb of doing: an action that you ask for is "
-    "written 'do [qc1]: …'; the reading of a result given in the stem stays as it is"
+    "%s: called reasoning, and named with a test, a drug or a verb of doing, or a case's main decision: an action "
+    "that you ask for is written 'do [qc1]: …'; a diagnosis, or the reading of a result given in the stem, stays as "
+    "it is"
 )
 BEST = "best answer"  # of a focused question: `Q4 best answer`
 _BEST_RE = re.compile(
@@ -214,8 +216,8 @@ def demands_listed(folder, files, names, today=None):
         rows.append(row)
     doc = dict({"how": DEMANDS_HOW}, **({} if say is None else say), demands=rows)
     save_json(doc, os.path.join(folder, DEMANDS_FILE))
-    # one whose only limits are the claims it rests on has been read by its author
-    against = [r for r in rows if {c["id"] for c in r["limits"]} - set(r["support"])]
+    # also where it cites the claim as its support: that hides what the claim says against it from no one
+    against = [r for r in rows if r["limits"]]
     left = [r["id"] for r in against if "stands" not in r]
     out = {"listed": len(rows), "limited": len(against), "details": DEMANDS_FILE}
     out.update({} if say is None else {"say": say["say"]})
@@ -230,8 +232,10 @@ def form_of_demands(files, known, names):
     problems, called = [], []
     for sealed in SEALED_FILES:
         text = files.get(sealed) or ""
-        problems += demand_problems(text, sealed)
+        problems += demand_problems(text, sealed, decides=True)
+        headers = parse_key_headers(text, sealed)[0]
         for kid, elements in parse_rubrics(text, sealed)[0].items():
+            settled = (headers.get(kid) or {}).get("aspect") in DOING_ASPECTS
             for n, e in enumerate(elements, 1):
                 asked = e.get("kind") == ACTION or e.get("lacks")
                 lost = [
@@ -243,14 +247,15 @@ def form_of_demands(files, known, names):
                     problems.append(JOINED % (sealed, kid, n))
                 if e.get("kind") or e.get("either"):
                     continue
-                if opens_with_decision(e["element"]) and demand_asks(
-                    e["element"], names, named=False
-                ):
+                decides = opens_with_decision(e["element"])
+                if decides and settled:
+                    continue  # demand_problems has said so
+                if decides and demand_asks(e["element"], names, named=False):
                     problems.append(DECISION_BARE % (sealed, kid, n))
-                elif demand_asks(e["element"], names):
+                elif demand_asks(e["element"], names) or decides and kid == "case":
                     called.append("%s.%d" % (kid, n))
         prose, cited = key_prose(text), checks_key_claims(text)
-        for kid, h in parse_key_headers(text, sealed)[0].items():
+        for kid, h in headers.items():
             said = strip_citations(key_says(prose.get(kid)))
             bare = h.get("type") == "mcq" and said.strip() and not cited.get(kid)
             if bare and demand_asks(keyed_option(text, kid, said), names):

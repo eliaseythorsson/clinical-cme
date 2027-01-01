@@ -22,8 +22,10 @@ import re
 #
 # What the author of a round written claims first said of an action (#939, keys.py) is in the form when the
 # examiner opens it: `asks`, and in `without` what goes wrong without it, opened by AUTHOR_SAYS: kept or
-# changed. `changes` is never filled in, whatever the bank holds against the action or does not hold: about one
-# in four that a claim limits is found by no search (ADR 0045), so that none was found says nothing.
+# changed. Of any other line `asks` is left blank: a mark down has less to say of reasoning, and a rule on words
+# took one action in six for it. `changes` is never filled in, whatever the bank holds against the action or does
+# not hold: about one in four that a claim limits is found by no search (ADR 0045), so that none was found says
+# nothing.
 #
 # An **optional** element earns credit and never costs a mark, whoever made it one: marked `hit`, or NOT_DONE.
 # It is in no count but its own, no point and no step says that it is missing, and it is advised no more than
@@ -68,6 +70,10 @@ _NOTHING_RE = re.compile(
     re.I | re.S,
 )
 OPTIONAL_WHY = "optional: no source asks for it in this patient"
+# written by the engine alone, beside OPTIONAL, of an action whose support did not stand the checks: its author
+# named a source, so nobody is told that there is none
+UNCONFIRMED = "unconfirmed"
+UNCONFIRMED_WHY = "optional: its support could not be confirmed"
 MAIN_MISSED_MAX = 2  # the score of an item whose main decision was wrong (feedback_live.md §2 B2)
 
 
@@ -182,7 +188,8 @@ def elements_aside(it):
         why, part = element_aside(e), element_part_aside(e)
         if is_optional(e):
             done = e.get("mark") == "hit"
-            out.append(dict(entry, why=OPTIONAL_WHY, part=False, optional=True, done=done))
+            why = UNCONFIRMED_WHY if e.get(UNCONFIRMED) else OPTIONAL_WHY
+            out.append(dict(entry, why=why, part=False, optional=True, done=done))
         elif part:
             out.append(dict(entry, what=part[0], why=part[1], part=True))
         elif why is not None:

@@ -39,6 +39,7 @@ from .prepared import EVIDENCE_BLOCK_RE, STATUS_RE, contradicted_keys
 from .round_text import key_id
 from .rubric import (
     MAIN_MISSED_MAX,
+    UNCONFIRMED_WHY,
     credit_lifts,
     element_costs,
     element_marked,
@@ -604,7 +605,7 @@ CONTRADICTED_LINE = (
 # line is
 NOT_ADVISED_LINE = (
     "<!-- check: not to advise: the actions below were set aside, as leaving them out would have changed "
-    "nothing for that patient, or are optional, as no source asks for them there. No part of this message "
+    "nothing for that patient, or are optional, as no confirmed source asks for them there. No part of this message "
     "asks for one there, now, before discharge or at follow-up, or counts it as missed -->"
 )
 ASIDE_LINE = "<!-- check: set aside: %s -->"
@@ -713,7 +714,8 @@ def _not_advised(asides):
     for a in asides:
         why = a["why"] or "nothing would have changed"
         if a.get("optional"):
-            why = OPTIONAL_DONE if a["done"] else OPTIONAL_LEFT
+            fell = "; its support could not be confirmed" if a["why"] == UNCONFIRMED_WHY else ""
+            why = (OPTIONAL_DONE if a["done"] else OPTIONAL_LEFT) + fell
         said = "%s: %s (%s)%s" % (a["id"], a["what"], why, "" if a["known"] else ASIDE_UNKNOWN)
         line = OPTIONAL_LINE if a.get("optional") else ASIDE_LINE
         out.append(line % re.sub(r"-{2,}>?", "\u2013", said))

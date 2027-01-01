@@ -13,6 +13,7 @@ from .rubric import (
     ACTION,
     MARKS,
     OPTIONAL,
+    UNCONFIRMED,
     main_elements,
     nothing_lost,
     opens_with_decision,
@@ -56,11 +57,16 @@ from .utilities import die, domain_of, is_case, read_text
 #
 #   - do [qc3, qc7]: <one action> || <what goes wrong without it> :: <step>    an action that counts
 #   - do [optional]: <one action> :: <step>                 it can earn credit and never costs a mark
+#   - do [optional, unconfirmed]: …      the engine's: its support did not stand the checks (made_optional)
 #
 # Any other line is reasoning, which rests on the case. An action without support, or that does not say what
 # goes wrong, is no demand: it is **read as optional**, so that it costs nobody a mark whatever becomes of
 # it, and `keys` tells its author (demand_problems). Never the main decision (rubric.py): without support it
-# stops the round. A line without the form is read as before; nobody wrote `do [` in a rubric until then.
+# stops the round. So every rubric of a round that has the form anywhere names its main decision, and a focused
+# question on something to do (DOING_ASPECTS) writes it as an action, or as `either`: whether a line asks for
+# something is told by the key's aspect, since the words told it of a verb alone (`early senior help` passed).
+# `keys` asks that of every round written claims first. A line without the form is read as before; nobody wrote
+# `do [` in a rubric until then.
 
 KEY_RE = re.compile(
     r"<!--[ \t]*key:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/key[ \t]*-->",
@@ -108,7 +114,11 @@ RUBRIC_EITHER_OPEN_RE = re.compile(r"^either[ \t]*\[", re.I)
 RUBRIC_DO_RE = re.compile(r"^[*_`]*do[*_`]*[ \t]*\[([^\]\n]*)\][*_`]*[ \t]*:[*_`]*[ \t]*", re.I)
 RUBRIC_DO_OPEN_RE = re.compile(r"^[*_`]*do[*_`]*[ \t]*\[", re.I)
 RUBRIC_DO_BARE_RE = re.compile(r"^[*_`]*(do|optional)[*_`]*[ \t]*:", re.I)  # without its brackets
+RUBRIC_DO_INSIDE_RE = re.compile(
+    r"(?<!\w)do[*_`]*[ \t]*\[[^\]\n]*\]", re.I
+)  # `the decision: do [qc1] …`
 RUBRIC_WITHOUT_SEP = "||"  # the action, then what goes wrong without it
+DOING_ASPECTS = ("management", "testing", "disposition", "prevention")  # of FOCUSED_ASPECTS
 RUBRIC_TYPES = ("focused", "case")  # an MCQ's key is its correct option: it has no rubric
 RUBRIC_MARKS = MARKS  # ✓ ◐ ✗ in the feedback
 
@@ -381,11 +391,14 @@ def check_key_headers(paths, plan=None):
                     % (on[0][0], c["topic"], sub, sub)
                 )
     problems.extend(rubric_problems(paths))
-    for path in paths or []:
-        name, text = os.path.basename(path), read_text(path)
-        if (plan or {}).get("claims_first") is True:
+    texts = {os.path.basename(path): read_text(path) for path in paths or []}
+    first = (plan or {}).get("claims_first") is True
+    # an author who began before the form wrote none of it, and his round is prepared as it is
+    formed = first and any(has_demands(text) for text in texts.values())
+    for name, text in texts.items():
+        if first:
             problems.extend(form_problems(text, name))
-        problems.extend(demand_problems(text, name, stops=True))
+        problems.extend(demand_problems(text, name, stops=True, decides=formed))
     return by_file, problems
 
 
@@ -445,8 +458,8 @@ def _element_and_step(text):
 def _as_demand(m, text):
     """The entry of a line written as a demand (`m`: RUBRIC_DO_RE's match of `text`): its `element`, `step`
     and `kind`, and of an action that counts its `support`, the claim ids, and `without`, what goes wrong
-    without it; `lacks`, what of the two is not there. What goes wrong is looked for on both sides of the step,
-    which the learner reads. None where it asks for nothing."""
+    without it; `lacks`, what of the two is not there; UNCONFIRMED, of one that the engine made optional. What
+    goes wrong is looked for on both sides of the step, which the learner reads. None where it asks for nothing."""
     before, _, after = text[m.end() :].partition(RUBRIC_WITHOUT_SEP)
     if RUBRIC_STEP_SEP in before:
         (action, step), without = _element_and_step(before.strip()), after
@@ -458,7 +471,8 @@ def _as_demand(m, text):
     ids = [x for x in re.split(r"[\s,;]+", m.group(1)) if x]
     # with a claim beside it too: a source makes no demand of it
     chosen = OPTIONAL in map(str.lower, ids)
-    ids = [x for x in ids if x.lower() != OPTIONAL]
+    fell = UNCONFIRMED in map(str.lower, ids)
+    ids = [x for x in ids if x.lower() not in (OPTIONAL, UNCONFIRMED)]
     out = {"element": action, "step": step, "support": ids, "without": without}
     lacks = [k for k in ("support", "without") if not out[k]]
     if without and nothing_lost(without):
@@ -468,6 +482,7 @@ def _as_demand(m, text):
     out["lacks"] = [] if chosen and not decides else lacks
     if chosen:
         del out["without"]
+    out[UNCONFIRMED] = fell and out["kind"] == OPTIONAL
     return {k: v for k, v in out.items() if v}
 
 
@@ -579,21 +594,37 @@ NO_MAIN = (
     "%s, key %s: no rubric element opens with 'the decision:': open the one that holds the item's main "
     "decision so, which is never optional (references/standards_rubric_claims.md)"
 )
+MAIN_BARE = (
+    "%s, key %s: rubric element %d is the main decision of a question on %s and is not written as an action: "
+    "'do [qc1]: the decision: … || <what goes wrong without it>'. One that no claim supports is not written: take "
+    "another decision point (references/standards_rubric_claims.md)"
+)
 
 
-def demand_problems(text, where, stops=False):
+def has_demands(text):
+    """Whether a rubric of a sealed file has a line in the form of an action (#939)."""
+    return any(e.get("kind") for some in parse_rubrics(text)[0].values() for e in some)
+
+
+def demand_problems(text, where, stops=False, decides=False):
     """What is wrong with the actions of a sealed file's rubrics (#939), each with how it is mended. `stops`:
     only what stops a round at `finish-prepare`, as a bad header does: a main decision without support, or one
     that nobody can tell. Any other action without is read as an optional one (_as_demand), which costs no
-    second pass. Names the file, the key and the element's number, never its words."""
-    out = []
+    second pass. `decides`: every rubric names its main decision, and one on something to do (DOING_ASPECTS) as an
+    action or an `either`; else only a rubric that has an action names it. Names the file, the key and the
+    element's number, never its words."""
+    out, headers = [], parse_key_headers(text, where)[0] if decides else {}
     for kid, elements in parse_rubrics(text, where)[0].items():
-        written = [e for e in elements if e.get("kind")]
+        written = elements if decides else [e for e in elements if e.get("kind")]
+        aspect = (headers.get(kid) or {}).get("aspect")
         main = main_elements(elements)
         named = [n for n in main if elements[n - 1].get("either")]
         named += [n for n in main if opens_with_decision(elements[n - 1]["element"])]
         if written and not named:
             out.append(NO_MAIN % (where, kid))
+        for n in named if aspect in DOING_ASPECTS else ():
+            if not (elements[n - 1].get("kind") or elements[n - 1].get("either")):
+                out.append(MAIN_BARE % (where, kid, n, aspect))
         for n, e in enumerate(elements, 1):
             lacks = [LACKS[x] for x in e.get("lacks") or ()]
             if lacks and opens_with_decision(e["element"]):
@@ -620,14 +651,15 @@ def optional_by_lack(texts):
 
 def form_problems(text, where):
     """Of a round written claims first, the rubric lines that half have the form of a demand (#939), which
-    would be read as reasoning and could cost a mark: what goes wrong without `do [`, and `do` or `optional` without
-    the brackets."""
+    would be read as reasoning and could cost a mark: what goes wrong without `do [`, `do` or `optional` without
+    the brackets, and `do [` after the line's first words."""
     out = []
     for kid, elements in parse_rubrics(text, where)[0].items():
         for n, e in enumerate(elements, 1):
             if e.get("kind") or RUBRIC_DO_OPEN_RE.match(e["element"]):
                 continue  # a demand, or one that parse_rubrics says is out of form
             bare = RUBRIC_DO_BARE_RE.match(e["element"])
+            bare = bare or RUBRIC_DO_INSIDE_RE.search(e["element"])
             if bare or RUBRIC_WITHOUT_SEP in e["element"] + e.get("step", ""):
                 out.append(
                     "%s, key %s: rubric element %d is half written as an action: 'do [qc1, qc2]: <one action> || "
@@ -666,8 +698,8 @@ def without_support(text):
 
 
 def made_optional(text, kid, number):
-    """A sealed file with element `number` of `kid`'s rubric made an optional one, its place and its step
-    kept; the same text when there is no such action, or it is the item's main decision, which is never
+    """A sealed file with element `number` of `kid`'s rubric made an optional one (UNCONFIRMED), its place and its
+    step kept; the same text when there is no such action, or it is the item's main decision, which is never
     optional."""
     elements = parse_rubrics(text)[0].get(kid) or []
     if not 1 <= number <= len(elements) or number in main_elements(elements):
@@ -682,7 +714,8 @@ def made_optional(text, kid, number):
         lines = m.group(0).splitlines(True)
         i, before, _, _ = _rubric_rows(m.group(2))[number - 1]
         step = RUBRIC_STEP_SEP + e["step"] if e.get("step") else ""
-        lines[1 + i] = "%sdo [%s]: %s%s\n" % (before, OPTIONAL, e["element"], step)
+        opened = "do [%s, %s]" % (OPTIONAL, UNCONFIRMED)
+        lines[1 + i] = "%s%s: %s%s\n" % (before, opened, e["element"], step)
         return "".join(lines)
 
     return RUBRIC_RE.sub(block, text, count=0)

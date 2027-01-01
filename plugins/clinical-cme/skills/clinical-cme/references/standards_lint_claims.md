@@ -18,8 +18,10 @@ one is there); one id on two claims. In a rubric ids stand only where they open 
   words **recommend** (and its forms), **indicated**, **contraindicated**, **first-line**,
   **second-line**, **guideline**;
 - in a **key's prose** it is factual too when it says that a test or a treatment **settles** or **decides**, is
-  **needed** (required, necessary) or **should** be done (must, has to), with a digit or without; not what an
-  answer has to say to score, nor a score or the number of a question;
+  **needed** (required, necessary) or **should** be done (must, has to), with a digit or without. Not so how the
+  item is marked (`At most 3 without the reason`), what is accepted (`Acceptable: …`) or what its own text says
+  of the patient (`her INR of 9.2`), but for a dose, a treatment's length or a bound (`above 65`);<!--if apart-->
+  `keys` alone asks for the ids of a key's sentences, each named in `lint.md`;<!--end-->
 - it is cited when claim ids end it, before or after its closing punctuation (ids inside it may
   cite its clauses too); an id holds a letter (`[12]` is not one), and a link's text
   (`[NICE](…)`) is not one.

@@ -115,8 +115,10 @@ Of a round written claims first the author says in the rubric what supports each
 what goes wrong without it (rule 9, `standards_rubric_claims.md`); what lacks either is optional. Rule 1
 takes from that what was written:
 
-- The form opens with what the element asks for and, after `author:`, with what goes wrong when it is left
-  out, for the examiner to keep or to change. The claims are not shown there. **Whether leaving it out would have
+- Of an action the form opens with what it asks for and, after `author:`, with what goes wrong when it is left
+  out, for the examiner to keep or to change. Of any other line he is asked when he marks it down: filled in as
+  reasoning by a rule on words, one action in six would have cost a mark with no word on what it had changed. The
+  claims are not shown there. **Whether leaving it out would have
   changed something for this patient is never filled in**, whatever the bank holds: that would make the statement
   a thing to pass over in every new round, and about one demand in four that a claim limits is found by no
   search, so that nothing found says nothing.
@@ -127,4 +129,6 @@ takes from that what was written:
 - A rubric written before this has none of it and is read as before, line by line: the form of an action
   (`do [qc1]: …`) is one that no older rubric holds.
 - An action whose support does not stand at the checks is made optional by the engine, without a second
-  pass. An item's main decision never is: its support is held as the key's own claims are.
+  pass, and is said to have support that could not be confirmed, not to have none. A claim that the bank holds in
+  force and whose page was only out of reach stands. An item's main decision is never made optional: its support
+  is held as the key's own claims are.

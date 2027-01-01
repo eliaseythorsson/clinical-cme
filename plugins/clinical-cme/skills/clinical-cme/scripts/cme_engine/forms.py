@@ -11,7 +11,7 @@ import time
 
 from .asides import Asides, quoted
 from .claims_checks import checks_either
-from .claims_limits import LIMIT_NEAR, demand_asks, demand_names
+from .claims_limits import LIMIT_NEAR
 from .claims_search import limiting_claims, note_form_search
 from .clock import answer_depth, answer_siblings, part_keys
 from .constants import (
@@ -39,7 +39,7 @@ from .rubric import (
     CHANGES,
     MAIN_MISSED_MAX,
     OPTIONAL_MARKS,
-    REASONING,
+    UNCONFIRMED,
     credit_lifts,
     element_aside,
     element_costs,
@@ -114,10 +114,11 @@ def grading_guide(listening, figures=False):
         "patient (`changes`), with what, or why nothing, in `without`. `changes` nothing sets it aside: it "
         "costs nothing and is not advised. `aside`: one of two actions joined in an "
         "element, `<the action>: <why>`, the mark then being for the other (grading.md section 2.1).",
-        "What the author wrote of an element is filled in, to keep or change: what it `asks` for, and after "
-        "`author:` in `without` what goes wrong when the action is left out. `changes` is always yours. An element "
+        "What the author wrote of an action is filled in, to keep or change: that it `asks` for one, and after "
+        "`author:` in `without` what goes wrong when it is left out. `changes` is always yours, and so is what any "
+        "other element `asks` for. An element "
         "with `optional` is marked hit, or `not done`: it can earn credit, never costs a mark, and is not "
-        "advised.",
+        "advised (`unconfirmed`: its support could not be confirmed when the round was prepared).",
         "Each item: `mastery` (a focused question and the case by feedback_live.md section 2; an MCQ "
         "4-5 correct with sound reasoning, 3 correct with flawed reasoning, 1-2 wrong).",
         "`given` is what grading uses and nobody edits: `depth`, how far behind the recommendation the "
@@ -210,11 +211,11 @@ def _either_refused(work, part):
     return checks_either(read_text(path)) if path else {}
 
 
-def _form_element(name, e, cited, names):
+def _form_element(name, e, cited):
     """One element of the grading form: what its author wrote, and blanks for the marks. Of an action written
     with its support (#939) the form holds what it asks for and, after AUTHOR_SAYS, what goes wrong without
-    it, for the examiner to keep or change, and not the claims; `names` (None in a rubric of the form before):
-    a line beside such actions is reasoning, as its author calls it, unless it names a test or a drug.
+    it, for the examiner to keep or change, and not the claims. What any other line asks for is left blank: one
+    filled in as reasoning would cost a mark with no word on what leaving it out had changed.
     An optional one has a mark and nothing to answer for. `cited`: written claims first: no claim id is left in
     what the learner is shown."""
     shown = {k: e[k] for k in ("element", "step", "either", "stage") if k in e}
@@ -222,12 +223,11 @@ def _form_element(name, e, cited, names):
         shown.update({k: strip_citations(shown[k]) for k in ("element", "step") if k in shown})
     entry = dict({"id": name}, **shown)
     if is_optional(e):
+        entry.update({UNCONFIRMED: True} if e.get(UNCONFIRMED) else {})
         return dict(entry, optional=True, mark=None, quote="", note="")
     asks, without = None, ""
     if e.get("kind") == ACTION:
         asks, without = ACTION, AUTHOR_SAYS + e["without"] if e.get("without") else ""
-    elif names and not e.get("either") and not demand_asks(e["element"], names):
-        asks = REASONING
     entry.update(mark=None, quote="", note="", cause=None)
     entry.update(asks=asks, changes=None, without=without, aside="")
     return dict(entry, **({"either": True, "reason": ""} if e.get("either") else {}))
@@ -243,9 +243,8 @@ def form_item(
     record=None,
     refused=None,
     cited=False,
-    names=None,
 ):
-    """One entry of the grading form for the item of key `kid`. `refused`: _either_refused; `cited`, `names`:
+    """One entry of the grading form for the item of key `kid`. `refused`: _either_refused; `cited`:
     _form_element."""
     one = {n: whose for (k, n), whose in (refused or {}).items() if k == kid}
     rubric = [
@@ -294,10 +293,8 @@ def form_item(
     if given:
         it[FORM_GIVEN] = given
     if typ in RUBRIC_TYPES:
-        written = names if any(e.get("kind") for e in rubric or []) else None
         it["rubric"] = [
-            _form_element("%s.%d" % (kid, n), e, cited, written)
-            for n, e in enumerate(rubric or [], 1)
+            _form_element("%s.%d" % (kid, n), e, cited) for n, e in enumerate(rubric or [], 1)
         ]
     it["mastery"] = None
     if typ == "mcq":
@@ -353,8 +350,6 @@ def write_grading_form(work, part, today=None, keys=None):
         and bool((plan.get("counts") or {}).get("case") or in_work(work, SEALED_FILES[1]))
     )
     added = []
-    demands = any(e.get("kind") for k, r in rubrics.items() if k not in have for e in r)
-    names = demand_names() if demands else None
     for kid, h in headers.items():
         if kid not in have:
             items.append(
@@ -368,7 +363,6 @@ def write_grading_form(work, part, today=None, keys=None):
                     learner_record(st, h, drilled.get(kid), case_follows),
                     refused,
                     plan.get("claims_first") is True,
-                    names,
                 )
             )
             added.append(kid)

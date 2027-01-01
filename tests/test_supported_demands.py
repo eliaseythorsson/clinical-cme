@@ -20,7 +20,7 @@ from examples import cme
 from test_cards import card, kit_q, verdicts
 from test_claims_checks import claim, rechecked
 from test_claims_limits import put
-from test_claims_plan import bank_file
+from test_claims_plan import bank_file, claims
 from test_claims_used import session
 from test_forms import answered, item
 from test_limits_while_grading import (
@@ -46,11 +46,13 @@ from test_work_folder import rnd  # noqa: F401  (the fixture)
 from twin import (
     AS_DEMAND,
     AS_OPTIONAL,
+    BARE,
     LISTED,
     MEASURED,
     NAMED,
     NOT_FOLLOWED,
     NOT_NEEDED,
+    QUESTION,
     REPEATED,
     RESTED,
     RUBRIC,
@@ -214,6 +216,11 @@ def test_an_action_without_both_is_read_as_optional_and_sends_nobody_back(tmp_pa
         ("do [Optional]: a || h :: s", {"kind": "optional", "step": "s"}),
         # a source beside it makes no demand of it
         ("do [optional, qc1]: a || h :: s", {"kind": "optional", "support": ["qc1"], "step": "s"}),
+        # as the engine writes it where the support fell
+        (
+            "do [optional, unconfirmed]: a :: s",
+            {"kind": "optional", "unconfirmed": True, "step": "s"},
+        ),
     ],
 )
 def test_a_line_is_read_whichever_way_round_it_is_written(line, entry):
@@ -233,7 +240,7 @@ def test_a_main_decision_is_optional_to_nobody():
         first = cme.parse_rubrics(text)[0]["Q1"][0]
         assert first["kind"] == "action" and first["lacks"] and not cme.is_optional(first)
         assert cme.made_optional(text, "Q1", 1) == text
-        assert "- do [optional]: b\n" in cme.made_optional(text, "Q1", 2)
+        assert "- do [optional, unconfirmed]: b\n" in cme.made_optional(text, "Q1", 2)
 
 
 DECIDED = "the decision: start dranol 5 mg twice a day"
@@ -284,6 +291,75 @@ def test_a_main_decision_to_do_something_is_not_called_reasoning(tmp_path, draft
     for said in ("velkaritis, from the rash", "recognise velkaritis on the ECG"):
         with_rubric(w, lambda some, s=said: some[:2] + ["the decision: %s :: It is" % s] + some[3:])
         assert keys(w)["ok"] is True
+
+
+def on_aspect(w, aspect, line):
+    """Q1 a question on `aspect`, its main decision written as `line`."""
+    with_question(w, rubric="- %s\n- SEALED element: the decisive reason" % line)
+    path = w.p("next", "sealed_questions.md")
+    text = cme.read_text(path).replace("aspect: diagnosis\n", "aspect: %s\n" % aspect)
+    w.write("next/sealed_questions.md", text)
+
+
+SENIOR = "the decision: early senior help :: Call for help"  # opens with no verb, and names no test
+
+
+@pytest.mark.parametrize("aspect", ["management", "testing", "disposition", "prevention"])
+def test_a_main_decision_on_something_to_do_is_told_by_the_keys_aspect(tmp_path, drafted, aspect):
+    """Not by its words: it has its support, or accepts either of two positions, or is not written; for `keys`, and
+    for the handing in of a round whose author knew the form (the review of #939)."""
+    w = a_round(tmp_path, drafted)
+    on_aspect(w, aspect, SENIOR)
+    found = keys(w, ok=False)["problems"]
+    assert len(found) == 1 and "key Q1: rubric element 1 is the main decision" in found[0], found
+    assert "question on %s" % aspect in found[0] and "another decision point" in found[0]
+    r, out = checked(w).finish(ok=False)
+    assert r.returncode and found[0] in out["error"]
+    w = a_round(tmp_path / "verb", drafted)  # one that opens with a verb of doing is said once too
+    on_aspect(w, aspect, "the decision: start dranol :: Start dranol")
+    assert len(keys(w, ok=False)["problems"]) == 1
+    for n, line in enumerate(
+        ("do [qc1]: %s" % SENIOR.replace(" ::", " || he tires ::"), "either [qc1, qc2]: " + SENIOR)
+    ):
+        w = a_round(tmp_path / str(n), drafted)
+        on_aspect(w, aspect, line)
+        assert "main decision" not in json.dumps(keys(w)["problems"])
+
+
+def test_keys_asks_every_rubric_for_its_main_decision_and_an_older_round_is_handed_in_as_it_is(
+    tmp_path,
+):
+    """Also of a round with no line in the form. A diagnosis rests on the case."""
+    w = written_twin(tmp_path, rubric=RUBRIC)
+    found = [p for p in keys(w, ok=False)["problems"] if "opens with 'the decision:'" in p]
+    assert sorted(re.findall(r"key (\w+)", " ".join(found))) == ["Q1", "case"]
+    assert checked(w).finish()[1]["stashed"] is True
+
+
+def test_a_rubric_of_the_old_form_beside_one_of_the_new_stops_the_handing_in(tmp_path, drafted):
+    w = a_round(tmp_path, drafted)
+    with_question(w, rubric=BARE)
+    assert (
+        "key Q1: no rubric element opens with 'the decision:'" in keys(w, ok=False)["problems"][0]
+    )
+    r, out = checked(w).finish(ok=False)
+    assert r.returncode and "key Q1: no rubric element opens with" in out["error"]
+
+
+def test_a_cases_decision_that_is_called_reasoning_is_pointed_out(tmp_path, drafted):
+    """It may be a diagnosis as well as something to do: the key of a case has no aspect."""
+    w = a_round(tmp_path, drafted, n3=SENIOR)
+    said = [x for x in keys(w)["warnings"] if "called reasoning" in x]
+    assert len(said) == 1 and said[0].startswith("case.3: ") and "a case's main decision" in said[0]
+
+
+def test_the_form_of_an_action_after_the_lines_first_words_is_no_action(tmp_path, drafted):
+    """Read as reasoning, it lost its support and said nothing of it."""
+    line = "the decision: do [cc1]: start dranol :: Start dranol"
+    for more in ("", " || weeks of fever"):
+        w = a_round(tmp_path / (more and "more"), drafted, n3=line.replace(" ::", more + " ::"))
+        found = [p for p in keys(w, ok=False)["problems"] if "half written as an action" in p]
+        assert len(found) == 1 and "rubric element 3" in found[0]
 
 
 def test_the_form_that_accepts_either_of_two_positions_is_its_own_support():
@@ -357,6 +433,16 @@ ONE = (
 )
 
 
+def test_two_drugs_in_one_are_called_by_one_name(tmp_path, drafted):
+    """What the message says to do about them is taken."""
+    names = cme.demand_names()
+    assert cme.demand_joins("start piperacillin and tazobactam", names)
+    assert not cme.demand_joins("start piperacillin-tazobactam", names)
+    line = "do [cc2]: start piperacillin and tazobactam || he falls ill :: Start it"
+    (said,) = keys(a_round(tmp_path, drafted, n4=line), ok=False)["problems"]
+    assert "joined by a hyphen if it is one drug" in said
+
+
 def test_one_line_that_asks_for_two_things_is_told_from_one_that_names_two():
     """A rule on words: it stops no round, and its author can split the line or call the two by one name."""
     names = cme.demand_names()
@@ -373,6 +459,26 @@ def test_lines_that_ask_for_something_are_told_from_reasoning():
         assert not cme.demand_asks(line, names), line
     # a verb of doing alone, where a name is no sign of it
     assert [cme.demand_asks(x, names, named=False) for x in asks] == [False, True, False]
+
+
+UNTOLD = ("neurosurgical opinion today", "nil by mouth", "watchful waiting", "early senior help")
+
+
+def test_what_the_words_do_not_tell_from_reasoning_costs_no_mark_without_a_word_on_it(
+    tmp_path, drafted
+):
+    """Marked down, it is asked what it asks for and what leaving it out had changed, as in any round."""
+    w = a_round(tmp_path, drafted, n1="nil by mouth :: Nil by mouth")
+    assert "called reasoning" not in json.dumps(keys(w))
+    assert checked(w).finish()[1]["stashed"] is True
+    w.publish()
+    w.forget_job()
+    w = begun(tmp_path / "played", w.store())
+    answer(w, "questions", "case", "final")
+    assert elements(w)[NAMED - 1]["asks"] is None
+    down = {"mark": "missed", "quote": "", "cause": "knowledge:missing"}
+    grade(w, {NAMED: down, MEASURED: NOT_DONE, REPEATED: NOT_DONE}, [ERROR], mastery=3)
+    assert "what case.1 asks for (`asks`: action or reasoning)" in draft(w, ok=False)["error"]
 
 
 def test_a_half_written_action_of_an_older_round_is_read_as_it_was(tmp_path):
@@ -488,7 +594,7 @@ def with_question(w, key=None, option=None, best=None, rubric=None):
         ("SEALED KEY Q2: B (CARD )", key),
         ("Q2. Example stem 2. A) one B) two C) three", option and MCQ % option),
         ("Tune the widget by hand [qc1]. SEALED KEY Q1: B (CARD-03 Topic 3)", best),
-        ("- SEALED element: the decision\n- SEALED element: the decisive reason", rubric),
+        (QUESTION, rubric),
     ):
         if new:
             assert text.count(old) == 1, old
@@ -542,8 +648,8 @@ def test_a_keyed_action_that_cites_no_claim_has_no_support(tmp_path, drafted):
 
 
 def test_what_the_list_holds_and_what_needs_no_answer(tmp_path, drafted):
-    """An action still to be supported is on it, and one that accepts either of two positions; not one on which
-    the bank holds only the claims that it rests on already."""
+    """An action still to be supported is on it, and one that accepts either of two positions. One that cites as its
+    support the claims that limit it is limited by them all the same (the review of #939)."""
     w = a_round(tmp_path, drafted, n4=NO_SUPPORT)
     with_rubric(
         w, lambda some: ["either [cc1, cc2]: wait a day, or treat :: Wait or treat"] + some[1:]
@@ -559,7 +665,11 @@ def test_what_the_list_holds_and_what_needs_no_answer(tmp_path, drafted):
     path = w.p("next", "claims_case.jsonl")
     rows = "".join(json.dumps(c) + "\n" for c in twin_claims()[1:])
     w.write("next/claims_case.jsonl", cme.read_text(path) + rows)
-    assert keys(w)["demands"]["limited"] == 0 and len(demands(w)["case.2"]["limits"]) == 2
+    out = keys(w, ok=False)
+    assert out["demands"]["limited"] == 1 and len(demands(w)["case.2"]["limits"]) == 2
+    assert "case.2: the bank holds claims against it" in out["problems"][0]
+    w.write("next/claims_log_case.md", "case.2 stands: the rash is faint here\n")
+    assert keys(w)["demands"]["limited"] == 1
 
 
 def test_an_optional_line_may_name_two_things(tmp_path, drafted):
@@ -619,6 +729,93 @@ def test_a_sentence_of_a_key_is_factual_when_it_says_what_is_needed(said):
     assert cme.uncited_sentences("1. **Best answer.** " + said, key=True) == (said in FACTUAL)
 
 
+MARKED = (  # how an item is marked, and what its author counts
+    "Scoring: 5 = all elements; 4 = without the dose; 3 = the decision alone.",
+    "Scoring: 5 for both. The reason is needed for more than 3.",
+    "**Scores:** 4-5 with the reason, 2 to 3 without it, 0 for a scald.",
+    "5 = all elements",
+    "3 = the decision alone, 1 if he would wait.",
+    "4: without the dose.",
+    "At most 3 without the reason.",
+    "3 at most if the reason is another patient's.",
+    "No more than 2 when he is sent home.",
+    "Max 2.5 if the scald is treated.",
+    "Capped at 2, whatever else is right.",
+    "An answer with one of them gets 3.",
+    "Rest alone is worth 2 marks.",
+    "Mastery 4-5 with the reason, 3 without.",
+    "Both elements are needed for full marks.",
+    "Half marks: 2.5 for the test alone.",
+    "Acceptable: an ECG first (4).",
+    "Acceptable: a week at home, if he has to work.",
+    "Acceptable alternatives: another order, 4; waiting needs a reason, 3.",
+    "Unacceptable: dranol for a scald (0-1).",
+    "Also accepted: the drug's brand name, 5.",
+    "He must name the disease.",
+    "Elements 1, 2 and 4 carry the mark; 2 elements are enough.",
+    "Rule 7 is met.",
+    "It retests G0004, from S0012.",
+)
+STEM_OF = (
+    "A 74-year-old man has had a fever for 3 days. INR 9.2, CRP 180 mg/L, SpO2 88%, BP 85/50. He takes dranol "
+    "5 mg."
+)
+THEIRS = (  # the patient's own, by STEM_OF
+    "A man of 74 with an INR of 9.2 and no bleeding.",
+    "The CRP of 180 mg/L fits it.",
+    "His 3 days of fever fit it.",
+    "He is in shock (85/50) and his SpO2 is 88% on air.",
+)
+STATED = (  # a figure or a demand all the same, in a line of either kind or beside the patient's own
+    "Scoring: 5 = dranol 5 mg twice a day.",
+    "Acceptable: dranol 2.5 to 5 mg by mouth.",
+    "Acceptable: dranol for 3 days.",
+    "Acceptable: what the guideline says.",
+    "At most 3 g a day.",
+    "At most 3 doses in all.",
+    "No more than 2 litres in 24 hours.",
+    "The dose is 1 to 5 mg.",
+    "Dranol 5 mg is the dose he takes.",
+    "Over 74 the dose is halved.",
+    "74 or older: halve the dose.",
+    "It is given for 3 days.",
+    "It is given again 3 hours later.",
+    "An INR above 9.2 is treated.",
+    "An INR of 8 is treated.",
+    "With an INR of 9.2 he needs vitamin K.",
+    "The level of 9.2 settles it.",
+)
+
+
+@pytest.mark.parametrize("said", MARKED + THEIRS + STATED)
+def test_how_a_key_is_marked_and_what_the_patient_has_are_no_facts_to_source(said):
+    """The review of #939: 19 of 28 such lines were asked for a claim."""
+    got = cme.uncited_said(said, key=True, own=STEM_OF)
+    assert bool(got) == (said in STATED), got
+    if said in THEIRS:  # only in the item whose patient has it
+        assert cme.uncited_said(said, key=True) == [said]
+
+
+def test_keys_holds_a_key_against_its_own_patient_alone(tmp_path, drafted):
+    """Each question's text is its own; a case's results are its patient's too."""
+    w = a_round(tmp_path, drafted)
+    path = w.p("next", "sealed_questions.md")
+    text = cme.read_text(path).replace("Example stem 1.", "He is 74, with a level of 61.")
+    w.write(
+        "next/sealed_questions.md", text.replace("SEALED KEY Q1:", "A level of 61. SEALED KEY Q1:")
+    )
+    path = w.p("next", "sealed_case.md")
+    case = cme.read_text(path)
+    w.write("next/sealed_case.md", case.replace("Retune it [cc1].", "The sodium is 140."))
+    assert keys(w)["ok"] is True
+    w.write(
+        "next/sealed_questions.md", text.replace("SEALED KEY Q2:", "A level of 61. SEALED KEY Q2:")
+    )
+    found = keys(w, ok=False)["problems"]
+    assert len(found) == 1 and "key Q2: 1 factual sentence" in found[0]
+    assert "key Q2: A level of 61.\n" in cme.read_text(w.p("next", "lint.md"))
+
+
 def test_a_block_is_read_as_before():
     """The wider rule is for keys: a teaching block says `he should rest` of the patient in front."""
     for said in FACTUAL:
@@ -626,7 +823,8 @@ def test_a_block_is_read_as_before():
         assert cme.uncited_sentences(said) == by_figure, said
 
 
-def test_keys_and_the_handing_in_read_the_keys_prose_as_the_kits_blocks(tmp_path, drafted):
+def test_keys_alone_reads_the_keys_prose_and_names_the_sentence_to_the_author(tmp_path, drafted):
+    """Its author is there and can read it again; a rule on words sends no round back."""
     w = a_round(tmp_path, drafted)
     path = w.p("next", "sealed_case.md")
     sealed = cme.read_text(path)
@@ -634,9 +832,13 @@ def test_keys_and_the_handing_in_read_the_keys_prose_as_the_kits_blocks(tmp_path
         w.write("next/sealed_case.md", sealed.replace("Retune it [cc1].", said))
         found = [p for p in keys(w, ok=False)["problems"] if "of the key without claim ids" in p]
         assert len(found) == 1 and "sealed_case.md, key case: %d factual" % n in found[0]
-        assert "Torvin" not in found[0]
-    r, out = checked(w).finish(ok=False)
-    assert r.returncode and "1 factual sentence of the key without claim ids" in out["error"]
+        assert "Torvin" not in found[0] and "named in lint.md" in found[0]
+        lint = cme.read_text(w.p("next", "lint.md"))
+        for sentence in re.findall(r"\S.*?\.", said):
+            assert "- sealed_case.md, key case: %s\n" % sentence in lint
+    _, out = checked(w).finish()
+    assert out["stashed"] is True and out["revise"] is False
+    assert "without claim ids" not in json.dumps(out)
     # the lines after the last key are none of it: a search names figures, and holds no ids
     after = "Retune it [cc1].\nPre-flight: 16 lines met.\nVerification:\n1. Dranol 5 mg, 2025 [case model]\n"
     w.write("next/sealed_case.md", sealed.replace("Retune it [cc1].", after))
@@ -672,6 +874,59 @@ def test_an_action_whose_support_does_not_stand_is_made_optional_without_a_secon
     assert elements(w)[RESTED - 1]["optional"] is True
     grade(w, {n: NOT_DONE for n in (MEASURED, RESTED, REPEATED)})
     assert draft(w)["optional"] == 3 and "\u2717" not in text(w)
+
+
+def played(tmp_path, w):
+    """The round `w` handed in, and played to its final answer."""
+    assert w.finish()[1]["stashed"] is True
+    w.publish()
+    w.forget_job()
+    w = begun(tmp_path / "played", w.store())
+    answer(w, "questions", "case", "final")
+    return w
+
+
+def test_a_site_that_is_down_takes_no_support_from_an_action(tmp_path, drafted):
+    """A claim of the bank's in force, read by an earlier round: only its page was not reached this time."""
+    w = checked(a_round(tmp_path, drafted, AS_DEMAND), **{LISTED: "unreachable"})
+    _, out = w.finish()
+    assert out["checks"]["bank_claims"]["unreachable"] == 1 and "made_optional" not in out["checks"]
+    assert case_rubric(w)[MEASURED - 1]["support"] == [LISTED]
+
+
+@pytest.mark.parametrize("fault", ["contested", "own"])
+def test_a_page_not_reached_is_no_support_where_nothing_else_bears_the_claim_out(
+    tmp_path, drafted, fault
+):
+    """One that the bank holds in doubt, and one that the round's author alone has read."""
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    if fault == "contested":
+        bank_file(w, "CARD-01a", [dict(twin_claims()[0], standing="contested")])
+        claims(w, "--fetched")
+    gone = {"contested": (LISTED, MEASURED), "own": ("cc2", RESTED)}[fault]
+    w = checked(w, **{gone[0]: "unreachable"})
+    _, out = w.finish()
+    assert out["checks"]["made_optional"] == 1 and out["revise"] is False
+    assert case_rubric(w)[gone[1] - 1]["unconfirmed"] is True
+
+
+def test_what_lost_its_support_is_not_said_to_have_had_none(tmp_path, drafted):
+    """In the form, in the draft's list and in the evidence file; what its author made optional is told as before."""
+    w = checked(a_round(tmp_path, drafted), cc2="unreachable")
+    assert "Their support could not be confirmed" not in json.dumps(w.finish()[1])
+    assert "Their support could not be confirmed" in cme.read_text(w.p("next", "evidence_case.md"))
+    w = played(tmp_path, w)
+    marked_so = [e.get("unconfirmed") for e in elements(w)]
+    assert marked_so == [None, None, None, True, None]
+    grade(w, {n: NOT_DONE for n in (MEASURED, RESTED, REPEATED)})
+    draft(w)
+    said = [x for x in text(w).splitlines() if x.startswith("<!-- check: optional: ")]
+    assert said[1].endswith("(not done: costs nothing; its support could not be confirmed) -->")
+    assert said[0].endswith("(not done: costs nothing) -->") and "case.2" in said[0]
+    assert "no source asks for" not in text(w)
+    why = {a["id"]: a["why"] for a in cme.elements_aside({"key": "case", "rubric": elements(w)})}
+    assert why["case.4"] == "optional: its support could not be confirmed"
+    assert why["case.5"] == "optional: no source asks for it in this patient"
 
 
 def test_one_claim_that_stands_is_support_enough(tmp_path, drafted):
@@ -790,7 +1045,7 @@ def test_the_form_holds_what_the_author_wrote_of_an_action_and_none_of_its_claim
     form = elements(w)
     said = {n: (e.get("asks"), e.get("without")) for n, e in enumerate(form, 1)}
     assert said == {
-        NAMED: ("reasoning", ""),
+        NAMED: (None, ""),
         MEASURED: ("action", "author: the velkaritis is missed"),
         TREATED: ("action", "author: the fever goes on for weeks"),
         RESTED: ("action", "author: up too early, he falls ill again"),
@@ -814,16 +1069,16 @@ def test_the_form_holds_what_the_author_wrote_of_an_action_and_none_of_its_claim
 
 
 def test_what_an_author_leaves_open_is_left_open_in_the_form():
-    """A line of reasoning that names a test, an element with two positions, and a rubric from before."""
-    names = cme.demand_names()
+    """Any line but an action with its support: filled in as reasoning, one that the words do not tell from it
+    would cost a mark with no word on what leaving it out had changed (the review of #939)."""
 
     def asks(*elements, cited=True):
-        it = cme.form_item("Q1", {"type": "focused"}, elements, cited=cited, names=names)
+        it = cme.form_item("Q1", {"type": "focused"}, elements, cited=cited)
         return [e["asks"] for e in it["rubric"]]
 
     do = {"element": "rest", "kind": "action", "support": ["qc1"], "without": "h"}
-    assert asks(do, {"element": "the rash is plain"}) == ["action", "reasoning"]
-    assert asks(do, {"element": "the ECG shows a plain rhythm"}) == ["action", None]
+    for line in ("the rash is plain", "the ECG shows a plain rhythm", *UNTOLD):
+        assert asks(do, {"element": line}) == ["action", None]
     assert asks(do, {"element": "the rash is plain", "either": ["a1", "b1"]}) == ["action", None]
     assert asks({"element": "the rash is plain"}) == [None]
     # no claim id reaches what the learner is shown, wherever its author put it

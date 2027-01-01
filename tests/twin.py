@@ -198,8 +198,16 @@ def prepared_twin(tmp_path, **config):
     return w
 
 
+BARE = (
+    "- SEALED element: the decision\n- SEALED element: the decisive reason"  # of the example round
+)
+QUESTION = BARE.replace("SEALED element: the decision\n", "the decision: SEALED element\n")
+
+
 def written_twin(tmp_path, measured=AS_DEMAND, rubric=None, **config):
-    """The twin's round drafted under the rule of #939, its bank in the learner's store, not yet checked."""
+    """The twin's round drafted under the rule of #939, its bank in the learner's store, not yet checked. Its
+    question is on a diagnosis, and its rubric says which line is the main decision (QUESTION); with a `rubric`
+    of the form before, the example round's own."""
     w = twin(tmp_path, **dict({"basis_questions": False}, **config))
     for c in twin_claims():
         bank_file(w, c["point"], [c])
@@ -208,6 +216,11 @@ def written_twin(tmp_path, measured=AS_DEMAND, rubric=None, **config):
     w.draft()
     author_case(w.p("next"), rubric or WRITTEN % measured)
     cited_round(w.p("next"))
+    if not rubric:
+        with open(w.p("next", "sealed_questions.md"), encoding="utf-8") as fh:
+            sealed = fh.read()
+        assert "aspect: diagnosis\n" in sealed and sealed.count(BARE) == 1
+        w.write(os.path.join("next", "sealed_questions.md"), sealed.replace(BARE, QUESTION))
     rows = [round_claim(cid, statement=text, point=OWN) for cid, text in SUPPORTS.items()]
     w.write(os.path.join("next", "claims_case.jsonl"), "".join(json.dumps(r) + "\n" for r in rows))
     return w

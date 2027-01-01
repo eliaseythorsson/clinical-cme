@@ -118,6 +118,20 @@ def test_it_goes_back_alone_and_the_other_items_are_as_they_were(tmp_path):
     assert "A) six B) two C) ten" in unpacked(w)["files"]["sealed_questions.md"]
 
 
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("block", ["Q1 model", "case model"])
+def test_an_item_without_options_does_not_go_back_for_them(tmp_path, kind, block):
+    """A focused question and the case have none: the examiner is shown what was written, as of any kind that
+    the engine does not take."""
+    w = written(tmp_path)
+    turn(w)
+    checker(w, findings=[finding(kind, block)])
+    o = turn(w)
+    assert o["phase"] == "prepared" and cost(w)["sent_back"] == {}
+    assert o["next"]["result"]["checks"]["findings"] == {}
+    assert sum(o["next"]["result"]["checks"]["unknown_kinds"].values()) == 1
+
+
 # ---- found again
 
 

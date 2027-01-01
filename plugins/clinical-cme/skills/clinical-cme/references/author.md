@@ -154,7 +154,7 @@ In this order:
    (rule 9), then:<!--end-->
 <!--if mcq-->   - MCQ: the correct option and a one-line reason; a few words per distractor on the
      scenario in which it would be right.<!--end-->
-<!--if focused-->   - Focused question: its **rubric block** right after the header (two to four one-line
+<!--if focused-->   - Focused question: its **rubric block** right after the header (two to five one-line
      elements, rule 9); best answer (two to four sentences); acceptable alternatives and how
      they score; unacceptable answers (`question_design.md` §11.3).<!--end-->
 <!--if !mend-->2. **Pre-flight**: one line (`case_design.md` §8, lines 6 and 10–16; the last three are
