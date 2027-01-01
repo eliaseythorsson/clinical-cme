@@ -846,6 +846,34 @@ def test_an_item_changed_while_the_solver_was_still_at_work_is_checked_again(tmp
     assert to_check(w) == ["Q2"]
 
 
+def test_what_changed_before_the_item_check_was_made_is_what_it_read(tmp_path):
+    """The checker had not got to the items when it stopped; the one started again reads them as they now stand."""
+    w = written(tmp_path)
+    turn(w)
+    put(w, "Q2 distractors", "Widgets seldom hum [qc1].")
+    sent_back(w, second("Q1"))
+    key(w, "Q1", "Oil will do too.")
+    turn(w)
+    assert to_check(w) == ["Q1"]
+
+
+def test_a_shared_claim_changed_while_the_lint_was_answered_is_read_again_with_all_on_it(tmp_path):
+    """It is not put back any more, so it must not pass unread, nor may the sound item that rests on it."""
+    w = written(tmp_path)
+    sent_back(w, second("Q1"))
+    key(w, "Q1", "Oil will do too.")
+    put(w, "Q1 model", "Tune it 3 times a day.")
+    turn(w)
+    checker(w)
+    assert "Parts: headers" in turn(w)["next"]["helpers"][0]["brief"]
+    put(w, "Q1 model", "Tune it 3 times a day [qc1].")
+    rows = [claim("qc1", statement="Widgets are tuned by night."), claim("qc2")]
+    write(w.p("next"), "claims_questions.jsonl", jsonl(rows))
+    turn(w)
+    assert cme.checks_lines(w.p("next", "claims_questions.jsonl")) == rows
+    assert listed(w) == ["qc1"] and to_check(w) == ["Q1", "Q2"]
+
+
 def test_a_claim_changed_while_the_lint_was_answered_is_read_again(tmp_path):
     w = written(tmp_path, claim("qc3", statement="Oil comes first."))
     edit(w, "sealed_questions.md", KEY, KEY + " Oil it first [qc3].")
