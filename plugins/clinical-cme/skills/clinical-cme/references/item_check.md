@@ -26,6 +26,10 @@ the author's; `claims_plan.json` and `claims_found.json`, the bank's, with `uses
 `claims_log_<part>.md` (facts "still to be found"), and `solver_<part>.jsonl`.
 Every factual sentence ends with the ids of the claims it rests on (`[qc3, cc1]`; what counts as
 factual: `standards_lint_claims.md`); a card names them on its `claims:` line.
+In a rubric, `do [qc3, cc1]: <action> || <what goes wrong without it> :: <step>` is an action: the ids are the claims
+that are to support it, and after `||` stands its author's reason; `either [qc3, cc1]: …` accepts either of two
+positions. Whether such a line holds for this patient you **rule on** (below), and file no finding on it.
+`do [optional]` costs no mark: pass it over. Any other line is reasoning and rests on the case.
 
 ## What to look for
 
@@ -75,14 +79,14 @@ no kit or solver; **nobody checks it after you**:
 
 ## What to rule on
 
-`demands_to_check_<part>.jsonl`, where the folder has it, holds a line for each action that costs a mark, each keyed
-option and each best answer (`main`: what its item is on): its `support`, what goes wrong `without` it and, in
-`limits`, what the claims bank holds against it, the nearest first. Many of these are beside the point, and an action
+`demands_to_check_<part>.jsonl`, where the folder has it, holds a line for each action that costs a mark, keyed
+option and best answer (`main`: what its item is on): its `support`, what goes wrong `without` it and, in
+`limits`, what the claims bank holds against it, the nearest first. Many are beside the point, and an action
 with none is not thereby supported. Search for nothing. Rule on each, for **this** patient:
 
 - `stands`: a claim in `support` says that it should be done in such a patient, not only that it exists, is one of
   several or is accurate; something would go wrong here without it; and nothing limits it here. An answer that asks
-  for nothing to be done (a diagnosis) rests on the case, and stands by it.
+  for nothing (a diagnosis) rests on the case, and stands by it.
 - `optional`: one of these fails. **In doubt, optional.**
 - `wrong`: it should not be done in this patient.
 

@@ -44,11 +44,11 @@ The claims that say an action should be taken in this kind of patient and situat
 _Avoid_: evidence, backing
 
 **Optional element**:
-A rubric element that can earn credit and can never cost a mark: an action without **support**, or without harm when it is left out, or in doubt, by its author or by the checker's **ruling**. Hit or not done, never partial or missed; not advised, and its credit lifts no item over a missed **main decision** (#939).
+A rubric element that can earn credit and can never cost a mark: an action without **support** or whose support could not be confirmed, or without harm when it is left out, or in doubt, by its author or by the checker's **ruling**. Hit or not done, never partial or missed; not advised, and its credit lifts no item over a missed **main decision** (#939).
 _Avoid_: bonus, extra, nice to have
 
 **Main decision**:
-What an item is on: the rubric element that opens with `the decision:` or accepts either of two positions, and an MCQ's keyed option. Never optional: without support the item is not written (#939), and when its **ruling** says that it does not stand the item is **sent back**.
+What an item is on: the rubric element that opens with `the decision:` or accepts either of two positions, and an MCQ's keyed option. Never optional: without support the item is not written; on management, testing, disposition or prevention it is an action (#939). When its **ruling** says that it does not stand the item is **sent back**.
 _Avoid_: key element, core demand
 
 **Ruling**:

@@ -520,21 +520,22 @@ COMPOSED_LOAD = (
         "Round checker, claims first (one a round)",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None, True),
         # +500 (#930), and the two below: the explanation is a part of its own; +1,250 (#943): which wrong options
-        # tempt, named blind and then held against the key; +1,250 (#940): how he rules on what the round asks for
-        31750,
+        # tempt, named blind and then held against the key; +1,750 (#940): what a rubric's action looks like, and
+        # how he rules on what the round asks for
+        32250,
     ),
     (
         "Round checker with a tag list",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}, True),
-        40750,  # +500 (#930), +1,250 (#943), +1,250 (#940)
+        41250,  # +500 (#930), +1,250 (#943), +1,750 (#940)
     ),
     (
         "Round checker, after the revision (no stem changed)",
         lambda b, d: b.round_check_files(d, {"claims", "item"}, None, True),
         # +500 (#926): which items to check, in place of the part's two files
-        # +750 (#943): the item check's two kinds of finding on an MCQ; +250 (#931): a recent concept; +1,250 (#940):
+        # +750 (#943): the item check's two kinds of finding on an MCQ; +250 (#931): a recent concept; +1,500 (#940):
         # the rulings
-        26000,
+        26250,
     ),
 )
 

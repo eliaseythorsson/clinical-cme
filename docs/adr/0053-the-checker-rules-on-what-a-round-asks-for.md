@@ -20,7 +20,7 @@ Decided with the owner on 2026-12-31 (#936); how it is carried out, on 2027-01-0
 
 - **Nothing goes back twice.** A main decision that still does not stand after the revision is shown to the examiner as a key to correct: he scores it by what its claims support for the patient, takes no mark for leaving it out and records no gap from it.
 - **An item whose last action that counted was made optional goes back once as well.** As its author leaves it, it is kept. An item that never asked for an action is none of these.
-- **A ruling is on the words it was given on.** The engine finds an action on the list by what it asks for and what it rests on, never by its number. One that reads otherwise by now has no ruling. One made optional stays so, whoever asks for it again on the same support.
+- **A ruling is on the words it was given on.** The engine finds an action on the list by what it asks for and what it rests on, never by its number. One that reads otherwise by now has no ruling. One made optional stays so, whoever asks for it again on the same support. It is written as its author would write one (`do [optional]`), and called `unconfirmed` only where it was its support that fell (#939).
 - **A ruling on what is not on the list counts for nothing.** So the checker can neither add a demand nor bring an optional one back.
 - **The rulings are carried out before anything else is settled.** A claim that only an action made optional, or its teaching, rested on then bears on nothing. It sends nothing back, though it be a dose (ADR 0051), and so does a finding in that teaching.
 - **What else in the round asks for the same action stays where it is**, and is the examiner's to deal with as for every optional action: the draft names it above its block, and the action is on the list of what not to advise (#938).
@@ -32,7 +32,7 @@ Decided with the owner on 2026-12-31 (#936); how it is carried out, on 2027-01-0
 
 - A test that only stands on a list of the work-up, as in that round, costs nobody a mark and is not taught, though its author named a claim for it and no second pass was made.
 - One reader's word is enough to take an action's mark away. A supported action may be lost that way, and the learner who leaves it out then hears nothing of it. That is accepted: the owner chose the safe direction. Above about a quarter of the actions made optional the rule is looked at again (#936), and the record shows the share.
-- The checker reads about 1,200 characters of rules more, and the list. He writes a line for each demand.
+- The checker reads about 1,700 characters of rules more, and the list. He writes a line for each demand.
 - A wrong `stands` is caught by nobody before the examiner, who sees the same claims as he marks.
 - A ruling leaves no link in the claims bank. The format has a place for one made by a check (ADR 0044, #942), but a ruling does not say which claim decided it.
 - Where no checker ran, or an older engine checked the round before the update, nothing is taken away at the preparation, and the examiner's own gate is all there is, as it is in a round not written claims first.

@@ -18,6 +18,7 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
+from test_author_claims import decided
 from test_claims_checks import claim, jsonl, mended, read, ruled, write
 from test_claims_plan import bank_file
 from test_helper_record import later
@@ -260,6 +261,15 @@ def test_the_brief_says_how_to_judge():
     assert "for **this** patient" in rule and "**In doubt, optional.**" in rule
     assert "should be done in such a patient, not only that it exists" in rule
     assert all("- `%s`:" % x in rule for x in cme.RULINGS)
+    # what an action looks like in a rubric, as the engine reads it
+    line = re.search(r"In a rubric, `(do \[.*?)` is an action", brief).group(1)
+    (e,) = cme.parse_rubrics("<!-- rubric: Q1 -->\n- %s\n<!-- /rubric -->" % line)[0]["Q1"]
+    assert (e["kind"], e["support"]) == (cme.ACTION, ["qc3", "cc1"])
+    assert (e["element"], e["without"], e["step"]) == (
+        *("<action>", "<what goes wrong without it>"),
+        "<step>",
+    )
+    assert "`do [optional]` costs no mark: pass it over." in brief
     example = json.loads(re.search(r'\{"ruling".*?\}', brief).group(0))
     assert set(example) == {"ruling", "item", "note"} and example["ruling"] in cme.RULINGS
 
@@ -819,6 +829,7 @@ def test_a_lab_value_in_his_reason_sends_nothing_back(tmp_path, drafted):
 
 def asks_twice(w):
     """Q1 of a round of `written` with a main decision and two actions more, each with its teaching."""
+    decided(w)
     sealed = read(w.p("next"), "sealed_questions.md")
     old = re.search(r"<!-- rubric: Q1 -->\n(.*?)\n<!-- /rubric -->", sealed, re.S).group(1)
     lines = (

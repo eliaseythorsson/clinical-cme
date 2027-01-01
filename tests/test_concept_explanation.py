@@ -23,6 +23,7 @@ from examples import (
     concept_sentence,
     concept_text,
 )
+from test_author_claims import decided
 from test_claims_checks import bank, checks, cited_round, claim, jsonl, read, rechecked, write
 from test_claims_out import POINT
 from test_finish_prepare import DAY, Next
@@ -438,6 +439,7 @@ def test_nothing_of_it_stands_in_a_kit_or_a_key(name):
 
 def test_the_authors_own_check_enforces_it_and_names_nothing(on):
     folder = on.p("next")
+    decided(on)
     lint = ("keys", folder, "--plan", os.path.join(folder, "plan.json"))
     ok = json.loads(on.run(*lint).stdout)
     assert ok["ok"] is True
@@ -1060,6 +1062,7 @@ def test_a_figure_no_claim_of_it_holds_is_counted_in_a_warning(on):
     assert "1 sentence" in line and "turns 7" not in r.stdout
     dose = concept_claim("hc2", statement="Give a widget 5 mg of oil a day.", kind="dose", tier=1)
     explain(folder, GOOD, [concept_claim(), dose])
+    decided(on)
     keys = on.run("keys", folder, "--plan", on.p("next", "plan.json"))
     assert "the figure of hc2 is read once only" in keys.stdout
 
@@ -1147,6 +1150,6 @@ def test_support_that_fell_stays_in_the_evidence_when_the_checks_are_read_again(
     write(folder, "claims_verdicts_case.jsonl", jsonl(rows))
     for _ in range(2):
         _, out = on.finish()
-        assert "do [optional]: oil the hinge" in read(folder, "sealed_case.md")
+        assert "do [optional, unconfirmed]: oil the hinge" in read(folder, "sealed_case.md")
         assert "A dry hinge sticks." in on.payload()["files"]["evidence_case.md"]
         assert "A dry hinge" not in json.dumps(given(on))

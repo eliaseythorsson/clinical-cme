@@ -210,7 +210,7 @@ D_DIMER_VALUE_RE = re.compile(
 # Claims first (spec #394, issue #402; references/author_claims.md, standards_lint_claims.md): with the
 # plan's `claims_first` true, every factual sentence of a prepared block ends with the ids of the
 # claims it rests on, in square brackets, "[qc3]" or "[qc3, cc1]", and every card names them on
-# a `claims:` line; so does every factual sentence of a key's prose (#939). A claim id is a claim's `id`
+# a `claims:` line; so does every factual sentence of a key's prose (#939, key_citations). A claim id is a claim's `id`
 # (letters, digits, '.', '_' or '-', a letter in it: "[12]" is no marker). A sentence is
 # factual, for the lint, when it holds a digit (outside a link or a marker) or one of the words of
 # CITATION_WORDS_RE, and in a key also when it says that something settles or decides, is needed or should
@@ -242,9 +242,62 @@ _KEY_SCORING_RE = re.compile(
     r"|\b(?:needs?|requires?|must\s+(?:give|name|state|say|mention|include|have))\s+(?:both\s+)?"
     r"(?:the|a|an|its|his|her|their)?\s*(?:reasons?|reasoning|rationale|why)\b"
     r"|\bscor(?:e|es|ed|ing)\s*(?:at\s+most\s+|at\s+least\s+|of\s+|:\s*)?[0-5](?:\.5)?\b(?:\s*(?:/|of|out\s+of)\s*5\b)?"
-    r"|(?<![\w.])[0-5](?:\.5)?\s*/\s*5\b(?!\s*\w*(?:mm|mg|mL))" % _ANSWERING,
+    r"|(?<![\w.])[0-5](?:\.5)?\s*/\s*5\b(?!\s*\w*(?:mm|mg|mL))"
+    r"|\b(?:must|should|needs?\s+to|ha(?:s|ve)\s+to)\s+(?:also\s+)?(?:name|state|mention|say|justify)\b"
+    % _ANSWERING,
     re.I,
 )
+# Three kinds of line in a key are its own business (the review of #939 found 19 of 28 such lines flagged):
+#
+#   how it is marked      `Scoring: 5 = all elements; 4 = without the dose`, `At most 3 without the reason`: a bare
+#                         number up to 5 is a score, and what it `needs` is an answer's
+#   what is accepted      `Acceptable: …`, `Unacceptable: …`: the same, but for a word of CITATION_WORDS_RE
+#   the patient's own     a number that stands in the item's own text, with the same unit if it has one, and neither
+#                         bounds (`above 65`, `for 3 days`) nor is a dose
+#
+# A figure with a unit is a figure in all of them: a dose in the scoring line is asked for its claim.
+_DOSE = (
+    r"(?:m?g|[m\u00b5\u03bcu]g|mcg|ng|kg|m?l|m?mol|m?iu|units?|(?:micro|milli)?grams?|tablets?|capsules?|doses?|puffs?"
+    r"|drops?|times)\b(?!\s*/\s*(?:d?l|m?mol|min)\b)"
+)
+_UNIT = (
+    r"(?:[%%\u2030\u00b0]|%s|(?:d?l|[\u00b5\u03bcu]mol|m?mol|m?g|mm(?:hg)?|cm|kpa|bpm|lit(?:re|er)s?|h|hrs?|min|s|hours?"
+    r"|minutes?|seconds?|days?|nights?|weeks?|months?|years?|beats|breaths|per|courses?|cycles?)\b)"
+    % _DOSE
+)
+_SCORE = r"(?<![\w.,/-])[0-5](?:[.,]5)?(?:\s*(?:[-\u2013]|to|or)\s*[0-5](?:[.,]5)?)?"
+_BARE = r"(?![\w%%]|[.,/]\d|\s*[-\u2013/]?\s*%s)" % _UNIT
+_KEY_SCORE_RE = re.compile(
+    r"(?:\A|(?<=[;,(:]))[\s*_]*%(n)s\s*(?:[=:]|[-\u2013\u2014]\s)|\(\s*%(n)s\s*\)|%(n)s\s+(?:at\s+(?:most|best)|marks?)\b"
+    r"|\b(?:at\s+most|not?\s+more\s+than|max(?:imum)?(?:\s+of)?|capped\s+at|worth|gives|gets|earns)\s+%(n)s"
+    r"(?=\s*(?:[.,;:)](?!\d)|\Z|(?:without|if|when|where|unless|for|with|because)\b))"
+    % {"n": _SCORE},
+    re.I,
+)
+_SCORE_ALONE_RE = re.compile(_SCORE + _BARE, re.I)
+_KEY_OPENS = r"\A[\s>*_`-]*"
+_MARKS_LINE_RE = re.compile(
+    _KEY_OPENS
+    + r"(?:scor(?:ing|es?)|marks?|marking|grading|credit|mastery|(?:full|half|partial)(?:\s+(?:marks?|credit))?)"
+    r"\b[^.:=]{0,40}[:=]|%s(?:(?:mastery|(?:full|half|partial)\s+(?:marks?|credit))\b|[0-5](?:\.5)?\s*=)"
+    % _KEY_OPENS,
+    re.I,
+)
+_MARKS_RE = re.compile(r"\b(?:full|half|partial|extra|any|no)\s+(?:marks?|credit)\b", re.I)
+_ACCEPTS_RE = re.compile(
+    _KEY_OPENS + r"(?:(?:also|other|not)\s+)?(?:un)?accept(?:able|ed)?\b[^.:]{0,40}:", re.I
+)
+_BOUNDS_RE = re.compile(
+    r"(?:\b(?:above|over|below|under|beyond|than|least|most|up\s+to|until|within|for|every|after)|[<>\u2264\u2265])\s*\Z",
+    re.I,
+)
+_BOUNDED_RE = re.compile(
+    r"\s*(?:\+|or\s+(?:more|less|above|over|below|higher|lower|older|younger)\b|[-\s]*%s)" % _DOSE,
+    re.I,
+)
+_FIGURE_RE = re.compile(
+    r"(\d+(?:[.,]\d+)?)(?:[-\s]?(?=(%s)))?" % _UNIT, re.I
+)  # a number, and its unit
 # the lines of a sealed file that stand after its last key and are none of it (author.md §3)
 _AFTER_KEYS_RE = re.compile(
     r"^[ \t>#*_`.)0-9-]*(?:pre-?flight|novelty|verification\b|(?:guideline[ \t]+)?region[ \t*_`]*:)",
@@ -276,27 +329,56 @@ def strip_citations(text):
     )
 
 
-def _is_factual(bare, key):
-    """Whether a sentence, without its links and markers, states a fact (uncited_sentences)."""
+def _without_own(bare, own):
+    """A sentence of a key without the numbers that are its patient's: those that stand in the item's `own` text, but
+    for a bound or a dose."""
+
+    def read(m):
+        return m.group(1), (m.group(2) or "").lower().rstrip("s")
+
+    theirs = set(map(read, _FIGURE_RE.finditer(own or "")))
+    bare_of = {number for number, _ in theirs}
+
+    def gone(m):
+        number, unit = read(m)
+        known = {(number, unit), (number, "")} & theirs if unit else number in bare_of
+        bound = _BOUNDS_RE.search(bare[: m.start()]) or _BOUNDED_RE.match(bare[m.end() :])
+        return " " if known and not bound else m.group(0)
+
+    return _FIGURE_RE.sub(gone, bare)
+
+
+def _is_factual(bare, key, own="", marks=False):
+    """Whether a sentence, without its links and markers, states a fact (uncited_said). `marks`: the line it stands
+    in says how the item is marked."""
     if not key:
         return bool(re.search(r"[0-9]", bare) or CITATION_WORDS_RE.search(bare))
-    bare = _KEY_NUMBER_RE.sub(" ", _KEY_SCORING_RE.sub(" ", bare))
+    marks, accepts = marks or bool(_MARKS_RE.search(bare)), bool(_ACCEPTS_RE.match(bare))
+    bare = _KEY_SCORE_RE.sub(" ", _KEY_SCORING_RE.sub(" ", bare))
+    bare = _SCORE_ALONE_RE.sub(" ", bare) if marks or accepts else bare
+    if re.search(r"[0-9]", _without_own(_KEY_NUMBER_RE.sub(" ", bare), own)):
+        return True
     return bool(
-        re.search(r"[0-9]", bare) or CITATION_WORDS_RE.search(bare) or KEY_DEMAND_RE.search(bare)
+        not marks and (CITATION_WORDS_RE.search(bare) or not accepts and KEY_DEMAND_RE.search(bare))
     )
 
 
-def uncited_sentences(text, key=False):
-    """How many factual sentences of a prepared block do not end with a claim marker (claims
+def uncited_sentences(text, key=False, own=""):
+    """How many sentences uncited_said finds."""
+    return len(uncited_said(text, key, own))
+
+
+def uncited_said(text, key=False, own=""):
+    """The factual sentences of a prepared block that do not end with a claim marker (claims
     first): the lint's simple rule, so that it can be tested. A line is split into sentences at
     '.', '!' or '?' followed by a space and no lower-case letter ("e.g.", "vs." do not split); a
     marker after the full stop counts as before it. A sentence is factual when, without its links
     and markers, it holds a digit or a word of CITATION_WORDS_RE; headings and source lines are
     not checked. A table row is one sentence: its marker may close its last cell. `key`: the text is a
     key's prose (key_says), where a sentence is factual too when it says that something settles or decides, is
-    needed or should be done, and where the number of a question, an option or a topic, and a score, are no
-    figures."""
-    n = 0
+    needed or should be done, and where the number of a question, an option or a topic, a score and what stands in
+    the item's `own` text are no figures, nor what is accepted a demand."""
+    out = []
     for line in (text or "").splitlines():
         if not line.strip() or HEADING_RE.match(line) or CITATION_SOURCE_LINE_RE.match(line):
             continue
@@ -305,15 +387,16 @@ def uncited_sentences(text, key=False):
             lambda m: m.group(2) + m.group(1),
             CITATION_LIST_MARK_RE.sub("", line),  # a list's number is no fact, nor a sentence
         )
+        marks = bool(key and _MARKS_LINE_RE.match(line))
         for sentence in CITATION_SPLIT_RE.split(line):
             bare = strip_citations(CITATION_LINK_RE.sub(" ", sentence))
-            if not _is_factual(bare, key):
+            if not _is_factual(bare, key, own, marks):
                 continue
             tail = sentence.rstrip(" \t.!?:;|*_\"')")
             m = CITATION_END_RE.search(tail)  # the last marker: "a [qc1]; b [qc2]." is cited
             if not (m and citation_ids(m.group(0))):
-                n += 1
-    return n
+                out.append(" ".join(sentence.split()))
+    return out
 
 
 def line_sentences(line):
@@ -543,7 +626,7 @@ def grade_problems(files):
 
 def citation_problems(files, plan=None, known=None):
     """Claims first (issue #402): with the plan's `claims_first` true, every factual sentence of a
-    prepared block (but a reveal) and of a key's prose (#939) ends with its claim ids, every card has a
+    prepared block (but a reveal) ends with its claim ids (a key's prose: key_citations), every card has a
     `claims:` line, no claim marker stands in the text to present or the results bank, and, with `known` (the
     claim ids of the folder's claims files, `folder_claim_ids`), every id cited is one of them, what supports
     an item's main decision included. Off: nothing. File names, key and block ids, card numbers and
@@ -554,15 +637,8 @@ def citation_problems(files, plan=None, known=None):
     for sealed in SEALED_FILES:
         for _, _, main, ids in support_cited(files.get(sealed)):
             cited += ids if main else []  # another action without its claim becomes optional
-        for kid, prose in key_prose(files.get(sealed) or "").items():
+        for prose in key_prose(files.get(sealed) or "").values():
             cited += citation_ids(prose)
-            n = uncited_sentences(key_says(prose), key=True)
-            if n:
-                problems.append(
-                    "%s, key %s: %d factual sentence%s of the key without claim ids (end each with "
-                    "'[qc1, qc2]'; references/standards_lint_claims.md)"
-                    % (sealed, kid, n, "" if n == 1 else "s")
-                )
     for kit in KIT_FOR.values():
         text = files.get(kit)
         if not text:
@@ -601,6 +677,33 @@ def citation_problems(files, plan=None, known=None):
                 % (len(unknown), "" if len(unknown) == 1 else "s")
             )
     return problems
+
+
+def own_text(files, sealed, kid):
+    """What the learner reads of item `kid`: its question, or the case with its results bank; the whole part's where
+    the question cannot be told."""
+    shown = "\n".join(text for name, _, text in presented_text(files) if name == sealed)
+    starts = r"[ \t>*_#]*(?:Question|Q)[ \t]*%s\b" % kid[1:]
+    return next((q for q in QUESTION_START_RE.split(shown) if re.match(starts, q, re.I)), shown)
+
+
+def key_citations(files, plan=None):
+    """([problems], [{"file", "where", "detail": the sentence}]) of the factual sentences of the keys' prose
+    without claim ids, in a round written claims first (#939). Only his own check asks it of the author, who is
+    there and can read the sentence in lint.md: a rule on words that errs is not worth a round sent back, and the
+    item check reads the keys after him."""
+    problems, rows = [], []
+    for sealed in SEALED_FILES if (plan or {}).get("claims_first") else ():
+        for kid, prose in key_prose(files.get(sealed) or "").items():
+            said = uncited_said(key_says(prose), key=True, own=own_text(files, sealed, kid))
+            rows += [{"file": sealed, "where": "key %s" % kid, "detail": x} for x in said]
+            if said:
+                problems.append(
+                    "%s, key %s: %d factual sentence%s of the key without claim ids, named in %s (end each with "
+                    "'[qc1, qc2]'; references/standards_lint_claims.md)"
+                    % (sealed, kid, len(said), "" if len(said) == 1 else "s", LINT_FILE)
+                )
+    return problems, rows
 
 
 CLAIMS_PLAN_FILE = "claims_plan.json"  # the item's claims, from the bank (issue #401)
@@ -681,8 +784,9 @@ def repeated_claims_problem(folder, plan):
 
 # what a key numbers of its own, and no figure: an item, an element, an option, a topic (`CARD-02a`)
 _KEY_NUMBER_RE = re.compile(
-    r"\b(?:Q\d+|case)(?:\.\d+)?\b|\b[A-Z]{2,8}-\d{1,2}[a-z]?\b"
-    r"|\b(?:topic|question|option|part|stage|element)\s+\d+\b|\A\s*\d\d?[.)]\s+(?=\S)",
+    r"\b(?:Q\d+|case)(?:\.\d+)?\b|\b[A-Z]{2,8}-\d{1,2}[a-z]?\b|\b[GS]\d{4}\b|\b\d\s+(?:of\s+the\s+)?elements?\b"
+    r"|\b(?:topic|question|option|part|stage|rule|element)s?\s+\d+\b(?:\s*(?:,|and|or|to|[-\u2013+&])\s*\d+%s)*"
+    r"|\A\s*\d\d?[.)]\s+(?=\S)" % _BARE,
     re.I,
 )
 _NO_FIGURE = re.compile(  # the only numbers of a key that are no figure: the paper's own
@@ -2214,7 +2318,8 @@ def write_lint_details(folder, lint):
     """Write what the lint found to <folder>/lint.md for the author (it names content, so it is
     never printed), or remove an earlier one when nothing is found. Returns the path or None."""
     path = os.path.join(folder, LINT_FILE)
-    if not lint["review"] and not lint.get("figures"):
+    uncited = lint.get("uncited") or []  # of the author's own check alone (key_citations)
+    if not (lint["review"] or lint.get("figures") or uncited):
         if os.path.exists(path):
             os.remove(path)
         return None
@@ -2226,6 +2331,13 @@ def write_lint_details(folder, lint):
         "where the finding is wrong.",
         "",
     ]
+    if uncited:
+        lines += [
+            "## Claims first: sentences of a key without claim ids (`keys` asks for each)",
+            "",
+        ]
+        lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in uncited]
+        lines.append("")
     for rule in (3, 5, 6, 8, 13, "judgement"):
         rows = [r for r in lint["review"] if (r.get("check") or r["rule"]) == rule]
         if rows:
@@ -2254,11 +2366,11 @@ def write_lint_details(folder, lint):
 
 
 def author_check(args):
-    """The author's last step (`keys`, demands.py; `finish-prepare` runs the same checks before it stashes):
-    check the key headers of sealed files and, for a folder, the kits' sections and the lint's judgement
-    calls. Returns what is printed, which keys each file has, `problems` (what would stop `finish-prepare`) and
-    `review` (counts of what the lint would send back; the findings themselves go to lint.md in
-    the folder), never a topic or any other value; the folder (None: files alone), and the plan."""
+    """The author's last step (`keys`, demands.py; `finish-prepare` runs the same checks before it stashes, but
+    for key_citations): check the key headers of sealed files and, for a folder, the kits' sections and the
+    lint's judgement calls. Returns what is printed, which keys each file has, `problems` (what would stop
+    `finish-prepare`) and `review` (counts of what the lint would send back; the findings themselves go to lint.md
+    in the folder), never a topic or any other value; the folder (None: files alone), and the plan."""
     paths, folder = [], None
     for p in args.paths:
         if os.path.isdir(p):
@@ -2283,8 +2395,9 @@ def author_check(args):
     # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
     claims = folder_claim_statements(folder) if folder else None
     lint = lint_round(files, plan, kits_required=False, claims=claims)
+    uncited, lint["uncited"] = key_citations(files, plan)
     problems = problems + repeated_claims_problem(folder, plan)
-    problems = problems + lint["blocking"]
+    problems = problems + lint["blocking"] + uncited
     out = {"ok": not problems, "keys": by_file, "problems": problems, "review": lint_lines(lint)}
     if folder:
         details = write_lint_details(folder, lint)

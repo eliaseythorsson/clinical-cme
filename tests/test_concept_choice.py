@@ -11,6 +11,7 @@ import pytest
 
 from conftest import CME
 from examples import CONCEPT_NAMES, cme, concept_checked, concept_sentence, concept_text
+from test_author_claims import decided
 from test_claims_checks import bank, checks, cited_round, read, rechecked, write
 from test_claims_out import POINT
 from test_concept_explanation import FILE, ON, explain, given, learner, new_session, prepare
@@ -59,6 +60,7 @@ def written(nxt, text=None):
     for name, body in examples.sealed_files(nxt.read_ledger(), plan).items():
         nxt.write(os.path.join("next", name), body)
     cited_round(nxt.p("next"))
+    decided(nxt)
     explain(nxt.p("next"), text)
     return nxt
 

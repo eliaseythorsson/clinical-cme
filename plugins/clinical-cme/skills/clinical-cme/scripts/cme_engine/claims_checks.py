@@ -54,7 +54,7 @@ from .claims_format import (
 from .claims_signing import CLAIM_UNSIGNED_STANDINGS, claim_card_unsigned
 from .constants import EXPERT_MARK
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
-from .keys import made_optional, parse_rubrics, support_cited, without_support
+from .keys import made_optional, parse_key_headers, parse_rubrics, support_cited, without_support
 from .lint import (
     BLOCK_CONCEPT,
     BLOCK_RE,
@@ -264,7 +264,7 @@ OPTIONAL_HOW = {  # by the ruling, or what stood in its place
     OPTIONAL: OPTIONAL,
     WRONG_HERE: WRONG_LINE,
     None: "optional, as the checker does not say that it stands",
-    "support": "optional, as no claim that was to support it stood its check",
+    SUPPORT: "optional, as its support could not be confirmed (no claim that was to support it stood its check)",
 }
 TOLD_FIELD = (
     "Told by sentence"  # of a claim: the blocks where each sentence on it has a line of its own
@@ -1558,11 +1558,14 @@ def checks_compose(
 
     def stands(cid):
         """Whether an action may go on resting on a claim (#939): its page bears it out and it may carry a
-        sentence; or the author is to settle it first, and it is read again."""
+        sentence; or the author is to settle it first, and it is read again. One whose page could not be reached
+        is as the bank holds it, as if nobody had looked: a site that is down says nothing against it. One that the
+        bank does not hold is borne out by nobody then."""
         may = uses.get(cid) or {}
         if not revised and (cid in author or may.get("why") in ([UNREAD_WHY], [CLASH_WHY])):
             return True
-        sound = checks_status(cid, bank, verdicts, revised)[0] == "confirmed"
+        down = (verdicts.get(cid) or {}).get("verdict") == "unreachable"
+        sound = checks_status(cid, bank, {} if down else verdicts, revised)[0] == "confirmed"
         return cid in claims and sound and bool(may.get("teach") or may.get("key"))
 
     for s in parts:
@@ -1844,7 +1847,7 @@ def checks_unsupported(folder, sealed, stands):
         if not main and not any(stands(cid) for cid in ids):
             asks, support = element_asks(elements[kid][n - 1])
             one = {"id": "%s.%d" % (kid, n), "item": kid, "n": n, "asks": asks, "support": support}
-            out.append(dict(one, ruling="support", why=""))
+            out.append(dict(one, ruling=SUPPORT, why=""))
     return out
 
 
@@ -1861,7 +1864,7 @@ def _make_optional(folder, sealed, down):
     now = dict(was)
     with open(checks_file(folder, CHECKS_OPTIONAL, sealed), "a", encoding="utf-8") as fh:
         for d in down:
-            now[sealed] = made_optional(now[sealed], d["item"], d["n"])
+            now[sealed] = made_optional(now[sealed], d["item"], d["n"], d["ruling"] == SUPPORT)
             now[kit], taken = without_element(now[kit], d["id"])
             row = {k: d[k] for k in ("id", "item", "asks", "support", "ruling", "why")}
             fh.write(json.dumps(dict(row, blocks=taken), ensure_ascii=False) + "\n")
@@ -2576,11 +2579,16 @@ def _findings(folder, sealed, lines, claims, uses, status, revised=False, held_t
             seen.add(key)
             found.append(f)
 
+    text = read_text(os.path.join(folder, sealed))
+    types = {kid: h.get("type") for kid, h in parse_key_headers(text, sealed)[0].items()}
     for x in lines:
         # every finding, its kind known or not (#584 review), a line without a kind too (#611):
         # never a silent drop; a field that is not text is dropped, the finding kept
         block, item = finding_text(x, "block"), finding_text(x, "item")
         kind = x.get("kind")
+        on = key_id(re.split(r"[. ]", item or block or "")[0])
+        if kind in FLAWED_ITEM and on in types and types[on] != "mcq":
+            kind = NOT_A_NAME  # options and their datum are an MCQ's alone (#943): shown, never sent back
         if isinstance(kind, str) and kind in ENGINE_FINDINGS:
             kind = NOT_A_NAME  # the engine's own to say: beside its finding, never in its place
         # one on the question as a whole: the examiner reads it there, wherever the checker placed it
@@ -2595,7 +2603,6 @@ def _findings(folder, sealed, lines, claims, uses, status, revised=False, held_t
                 "note": finding_text(x, "note"),
             }
         )
-    text = read_text(os.path.join(folder, sealed))
     prose = key_prose(text)
     for kid, ids in checks_key_claims(text).items():
         for cid in ids:
