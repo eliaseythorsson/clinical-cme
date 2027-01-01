@@ -76,20 +76,22 @@ def test_the_draw_comes_last_so_the_rest_of_the_plan_is_unchanged(monkeypatch):
     assert strip(with_basis) == strip(without)
 
 
-def test_a_round_with_a_basis_question_has_no_under_the_hood_note_and_marks_its_candidates():
+def test_a_round_with_a_basis_question_marks_its_candidates_and_has_its_explanation_as_any_round():
     st = ledger()
     p = plan(st, next(s for s in range(100) if plan(st, s)["basis_question"]))
-    assert p["under_the_hood"] is False
     assert set(p["basis_question"]) == {"why", "how"}
+    assert "nder the hood" not in p["basis_question"]["how"]  # one has nothing to say of the other
     marked = [c for c in p["items"] if c.get("basis_candidate")]
     assert marked and all(
         c["slot"] == "focused" and not c.get("drill") and not c.get("retest_gap") for c in marked
     )
     q = plan(st, next(s for s in range(100) if not plan(st, s)["basis_question"]))
-    assert q["under_the_hood"] is True and q["basis_question"] is None
+    assert q["basis_question"] is None
     assert not any(c.get("basis_candidate") for c in q["items"])
-    assert cme.under_the_hood_this_round(st, [], None) is True
-    assert cme.under_the_hood_this_round(st, [], {"why": "chance"}) is False
+    # whether a round has an explanation (rule 17) is for its preparation to say, whatever was drawn
+    assert p["under_the_hood"] is q["under_the_hood"] is False
+    st["config"]["claims_first"] = True
+    assert cme.under_the_hood_this_round(st) is True
 
 
 def test_a_round_without_a_focused_question_to_turn_has_none_and_draws_nothing():
@@ -359,8 +361,9 @@ def test_the_record_survives_the_round_applied_again():
 # ---------------------------------------------------------------- a skipped basis question and the Under the hood note
 
 
-def test_a_round_that_skips_its_basis_question_has_its_under_the_hood_note():
-    from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS
+def test_an_older_round_that_skipped_its_basis_question_has_its_under_the_hood_note():
+    """As it was prepared before the explanations (#930), and is still played."""
+    from test_prepared_feedback import KIT_QUESTIONS
     from test_under_the_hood import FILES
 
     planned = {
@@ -369,28 +372,11 @@ def test_a_round_that_skips_its_basis_question_has_its_under_the_hood_note():
         "counts": {"mcqs": 1, "focused": 1, "case": 1},
     }
     skipped = dict(FILES, **{"kit_questions.md": KIT_QUESTIONS + SKIP})
-    # skipped: the note is expected as in any round (and may itself be a `none:` line)
     assert cme.under_the_hood_expected(planned, skipped["kit_questions.md"])
-    assert cme.hood_problems(skipped, planned) == []
     assert cme.basis_problems(skipped, planned) == []
-    missing = cme.hood_problems(dict(skipped, **{"kit_case.md": KIT_CASE}), planned)
-    assert len(missing) == 1 and "section 'Under the hood' missing" in missing[0]
-    assert (
-        cme.hood_problems(
-            dict(
-                skipped, **{"kit_case.md": KIT_CASE + "## Under the hood\n- none: no mechanism\n"}
-            ),
-            planned,
-        )
-        == []
-    )
-    # asked: no note, as before
+    # asked: no note
     asked = dict(FILES, **{"sealed_questions.md": BASIS_KEYS})
     assert not cme.under_the_hood_expected(planned, asked["kit_questions.md"])
-    assert any(
-        "this round has no Under the hood note" in p for p in cme.hood_problems(asked, planned)
-    )
-    assert cme.hood_problems(dict(asked, **{"kit_case.md": KIT_CASE}), planned) == []
     # the skip line counts only where the plan had a basis question
     assert not cme.under_the_hood_expected({"under_the_hood": False}, skipped["kit_questions.md"])
 

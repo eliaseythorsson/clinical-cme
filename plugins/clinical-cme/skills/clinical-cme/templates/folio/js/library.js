@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Library: the reading, episodes, figures and notes the feedback of past sessions pointed to.
+// Library: the reading, episodes and figures the feedback of past sessions pointed to, and what each round
+// explained of how something works (Under the hood).
 //
 // Whether an entry is done is kept in the page's own database, in one document of its own (cme/library-done:
 // {done: ["<session>|<kind>|<link>", …], updated}), so every device sees the same marks; never in the store.
@@ -68,15 +69,40 @@
 
   const items = () => { const l = F.state.page && F.state.page.library; return Array.isArray(l) ? l.filter(x => x && typeof x === "object") : null; };
   const link = (href, html) => `<a class="text-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${html}</a>`;
+  // An explanation is as long as a page: its text and sources stay in the session document, read when it is
+  // opened. The note of an older round has its text in the page file.
+  const HOOD = "under_the_hood";                                          // the kind of entry, and the session document's field
+  const hoodText = (x) => x.kind === HOOD && typeof x.text === "string" ? x.text : "";
+  const minutes = (n) => n > 1 ? "about " + n + " minutes" : "about a minute";
+  function sources(list){
+    const from = (Array.isArray(list) ? list : []).filter(s => s && typeof s === "object" && s.title);
+    return from.length ? `<h3 class="h4">${from.length > 1 ? "Sources" : "Source"}</h3><ul>${from.map(s => {
+      const to = F.webLink(s.link), more = [s.by, s.year, s.expert === true ? "Expert opinion" : ""].filter(Boolean).join(". ");
+      return `<li>${to ? link(to, esc(s.title)) : esc(s.title)}${more ? ". " + esc(more) : ""}.</li>`; }).join("")}</ul>` : "";
+  }
+  function explain(fold, x, i){
+    const box = fold.querySelector(".read");
+    return F.ui.load(box, {say: "Opening the explanation", title: "This explanation could not be read.", text: "Check the connection and try again.",
+      run: async (anew) => {
+        const r = await F.sessions.load(x.session, anew), h = r.doc && r.doc[HOOD];
+        if (!h || typeof h.text !== "string" || !h.text) throw new Error("not read");
+        return h;
+      },
+      draw: (h) => {
+        // where the row's own button is far up at the right; on a narrow screen that one stands under the text
+        box.innerHTML = F.md(h.text, 2) + sources(h.sources) + `<p class="wide"><button class="link quiet" type="button" id="lib-read-${i}" data-i="${i}"></button></p>`;
+        paint();
+      }});
+  }
   function entry(x, i){
-    const listen = x.kind === "listening", fig = x.kind === "figures", hood = x.kind === "under_the_hood", href = hood ? "" : F.webLink(x.link), apple = listen ? F.webLink(x.apple) : "";
+    const listen = x.kind === "listening", fig = x.kind === "figures", hood = x.kind === HOOD, href = hood ? "" : F.webLink(x.link), apple = listen ? F.webLink(x.apple) : "";
     const other = /^https:\/\/pod\.link\//.test(href) ? "Other apps" : /^https:\/\/open\.spotify\.com\//.test(href) ? "Spotify" : "Episode page";
-    const what = hood ? ["Under the hood", "a minute to read"] : fig ? ["Figure", x.source, x.look ? "Look at: " + x.look : ""] : [listen ? "Listen" : "Read", listen ? x.show : x.section, x.minutes ? "about " + x.minutes + " minutes" : ""];
+    const what = hood ? ["Under the hood", minutes(x.minutes) + " to read"] : fig ? ["Figure", x.source, x.look ? "Look at: " + x.look : ""] : [listen ? "Listen" : "Read", listen ? x.show : x.section, x.minutes ? "about " + x.minutes + " minutes" : ""];
     const sub = what.concat(x.label || F.nameOf(x.topic)).filter(Boolean).map((t, n) => n ? F.capital(String(t)) : t).join(". ") + ".";
     const title = `<span class="title">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(x.title || href)}</a>` : esc(x.title || "")}</span>`;
     return `<li><div class="row stack entry" id="lib-row-${i}"><span class="body">${title} <span class="sub">${esc(sub)}</span>`
       + (listen && href ? ` <span class="sub lib-links">${apple ? link(apple, "Apple Podcasts") + " " : ""}${link(href, other)}</span>` : "")
-      + (hood && x.text ? `<details class="more" id="lib-note-${i}"><summary>Read the note</summary><div class="read">${F.md(x.text, 2)}</div></details>` : "")
+      + (hood ? `<details class="more" id="lib-note-${i}"${hoodText(x) ? "" : ` data-explain="${i}"`}><summary>Read the ${hoodText(x) ? "note" : "explanation"}</summary><div class="read">${hoodText(x) ? F.md(x.text, 2) : ""}</div></details>` : "")
       + `</span> <span class="right"><button class="link quiet" type="button" id="lib-done-${i}" data-i="${i}"></button></span></div></li>`;
   }
   // The search and "Not done": what they hide is worked out when one of them changes, so an entry marked as done
@@ -91,7 +117,7 @@
     let n = 0;
     all.forEach((x, i) => {
       const hay = [x.title, x.show, x.section, x.source, x.look, x.label || F.nameOf(x.topic), x.text, titles[x.session], F.longDate(x.date), x.minutes ? x.minutes + " minutes" : "",
-        KIND[x.kind] || "under the hood note"].join(" ").toLowerCase();
+        KIND[x.kind] || "under the hood explanation note"].join(" ").toLowerCase();
       const show = words.every(w => hay.includes(w)) && !(left_ && done[key(x)]);
       if (show) n++;
       F.$("lib-row-" + i).parentNode.hidden = !show;
@@ -103,19 +129,20 @@
   function render(root){
     const all = items();
     if (!all || !all.length) {
-      root.innerHTML = `<div class="top"><h1 class="h1">What your feedback points to is kept here.</h1><p class="lead">Guidelines, figures and podcast episodes, each one chosen for something you missed.</p>${!all && F.state.page && F.state.sessions.length ? `<p class="lead">Those from your rounds appear here after your next round.</p>` : ""}</div>`;
+      root.innerHTML = `<div class="top"><h1 class="h1">What your rounds give you to read is kept here.</h1><p class="lead">Guidelines, figures and podcast episodes, each one chosen for something you missed, and explanations of how something behind a round works.</p>${!all && F.state.page && F.state.sessions.length ? `<p class="lead">Those from your rounds appear here after your next round.</p>` : ""}</div>`;
       return;
     }
     const titles = {}, groups = [];
     F.state.sessions.forEach(s => { titles[s.id] = F.titleOf(s); });
     all.forEach((x, i) => { if (!groups.length || groups[groups.length - 1].id !== x.session) groups.push({id: x.session, date: x.date, html: ""}); groups[groups.length - 1].html += entry(x, i); });
-    root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Reading, listening and figures.</h1><p class="lead">Everything your feedback has pointed to, newest session first. <span id="lib-count"></span></p><p class="status" id="lib-status" role="status"></p>
+    root.innerHTML = `<div class="col"><div class="top"><h1 class="h1">Reading, listening and figures.</h1><p class="lead">Everything your rounds have given you, newest session first. <span id="lib-count"></span></p><p class="status" id="lib-status" role="status"></p>
         <div class="finder"><input class="search" type="search" id="lib-q" aria-label="Search your library" placeholder="Search titles, shows or topics" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
         <div class="filters" role="group" aria-label="Show"><button type="button" id="lib-all">All</button><button type="button" id="lib-left">Not done</button></div><p class="status" id="lib-found" role="status"></p></div></div>
       ${groups.map(g => { const to = titles[g.id] ? F.router.href("session", g.id) : ""; return `<section class="sec"><div class="sec-head"><h2 class="h2">${esc(F.longDate(g.date))}</h2>${titles[g.id] ? `<span class="aside">${to ? `<a class="text-link" href="${to}">${esc(titles[g.id])}</a>` : esc(titles[g.id])}</span>` : ""}</div><ul class="list">${g.html}</ul></section>`; }).join("")}</div>`;
     F.$("lib-q").value = query;
     F.$("lib-q").addEventListener("input", () => { query = F.$("lib-q").value; sift(); });
     [["lib-all", false], ["lib-left", true]].forEach(([id, v]) => F.$(id).addEventListener("click", () => { left_ = v; sift(); }));
+    root.querySelectorAll("details[data-explain]").forEach(d => { const i = +d.getAttribute("data-explain"); d.addEventListener("toggle", () => explain(d, all[i], i), {once: true}); });
     paint(); sift();
   }
   // the marks alone: the button in use keeps the focus, an open note stays open
@@ -124,13 +151,16 @@
     if (!count) return;
     let left = 0;
     all.forEach((x, i) => {
-      const b = F.$("lib-done-" + i), is = !!done[key(x)], seen = x.kind === "figures";
+      const is = !!done[key(x)], as = x.kind === "figures" ? "viewed" : x.kind === HOOD ? "read" : "done";
       if (!is) left++;
-      if (!b) return;
-      const text = is ? (seen ? "Viewed, undo" : "Done, undo") : seen ? "Mark as viewed" : "Mark as done";
-      if (b.textContent !== text) b.textContent = text;
-      b.setAttribute("aria-label", text + ": " + (x.title || ""));
-      F.$("lib-row-" + i).classList.toggle("is-done", is);
+      const text = is ? F.capital(as) + ", undo" : "Mark as " + as;
+      for (const b of [F.$("lib-done-" + i), F.$("lib-read-" + i)]) {        // the second, under an explanation that is open
+        if (!b) continue;
+        if (b.textContent !== text) b.textContent = text;
+        b.setAttribute("aria-label", text + ": " + (x.title || ""));
+      }
+      const row = F.$("lib-row-" + i);
+      if (row) row.classList.toggle("is-done", is);
     });
     const line = left ? `${left} of ${all.length} not done yet.` : all.length === 1 ? "It is done." : `All ${all.length} are done.`;
     if (count.textContent !== line) count.textContent = line;

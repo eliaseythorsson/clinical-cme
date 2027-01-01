@@ -400,8 +400,139 @@ FIGURES_NONE = (
 )
 
 
+CONCEPT_WORD = "escapement"  # in every sentence of the explanation below and nowhere else
+CONCEPT_PLACES = [  # one a sentence, four a paragraph
+    "pallet",
+    "lever",
+    "anchor",
+    "spring",
+    "barrel",
+    "arbor",
+    "pinion",
+    "bridge",
+    "fusee",
+    "gong",
+    "crutch",
+    "pendulum",
+    "crown",
+    "stem",
+    "ratchet",
+    "click",
+    "jewel",
+    "balance",
+    "hairspring",
+    "regulator",
+    "cam",
+    "rack",
+    "snail",
+    "fly",
+    "hammer",
+    "dial",
+    "hand",
+    "motion",
+    "minute",
+    "hour",
+    "seconds",
+    "strike",
+    "chime",
+    "train",
+    "plate",
+    "pillar",
+    "cock",
+    "collet",
+    "stud",
+    "roller",
+    "fork",
+    "guard",
+    "banking",
+    "impulse",
+    "locking",
+    "drop",
+    "recoil",
+    "beat",
+    "swing",
+    "bob",
+    "rod",
+    "suspension",
+    "case",
+    "bezel",
+    "winding",
+    "setting",
+]
+
+
+def concept_sentence(paragraph, n, cid="hc1"):
+    """The n-th sentence of a paragraph of concept_text, both from 1, as it is written there."""
+    return (
+        "At the %s the escapement lets a tooth go by and holds the next, so the wheel turns evenly [%s]."
+        % (CONCEPT_PLACES[4 * (paragraph - 1) + n - 1], cid)
+    )
+
+
+def concept_text(kid, cid="hc1", paragraphs=7, title="how an escapement keeps time"):
+    """sealed_concept.md as its author leaves it (rule 17): an explanation for the item `kid`, in form, no two of
+    its sentences the same and none with a figure: 13 words and 76 a paragraph."""
+    out = ["An escapement is what this round's item turns on, seen from the inside."]
+    for p in range(1, paragraphs + 1):
+        out.append(" ".join(concept_sentence(p, n, cid) for n in range(1, 5)))
+    return "<!-- block: %s concept -->\n**Under the hood: %s**\n\n%s\n<!-- /block -->\n" % (
+        kid,
+        title,
+        "\n\n".join(out),
+    )
+
+
+def concept_claim(cid="hc1", **fields):
+    """A claim of the explanation's own (claims_concept.jsonl), from a teaching article."""
+    return dict(
+        {
+            "id": cid,
+            "point": "WID-01a",
+            "statement": "An escapement lets a tooth of its wheel go by and holds the next.",
+            "kind": "mechanism",
+            "tier": 3,
+            "source": {"title": "How clocks work", "body": "Clock school", "year": 2024},
+            "url": "https://example.org/clocks",
+            "locator": "Chapter 2",
+            "anchor": "a tooth at a time",
+            "origin": "round",
+            "type": "teaching",
+        },
+        **fields,
+    )
+
+
+def concept_files(kid, **fields):
+    """The explanation and its claims as the author hands them in, {file name: text}."""
+    return {
+        cme.CONCEPT_FILE: concept_text(kid, **fields),
+        "claims_concept.jsonl": json.dumps(concept_claim()) + "\n",
+    }
+
+
+def concept_checked(folder, findings=(), verdicts=None, again=False):
+    """The round's checker on the explanation in `folder`, where there is one: its list, each claim of it
+    confirmed unless `verdicts` ({id: verdict line}) says otherwise, and the item check with `findings`;
+    `again`: the re-check after the revision, which goes on where it has begun. Returns what the engine
+    said is to be read."""
+    if not os.path.isfile(os.path.join(folder, cme.CONCEPT_FILE)):
+        return None
+    again = again or cme.checks_rechecking(folder, cme.CONCEPT_FILE)
+    runs = (cme.checks_recheck if again else cme.checks_inputs)(folder, cme.CONCEPT_FILE)
+    listed = cme.checks_lines(os.path.join(folder, "claims_to_check_concept.jsonl"))
+    rows = [
+        dict({"verdict": "confirmed"}, **(verdicts or {}).get(c["id"], {}), id=c["id"])
+        for c in listed
+    ]
+    found = list(findings) + [{"end": True, "findings": len(findings)}]
+    for name, lines in (("claims_verdicts", rows), ("item_check", found)):
+        with open(os.path.join(folder, name + "_concept.jsonl"), "w", encoding="utf-8") as fh:
+            fh.write("".join(json.dumps(x) + "\n" for x in lines))
+    return runs
+
+
 def hood_section(kid):
-    """The kit's "## Under the hood" section (rule 8): one note for the item `kid`, in form."""
+    """The "## Under the hood" section of a kit written before the explanations (#930): a note for the item `kid`."""
     return (
         "## Under the hood\n<!-- block: %s hood -->\n**Under the hood: SEALED how the test is measured**\n\n"
         "SEALED mechanism behind the decision of %s.\n\n**How this changes what you do:** SEALED the practice.\n"
@@ -436,9 +567,9 @@ def sealed_files(st, plan):
     header (with its rubric block for a focused question and the case), and the kits have the
     sections of the rulebook (references/standards_kits.md, rule 8), the "Listening" section among
     them unless the plan has listening off, a "Figures" section saying no finding qualifies unless
-    the plan has figures off, the "Under the hood" note in the last kit when the plan asks for one,
-    `basis: yes` on the basis question when the plan has one (rule 14), and the prepared blocks of
-    every item, with a `deeper` block for an item the plan gives an evidence depth."""
+    the plan has figures off, `basis: yes` on the basis question when the plan has one (rule 14), and the
+    prepared blocks of every item, with a `deeper` block for an item the plan gives an evidence depth.
+    With them the Under the hood explanation and its claims when the plan asks for one (rule 17)."""
     listening = plan.get("listening") is not False
     figures = (plan.get("figures") or {}).get("on") is not False
     labels = cme.bp_topics(st)
@@ -475,8 +606,6 @@ def sealed_files(st, plan):
         )
         if not case:
             files["kit_questions.md"] += "## Reading\nSEALED reading pointer (verify)\n"
-            if plan.get("under_the_hood"):
-                files["kit_questions.md"] += hood_section("Q1")
         if figures:
             files["kit_questions.md"] += FIGURES_NONE
         if listening:
@@ -496,10 +625,10 @@ def sealed_files(st, plan):
             for name in cme.KIT_CASE_SECTIONS
         )
         files["kit_case.md"] += "## Blocks\n%s\n" % prepared_blocks("case", "case", case, plan)
-        if plan.get("under_the_hood"):
-            files["kit_case.md"] += hood_section("case")
         if figures:
             files["kit_case.md"] += FIGURES_NONE
         if listening:
             files["kit_case.md"] += listening_section(["case"])
+    if cme.concept_expected(plan):
+        files.update(concept_files("case" if case else "Q1"))
     return files

@@ -11,8 +11,9 @@ round that was not prepared (in `unprepared.md`)
 ## 1. What is made ready, and when
 
 - **The whole round is prepared ahead.** After each close, the next round is planned and
-  written in full — short questions, case Stage 1 with its results bank, and the finished text
-  of both feedbacks (the kits' prepared blocks, `standards_kits.md` rule 8) — its evidence is
+  written in full — short questions, case Stage 1 with its results bank, the finished text
+  of both feedbacks (the kits' prepared blocks, rule 8), the explanation for the
+  Library (rule 17) — its evidence is
   checked, and all of it is kept, packed, in the store
   (`prepared_round.md` §8). The next session reads the store and presents; it writes and looks
   up nothing before the learner starts, before the case appears, or before either feedback.

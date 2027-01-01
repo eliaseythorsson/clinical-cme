@@ -129,7 +129,7 @@ def test_every_marked_part_reaches_the_reader_it_is_for(tmp_path):
     for scope in ("full", "keys"):
         BRIEFS.evidence_check_file(str(c), "sealed_case.md", None, scope)
         texts += [p.read_text(encoding="utf-8") for p in c.glob("brief_*")]
-    BRIEFS.round_check_files(str(c), {"solve", "claims", "item"}, {"list": "x"})
+    BRIEFS.round_check_files(str(c), {"solve", "claims", "item"}, {"list": "x"}, True)
     flags = dict(maintain.EXAMINER_FLAGS, spotify=True)
     BRIEFS.examiner_file(str(c), flags, maintain.ROUND_SHAPE, True)
     texts += [p.read_text(encoding="utf-8") for p in c.glob("brief_*")]
@@ -165,7 +165,7 @@ def test_the_author_gets_each_optional_rule_only_when_the_plan_turns_it_on(tmp_p
     for off, name in (
         ({"listening": False}, "standards_listening.md"),
         ({"figures": {"on": False}}, "standards_kits_figures.md"),
-        ({"under_the_hood": False}, "standards_kits_hood.md"),
+        ({"under_the_hood": False}, "standards_concept.md"),
         ({"cards_per_round": 0, "card_caps": {}}, "standards_cards_writing.md"),
     ):
         assert name in held(usual)
@@ -181,6 +181,8 @@ def test_the_claims_first_author_is_not_told_the_default_authors_rules(tmp_path)
     assert "what a part-answer usually lacks" in default
     assert "what a part-answer usually lacks" not in claims and "teaching block" in claims
     assert "standards_kits_claims.md" not in held(default)
+    # the explanation rests on claims its checker reads: a round without them has none (rule 17)
+    assert "standards_concept.md" not in held(default) and "sealed_concept.md" not in default
 
 
 def test_the_questions_written_while_the_learner_waits_bring_no_kit_rules(tmp_path):
@@ -246,6 +248,14 @@ def test_the_blind_solve_has_a_brief_of_its_own(tmp_path):
         % (tmp_path / "brief_checker_after.md")
         in helper["brief"]
     )
+
+
+def test_the_checker_is_told_of_the_explanation_only_where_it_is_a_part(tmp_path):
+    for part, there in (("case", False), ("concept", True)):
+        parts = [{"part": part, "steps": ["item (folder e) -> f"]}]
+        TURN.round_checker(parts, {"checker": None}, folder=str(tmp_path))
+        text = (tmp_path / "brief_checker.md").read_text(encoding="utf-8")
+        assert ("The part `concept`" in text) is there and ("sealed_concept.md" in text) is there
 
 
 def test_a_recheck_without_a_solve_is_one_brief(tmp_path):

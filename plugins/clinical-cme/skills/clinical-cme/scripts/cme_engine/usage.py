@@ -585,16 +585,15 @@ def card_figure_room(st, given):
     return max(0, caps["round"] - (given or 0))
 
 
-def under_the_hood_this_round(st, items, basis=None):
-    """Is an Under the hood note expected in the round being planned (ADR 0017; rule 8,
-    standards_kits_hood.md)? The one place that decides it: the plan carries the answer as
-    `under_the_hood`, and the lint and the draft go by the plan. `items` are the round's chosen
-    items, `basis` the round's basis question (basis_question_this_round). Every round expects
-    one (the author may still skip it with a `none:` line when no mechanism changes a decision)
-    except a round with a basis question (#112); one whose author skips it has the note after all
-    (under_the_hood_expected reads the skip). The learner's setting `under_the_hood`, resolved
-    through the usage presets (ADR 0015, issue #113), turns it off."""
-    return basis is None and under_the_hood_on(st)
+def under_the_hood_this_round(st):
+    """Does a round prepared ahead have an Under the hood explanation (ADR 0017; rule 17,
+    standards_concept.md)? The one place that decides it: `prepare` puts the answer in the plan as
+    `under_the_hood`, and the author, the lint, the checks and the stash go by the plan. Every such
+    round has one, a round with a basis question too, while the learner's setting `under_the_hood`,
+    resolved through the usage presets (ADR 0015, issue #113), is on. Nobody reads it after the
+    checker, so it takes the claims and the helpers that a round written claims first is checked with;
+    a round written at the session, which nobody has checked when it starts, has none."""
+    return under_the_hood_on(st) and claims_first(st) and helpers_on(st)
 
 
 # The basis question (ADR 0017, rule 14, issue #112): about one round in five, one focused question
@@ -667,7 +666,7 @@ def basis_question_this_round(st, items, rng):
         why = "chance"
     else:
         return None
-    out = {
+    return {
         "why": why,
         "how": (
             "Turn one of the focused questions marked basis_candidate into a basis question "
@@ -676,17 +675,9 @@ def basis_question_this_round(st, items, rng):
             "basis and the decision inside its clinical setting, and write 'basis: yes' in its key header "
             "(rule 9). Unannounced: nothing the learner reads says what kind of question it is. When no "
             "candidate fits, write '## %s' in kit_questions.md with the one line 'none: <why>'; a later "
-            "round makes it up. This round has no Under the hood note, unless you skip the basis question: "
-            "then it has one as any round does (rule 8)." % (KIT_BASIS,)
+            "round makes it up." % (KIT_BASIS,)
         ),
     }
-    if not under_the_hood_on(st):  # the learner turned the notes off: none, even on a skip
-        out["how"] = out["how"].rsplit(" This round has no", 1)[0] + (
-            " This round has no Under the hood note, even if you skip the basis question (the learner "
-            "turned the notes off)."
-        )
-        out["note_if_skipped"] = False
-    return out
 
 
 def podcast_sources(value, where="podcast_sources"):

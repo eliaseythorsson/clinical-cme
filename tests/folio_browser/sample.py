@@ -112,6 +112,48 @@ def session(i, day, title, score, mix, topics, reflected=True):
     }
 
 
+EXPLAINED = {  # what a round has under the hood (rule 17), made up
+    "title": "How a mainspring gives the same push all day",
+    "text": "\n\n".join(
+        [
+            "The widget in the case ran slow towards evening, although nothing in it was broken. Why it "
+            "does so lies in its mainspring.",
+            "A mainspring is a strip of steel wound into a barrel. Winding bends every part of the strip a "
+            "little more than it lay before, and the steel resists that bend. What the hand gives in a minute "
+            "is kept as strain in the metal, and is paid back as a push on the barrel's wall. The push is "
+            "largest when the strip lies tightly round the arbor and smallest when it has opened against "
+            "the wall. A widget driven straight from the barrel would therefore run fast in the morning and "
+            "slow at night.",
+            "### Why the push does not simply fall",
+            "Between the two ends there is a long stretch in which the push hardly changes. The coils lie "
+            "apart there, and each turn of the barrel lets a new piece of the strip go free while the rest "
+            "keeps its bend. Makers use that stretch alone: a small cross on the barrel stops the winding "
+            "before the coils lock, and stops the running before the strip lies against the wall. "
+            "**The first and the last turns are thrown away on purpose.**",
+            "An older answer was the fusee, a cone with a chain. The spring pulls on the cone's narrow end "
+            "while it is strong, and on its wide end when it is weak, so the longer lever makes up for the "
+            "weaker pull. It works well, and it is thick, dear and slow to wind, which is why it was given "
+            "up once steel could be made that loses little of its push.",
+            "### What the escapement adds",
+            "The push still varies a little, and the balance has to be told nothing of it. The escapement "
+            "touches the balance only near the middle of its swing, where a stronger or weaker push changes "
+            "how far it swings and hardly how long it takes. A swing that is a little wider takes almost the "
+            "same time, as long as the hairspring is even. So the train may pull harder in the morning "
+            "without the hands running ahead.",
+            "That leaves the oil. As it thickens, more of the push is lost on the way to the balance, and "
+            "the swing becomes narrow enough for the small differences to show. The widget in the case had "
+            "been oiled nine years before: its spring was sound, its stop work was in place, and the swing "
+            "at the end of the day was half of what it was after winding.",
+        ]
+    ),
+    "sources": [
+        {"title": "Springs and barrels, chapter 4", "by": "Sample guild", "year": 2023, "link": "https://example.org/springs", "expert": True},
+        {"title": "How the balance keeps its time: a teaching article with a title that is as long as they come", "by": "Journal of made-up widgets", "year": 2021, "link": "https://example.org/balance", "expert": True},
+        {"title": "Guideline on widget oil", "by": "Widget society", "year": 2025, "link": None},
+    ],
+}  # fmt: skip
+
+
 def transcript(s):
     """A session document with every heading the log has, a long table, and Markdown that must stay text."""
     return dict(
@@ -493,10 +535,11 @@ def page(day, variant, owner, areas):
         dict(kind="figures", title="A bent spring", link="https://example.org/fig", minutes=None, source="Sample atlas (sign-in)", look="the lower left corner"),
         dict(kind="under_the_hood", title="Why a spring misleads", text="A spring **stores** what the hand gave it.\n\nThat is why it can turn after you let go."),
     ]  # fmt: skip
+    long = dict(kind="under_the_hood", title=EXPLAINED["title"], text="", minutes=2)
     library = [
         dict(x, session=s["id"], date=s["date"], topic=s["topics"][0], label=names[s["topics"][0]])
-        for s in rounds[:6]
-        for x in kinds
+        for n, s in enumerate(rounds[:6])
+        for x in (kinds if n > 2 else kinds[:-1] + [long])  # the older rounds had a note
     ]
     base.update(
         sessions=rounds,
@@ -725,7 +768,8 @@ def sample(variant="rich", day="2026-12-22", owner=True):
         if k == 5:  # only its summary was kept, with a link to its transcript elsewhere
             files["data/sessions/%s.json" % s["id"]] = dict(s, url="https://example.org/doc")
         elif k != 6:  # the seventh has no document at all
-            files["data/sessions/%s.json" % s["id"]] = transcript(s)
+            more = {"under_the_hood": EXPLAINED} if k < 3 else {}
+            files["data/sessions/%s.json" % s["id"]] = dict(transcript(s), **more)
     for r in doc["reviews"]:
         files["data/reviews/%s.json" % r["date"]] = dict(
             r,

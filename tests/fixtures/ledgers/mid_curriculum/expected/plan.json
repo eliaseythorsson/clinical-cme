@@ -1,6 +1,6 @@
 {
  "basis_question": {
-  "how": "Turn one of the focused questions marked basis_candidate into a basis question (references/standards.md, rule 14): the one whose decision rests most on how something works (how a test is measured, how a dose was derived, how an analyser classifies cells). Ask the basis and the decision inside its clinical setting, and write 'basis: yes' in its key header (rule 9). Unannounced: nothing the learner reads says what kind of question it is. When no candidate fits, write '## Basis question' in kit_questions.md with the one line 'none: <why>'; a later round makes it up. This round has no Under the hood note, unless you skip the basis question: then it has one as any round does (rule 8).",
+  "how": "Turn one of the focused questions marked basis_candidate into a basis question (references/standards.md, rule 14): the one whose decision rests most on how something works (how a test is measured, how a dose was derived, how an analyser classifies cells). Ask the basis and the decision inside its clinical setting, and write 'basis: yes' in its key header (rule 9). Unannounced: nothing the learner reads says what kind of question it is. When no candidate fits, write '## Basis question' in kit_questions.md with the one line 'none: <why>'; a later round makes it up.",
   "why": "chance"
  },
  "block": {

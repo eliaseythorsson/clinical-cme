@@ -168,7 +168,7 @@ def test_a_rule_a_piece_before_explains_is_marked_as_said_in_the_pieces_after(tm
     from test_forms import answered
     from test_forms import form as form_of
     from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS
-    from test_under_the_hood import NOTE, hood
+    from test_under_the_hood import NOTE, hood, older
     from test_work_folder import Round
 
     w = Round(tmp_path).setup(config={"claims_first": True})
@@ -180,6 +180,7 @@ def test_a_rule_a_piece_before_explains_is_marked_as_said_in_the_pieces_after(tm
     kit = KIT_CASE.replace("## Briefing\n", "## Briefing\n" + teach) + hood("case", note)
     w.write("kit_case.md", kit)
     prepared_claims_first(w)
+    older(w)  # an Under the hood note, which a round prepared before #930 may still hold
     f = fill(form_of(w))
     item(f, "case")["rubric"][1].update(mark="missed", cause="knowledge:missing")
     w.write("round.json", f)

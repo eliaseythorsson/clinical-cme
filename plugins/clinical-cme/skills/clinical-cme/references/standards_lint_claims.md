@@ -31,7 +31,7 @@ line" the same; "at least" and "at most" are bounds, not ranks) that none of its
 statements holds ("only" before a figure, "only 38%", is not counted). In a key's prose it is
 **blocking** (the key is what the learner is graded against, and `keys` finds it before the round
 is handed in), but after the one revision it never stops the round: the sentence is shown to the
-examiner in the draft; in a prepared block a **warning**
+examiner in the draft; in a prepared block or the Under the hood explanation (rule 17) a **warning**
 (the item check reads the teaching, and a sentence it finds beyond its claims is narrowed or taken
 out). Off, none of this is checked, and the draft leaves brackets
 alone; on, the draft takes the ids out of the blocks it offers the examiner.

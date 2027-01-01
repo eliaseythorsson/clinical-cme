@@ -117,6 +117,78 @@ def test_a_note_is_safe_text_with_a_done_mark(tmp_path):
     assert "<strong>HOOD-BOLD</strong>" in html and "HOOD-BOLD" not in out["seen"]
     assert "<img" not in html and "javascript:" not in html
     assert kept(out) == {"S0002|under_the_hood|": 1} and "It is done." in out["seen"]
+    assert marks(out) == ["Read, undo"] and "Read the note" in out["seen"]
+    assert "About a minute to read" in out["seen"]
+
+
+# ---- what a round explained (rule 17): as long as a page, so it comes when it is opened
+
+EXPLAINED = dict(NOTE, title="HOOD <i>", text="", minutes=4)
+HOOD = {
+    "item": "case",
+    "topic": "AAA-02",
+    "title": "HOOD <i>",
+    "text": "The case turns on it.\n\n### Inside\n\nA **wheel** turns <img src=x onerror=alert(1)>.",
+    "sources": [
+        {"title": "BOOK <b>", "by": "GUILD", "year": 2024, "link": "https://example.org/b?a=1&b=2", "expert": True},
+        {"title": "GUIDE", "by": None, "year": 2025, "link": None},
+        {"title": "BAD", "by": "X", "year": None, "link": "javascript:alert(1)"},
+        "not a source",
+    ],
+}  # fmt: skip
+OPEN = {"click": "#lib-note-0 summary", "wait": 500}
+
+
+def explained(tmp_path, actions=(), entries=(EXPLAINED,), hood=HOOD, **spec):
+    sessions = {"S0002": dict(SESSIONS[0], under_the_hood=hood)} if hood is not None else {}
+    return lib(tmp_path, actions, list(entries), sessions=sessions, **spec)
+
+
+def test_an_explanation_comes_from_its_session_when_it_is_opened_and_not_before(tmp_path):
+    shut = explained(tmp_path)
+    assert shut["fetched"] == ["data/page.json"]
+    assert "About 4 minutes to read" in shut["seen"] and "Read the explanation" in shut["seen"]
+    out = explained(tmp_path, [OPEN])
+    assert out["fetched"] == ["data/page.json", "data/sessions/S0002.json"]
+    html, seen = out.html("library-root"), out["seen"]
+    assert (
+        "HOOD <i>" in seen and "The case turns on it." in seen and "<strong>wheel</strong>" in html
+    )
+    assert "<h3" in html.split("Inside")[0][-40:]  # under the day's h2
+    assert "<img" not in html and "javascript:" not in html
+    web = ' target="_blank" rel="noopener noreferrer">'
+    assert 'href="https://example.org/b?a=1&amp;b=2"%sBOOK &lt;b&gt;</a>' % web in html
+    assert "BOOK <b>. GUILD. 2024. Expert opinion." in " ".join(seen.split())
+    assert "GUIDE. 2025." in seen and "BAD. X." in seen and "Sources" in seen
+    # shut and opened again it is not asked for a second time
+    again = explained(tmp_path, [OPEN, OPEN, OPEN])
+    assert again["fetched"] == out["fetched"] and "The case turns on it." in again["seen"]
+
+
+def test_an_explanation_is_marked_as_read_above_or_below_its_text(tmp_path):
+    for button in ("lib-done-0", "lib-read-0"):
+        out = explained(tmp_path, [OPEN, button], done=[])
+        assert out.seen("lib-done-0") == out.seen("lib-read-0") == "Read, undo"
+        assert kept(out) == {"S0002|under_the_hood|": 1} and "It is done." in out["seen"]
+        assert out["db"][DONE]["done"] == ["S0002|under_the_hood|"]
+        assert "The case turns on it." in out["seen"]  # it stays open
+        out = explained(tmp_path, [OPEN, button, button], done=[])
+        assert out.seen("lib-done-0") == out.seen("lib-read-0") == "Mark as read"
+        assert out["db"][DONE]["done"] == []
+
+
+@pytest.mark.parametrize("hood", [None, {}, {"title": "T", "text": ""}, "a text", []])
+def test_an_explanation_that_cannot_be_had_says_so(tmp_path, hood):
+    out = explained(tmp_path, [OPEN], hood=hood)
+    assert "This explanation could not be read." in out["seen"] and "Try again" in out["seen"]
+    assert marks(out) == ["Mark as read"]
+
+
+def test_an_explanation_without_a_connection_is_read_once_it_is_back(tmp_path):
+    steps = [{"files": "down"}, dict(OPEN, wait=12000)]
+    assert "could not be read" in explained(tmp_path, steps)["seen"]
+    steps += [{"files": "up"}, {"press": "Try again", "in": "#lib-note-0", "wait": 500}]
+    assert "The case turns on it." in explained(tmp_path, steps)["seen"]
 
 
 def test_an_open_note_and_the_focus_stay_when_an_entry_is_marked(tmp_path):
@@ -124,6 +196,7 @@ def test_an_open_note_and_the_focus_stay_when_an_entry_is_marked(tmp_path):
     steps = [{"click": "#lib-note-2 summary"}, {"click": "lib-done-0", "wait": 100}]
     out = lib(tmp_path, steps, entries, done=[])
     assert "How it works" in out["seen"] and out["focus"] == "lib-done-0"
+    assert out["fetched"] == ["data/page.json"]  # an older round's note has its text there
     assert "How it works" not in lib(tmp_path, steps[1:], entries, done=[])["seen"]
 
 

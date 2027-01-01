@@ -279,7 +279,6 @@ AUTHOR_ALWAYS = (
     "standards.md",
     "standards_region.md",
     "standards_kits.md",
-    "standards_kits_hood.md",  # on by default: the plan's `under_the_hood`
     "standards_kits_figures.md",  # on by default: the plan's `figures.on`
     "standards_cards.md",
     "standards_cards_writing.md",
@@ -449,18 +448,18 @@ COMPOSED_LOAD = (
     ),
     (
         "Round checker, claims first (one a round)",
-        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None),
-        29000,
+        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None, True),
+        29500,  # +500 (#930), and the two below: the Under the hood explanation is a part of its own
     ),
     (
         "Round checker with a tag list",
-        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}),
-        38250,
+        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}, True),
+        38750,
     ),
     (
         "Round checker, after the revision (no stem changed)",
-        lambda b, d: b.round_check_files(d, {"claims", "item"}, None),
-        23250,
+        lambda b, d: b.round_check_files(d, {"claims", "item"}, None, True),
+        23750,
     ),
 )
 

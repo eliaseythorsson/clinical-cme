@@ -96,10 +96,6 @@ the section each reading pointer names exists (rule 8, when the kit is beside th
 <!--if depth-->A list line that names a study for a kit's `deeper` block (rule 8) is checked like any other
 claim, from the paper's own abstract or full text: its population, comparison, primary result
 and the design feature the note relies on.<!--end-->
-<!--if hood-->A list line that names a kit's Under the hood note (`[Q2 hood]`, rule 8) is checked like any
-other claim: the mechanism as the note states it (how the test measures, how the dose or the
-breakpoint was derived), from a primary or reference source, and the practice its closing
-paragraph says follows from it, against rule 2.<!--end-->
 A list line that asks whether guidance on a point has changed since a date (a learner's
 position note, `standards_positions.md` rule 12) gets **changed** only for a change on that exact point
 published after that date, with the source and its date; otherwise **confirmed** (unchanged).

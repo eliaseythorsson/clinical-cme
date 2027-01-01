@@ -112,12 +112,12 @@ Economy 1, prepared and found together). `start` and `settings` print `figures`:
 "prepared", "round"}`, the plan carries the same for the author, and `usage` has `figures` as it
 takes effect. Turning it on or off changes what a kit holds (`prepared_round.md` §8).
 
-Under the hood (ADR 0017): the plan carries `under_the_hood`, true when the round's last kit is
-to hold an Under the hood note (`standards_kits_hood.md` rule 8). One function of the engine
-(`under_the_hood_this_round`, `cme_engine/usage.py`) decides it: true for every round except one with a basis question.
-A round whose author skips its basis question (the `none:` line of rule 14) has no basis question
-after all and expects the note too: the lint and the draft read the skip in `kit_questions.md`
-(`under_the_hood_expected`). A plan without the key (a round planned before the note) asks for none.
+Under the hood (ADR 0017): the plan carries `under_the_hood`, true when the round is to have an Under
+the hood explanation (`standards_concept.md`, rule 17). One function of the engine
+(`under_the_hood_this_round`, `cme_engine/usage.py`) decides it, when a round is prepared ahead: true in every one,
+with a basis question too, while the setting is on and the round is written claims first by helpers, since nobody
+reads the explanation after the checker. A round written at the session has none. A round prepared before there were explanations may
+hold a note in its last kit instead: it is played as it was written (`under_the_hood_expected`).
 
 The extras (issue #113): `config.flashcards`, `config.listening` (the podcast picks, above),
 `config.under_the_hood` and `config.basis_questions`, each true by default (also in a ledger that
@@ -138,8 +138,8 @@ with flashcards off, a page setting applied at that `save` included (a round pre
 keeps them sealed in its kit and they are never released; a warning gives the count), so `close`
 writes no Anki file; the deck and its reviews are left as they are. Flashcards are therefore
 content-neutral (`prepared_round.md` §8): a prepared round stands when they are turned off or on. With
-`under_the_hood` off the plan's `under_the_hood` is false in every round, and a basis question
-drawn then has `note_if_skipped: false` (no note even when the author skips it). With
+`under_the_hood` off the plan's `under_the_hood` is false in every round, and an explanation prepared before the
+learner turned it off stays sealed. With
 `basis_questions` off nothing is drawn and no item is marked `basis_candidate`; what is owed stays
 owed, and the next eligible round after they are turned on makes it up. `settings` and `init`
 print `extras`: `{"flashcards", "cards_per_round", "card_caps", "listening", "under_the_hood", "basis_questions"}`

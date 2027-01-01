@@ -2,7 +2,7 @@
 
 A round prepared claims first went back to its author for every sentence the item check found beyond its claims and for every claim its page did not bear out, wherever they stood: one overstated teaching sentence was enough. A second pass is a new author and a new checker. The last five recorded preparations before this used four helpers each and 761,000 to 961,000 tokens (#920), which fits an author, a checker and both again. The engine could already take such a sentence out of the kit, but only after the re-check (#423). And the checker who finds the sentence has the source open, while an author sent back must open it anew.
 
-Decided with the owner on 2026-12-27 (#920, part 2; #925). Amends ADR 0034.
+Decided with the owner on 2026-12-27 (#920, part 2; #925). Amends ADR 0034. Amended by #930: the Under the hood explanation (last point of the decision).
 
 ## Decision
 
@@ -18,7 +18,7 @@ Decided with the owner on 2026-12-27 (#920, part 2; #925). Amends ADR 0034.
 | A card beyond its claims, or on any other such claim | Held back, as before, and no more than that |
 | A stem that gives the answer away, a key too narrow, a key on evidence not signed | Shown to the examiner, as before |
 
-- **A doubt is the author's**: a fault in a block nobody can name, one whose sentence is not there as quoted, and one in a reveal or the Under the hood note, which are no teaching blocks. So is a claim its page does not bear out when it is cited in a line that is no block, key or card, and when it is the second source of what an answer or a dose rests on.
+- **A doubt is the author's**: a fault in a block nobody can name, one whose sentence is not there as quoted, and one in a reveal, which is no teaching block. So is a claim its page does not bear out when it is cited in a line that is no block, key or card, and when it is the second source of what an answer or a dose rests on.
 - **The same words are the same fault, in the whole round.** The checker names a sentence where he meets it. Where a key, a rubric, a model answer or the reasons against the other options say it too, in either part, word for word and on the same claims, that one is the author's; in another teaching block it is mended with the first, and a card that says it is held back. The text to present is not searched: an option there may be wrong on purpose.
 - **The checker narrows and never corrects.** His line holds the sentence again, in its order, with something left out: a word of rank or strength, or a whole part between commas or joining words. Nobody reads it after him, so the engine lets in only what it can hold against the sentence it replaces and the claims that one cites, by closed lists of words, and refuses where they cannot tell.
 - **A limit is never what is left out**: a figure, a condition, people, a maximum, another dose for some, how it is given, a `may`, a `not`, or whatever a claim it rests on holds. Of a sentence that limits a treatment only words of rank and strength may go, and so of one that the next sentence leans on; of a dose, besides those, only a reason (`as it is cheap`) or some of the people.
@@ -31,6 +31,7 @@ Decided with the owner on 2026-12-27 (#920, part 2; #925). Amends ADR 0034.
 - **What rests on a claim that goes back is left to the author with it**, so that the corrected dose is taught and not lost. After the re-check nothing goes back, and such a sentence is mended like the others.
 - **The examiner is told of every sentence that was changed or left in doubt**, above its block (`<!-- check: … -->`) and in the evidence file: the sentence as it was, the checker's note, what its claims say, or the page where one does not stand, and what to do. After a change he reads the block again: a sentence less, or half a one, can change what the rest says, so no line says that there is nothing to correct. One fault has one line: a claim's own is left out above a block where each sentence on it has its own. The usage record counts what was narrowed, taken out or held back as `settled`; `sent_back` holds only what sent the round back.
 - **What the author judged stays judged** (#924): a lab value in a paragraph where the engine mended a sentence is the call he saw, and one that the engine's evidence file only quotes is no second call.
+- **The Under the hood explanation is mended as a teaching block is, without an examiner behind it** (#930, ADR 0017). Nobody reads it after the checker and the learner gets it from his page, so three things differ. A sentence on any claim that was not confirmed on its page goes, not only on one whose page says otherwise. A sentence that may not be taken out, and any other finding, goes back to the author and not to the examiner; so does an explanation that the mending leaves under 500 words or broken. After the one revision a short one is kept, down to half that length, and the round goes without one that still has a fault. An explanation changed after the checker read it is read again.
 
 ## Consequences
 
@@ -40,7 +41,7 @@ Decided with the owner on 2026-12-27 (#920, part 2; #925). Amends ADR 0034.
 - A doubtful sentence on a limit stays in the block, and the examiner's correction of it is not read by a second. That is as the owner settled it for a block's only sentence (#920).
 - A wrong claim that only teaching cites, and that is on no dose or limit, is no longer corrected, so that round gives the claims bank nothing in its place. What its page says is shown to the examiner.
 - More goes back than the two kinds that #920 names. How much more, the record will show; `on_a_dose` in `mending.py` decides it.
-- The concept explanation (#930), and the rulings on a demand and on advice in teaching (#940, #941), take their decisions and their mending from the same module.
+- The Under the hood explanation (#930), and the rulings on a demand and on advice in teaching (#940, #941), take their decisions and their mending from the same module.
 
 ## Considered
 

@@ -32,7 +32,7 @@ the conversation, and the keys must be good enough for another clinician to grad
 ## 1. Read first
 
 <!--if apart-->1. `standards.md` (same folder as this file), all of it, with the parts kept in their own
-   files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8, with the two files it names when the plan has the note or figures) and `standards_cards.md`
+   files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8, with the file it names when the plan has figures) and `standards_cards.md`
    with `standards_cards_writing.md` (rule 13, the cards, and rule 15, no pure-recall MCQs): the numbered rules every item, key
    and kit must meet. This brief and `case_design.md` cite them as "rule N". Read these too,
    **only when the plan turns them on** (nothing in them applies otherwise):
@@ -40,6 +40,7 @@ the conversation, and the keys must be good enough for another clinician to grad
      false;
    - `standards_positions.md` (rule 12), when an item in the plan has `positions`;
    - `standards_basis.md` (rule 14, basis questions), when the plan has a `basis_question`;
+   - `standards_concept.md` (rule 17), when the plan's `under_the_hood` is true;
    - `standards_evidence.md` (rule 16, topic cards), when `cards.jsonl` is in the output folder
      (step 5);
    - `standards_cards_rewrite.md` (rule 13's rewrites), when the plan has `cards_rewrite`.
@@ -108,15 +109,11 @@ Planning notes:
   You name no episode and search for none: the episodes are matched after grading.<!--end-->
 <!--if figures-->- Unless the plan's `figures.on` is false, each kit also gets `## Figures` (§3, "The kits'
   `## Figures` section").<!--end-->
-<!--if hood-->- With the plan's `under_the_hood` true, the kit of the round's last part (`kit_case.md`, or
-  `kit_questions.md` without a case) gets `## Under the hood`: one note for the item whose
-  mechanism most changes a decision, or a `none:` line when none does, and its claims on the
-  verification list (rule 8). Choose that item once all the items are written.<!--end-->
+<!--if hood-->- With the plan's `under_the_hood` true, `sealed_concept.md`, written last: the round's Under the
+  hood explanation (rule 17, `standards_concept.md`).<!--end-->
 <!--if basis-->- With a `basis_question` in the plan, one item marked `basis_candidate` is written as a basis
   question, or the skip is recorded, as its `how` line says (rule 14). Choose the item before
-  writing the short questions; the round then has no `## Under the hood`, unless you skip the
-  basis question: then it has one as above (unless its `note_if_skipped` is false: the learner
-  turned the notes off).<!--end-->
+  writing the short questions.<!--end-->
 - Every vignette and stem is clearly different from `already_used` and
   `recent_cases_any_topic`: patient, setting, presentation, twist.
 <!--if keys_only-->- With `usage` in the plan and its `evidence` `keys` (the learner chose Economy usage), the
@@ -126,7 +123,7 @@ Planning notes:
 
 ## 2. Parts and order
 
-<!--if write !fast-->- `Parts: all` (the usual): all four files below.
+<!--if write !fast-->- `Parts: all` (the usual): all four files below<!--end--><!--if write hood-->, then `sealed_concept.md`<!--end--><!--if write !fast-->.
 - `Parts: questions+kit` (preparing ahead, issue #387): `sealed_questions.md` and
   `kit_questions.md`, then reply `done`; a checker starts on them while you write the case, which
   comes next as `Parts: case` (to you again, or to a new author who reads them first). Write them

@@ -139,7 +139,7 @@ def author_on(folder, plan, mode, claims):
         "figures": figures.get("on") is not False and not fast,
         "one_figure": figures.get("round") is not None,
         "basis": bool(plan.get("basis_question")),
-        "hood": bool(plan.get("under_the_hood") or plan.get("basis_question")) and not fast,
+        "hood": bool(plan.get("under_the_hood")) and claims and not fast,  # lint.concept_expected
         "cards": plan.get("cards_per_round") != 0 and not fast,
         "rewrite": bool(plan.get("cards_rewrite")) and not fast,
         "library": os.path.isfile(os.path.join(folder, "cards.jsonl")),
@@ -167,7 +167,7 @@ def author_files(on, mode):
         ("standards_region.md", mode != "headers"),
         ("standards_kits.md", True),
         ("standards_kits_claims.md", on["claims"] and on["kit"]),
-        ("standards_kits_hood.md", on["hood"]),
+        ("standards_concept.md", on["hood"]),
         ("standards_kits_figures.md", on["figures"]),
         ("evidence_depth.md", on["depth"] and on["kit"]),
         ("standards_listening.md", on["listening"]),
@@ -210,17 +210,19 @@ def author_brief_file(folder, parts, brief):
 # ---------------------------------------------------------------- the checkers
 
 
-def round_check_files(folder, steps, tags):
+def round_check_files(folder, steps, tags, hood=False):
     """The round checker's composed briefs: the blind solve's in one file, everything after it in
     another, which is opened only once every solver file is written (round_check.md, ADR 0034).
-    `steps`: the kinds of steps asked for (`solve`, `claims`, `item`). Cards of earlier rounds bring
-    their own reference, named in the helper's brief (turn.py's `with_card_readings`)."""
+    `steps`: the kinds of steps asked for (`solve`, `claims`, `item`); `hood`: the Under the hood explanation
+    is among the parts. Cards of earlier rounds bring their own reference, named in the helper's brief
+    (turn.py's `with_card_readings`)."""
     on = {
         "author": False,
         "examiner": False,
         "checker": True,
         "claims": True,
         "solve": "solve" in steps,
+        "hood": hood,
         "tags": bool(tags),
         "depth": True,
     }
@@ -267,7 +269,6 @@ def evidence_check_file(folder, sealed, kit, scope):
         on["cards"] = "<!-- card:" in text or "<!-- suggestion:" in text
         on["figures"] = "| must show:" in text or "\nvisual:" in text
         on["depth"] = bool(re.search(r"<!-- block: \S+ deeper", text))
-        on["hood"] = bool(re.search(r"<!-- block: \S+ hood", text))
     names = ["evidence_check.md", "checker_rules.md", "standards_region.md", "standards_kits.md"]
     names.append("standards_cards.md")  # rule 13 with cards, rule 15 for the MCQs in any case
     if on.get("figures"):

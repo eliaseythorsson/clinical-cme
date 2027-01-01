@@ -76,7 +76,7 @@ Setup takes about five minutes. Claude asks:
 - how much of your Claude usage rounds should take, **Full** or **Economy** (below);
 - what a round should contain, how long a session should be and how often you want one;
 - how soon topics should come back: **Wide** (the default), **Balanced** or **Focused**;
-- optional extras: flashcards, podcast picks, short "under the hood" notes.
+- optional extras: flashcards, podcast picks, and "under the hood": after each round, an explanation of how something behind it works.
 
 Every answer has a sensible default, and everything can be changed later just by asking. Claude
 then creates your private **Clinical CME** page, which holds your sessions, progress, reading

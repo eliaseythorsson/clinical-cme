@@ -14,7 +14,7 @@ import re
 import pytest
 
 from conftest import SKILL
-from examples import cme
+from examples import cme, concept_checked
 from second_reading import forms_of, reading_of, verdict_line, with_form
 from test_author_claims import cite
 from test_finish_prepare import Next
@@ -111,6 +111,7 @@ def checks(folder, verdicts=None, findings=None, solver=None):
             "item_check_%s.jsonl" % part,
             jsonl(found + [{"end": True, "findings": len(found)}]),
         )
+    concept_checked(folder, findings.get("concept") or ())
 
 
 def rechecked(folder, findings=None, verdicts=None, solver=None):
@@ -144,6 +145,7 @@ def rechecked(folder, findings=None, verdicts=None, solver=None):
             "item_check_%s.jsonl" % part,
             jsonl(found + [{"end": True, "findings": len(found)}]),
         )
+    concept_checked(folder, findings.get("concept") or (), again=True)
     return ran
 
 
@@ -614,7 +616,9 @@ def test_the_brief_says_which_kinds_send_the_round_back_as_the_engine_does():
     )
     m = re.search(r"the first (\w+) kinds, `(\w+)` or `(\w+)` sends", " ".join(brief.split()))
     named = set(bullets[: words[m.group(1)]]) | {m.group(2), m.group(3)}
-    assert named == set(cme.ITEM_SEND_BACK)
+    # and the one kind of the Under the hood explanation alone (#930), which says so itself
+    (own,) = re.findall(r"^- `(\w+)`:[^-]*it\s+goes back\.", section, re.M)
+    assert named | {own} == set(cme.ITEM_SEND_BACK) and own == "repeated_concept"
 
 
 def test_a_finding_of_a_kind_the_engine_does_not_know_is_kept_and_named(on):
@@ -1251,7 +1255,8 @@ def test_turn_prepare_sends_back_once_then_publishes_with_the_findings(tmp_path)
     assert o["phase"] == "prepare_revising"
     assert roles(o["next"]) == [("checker", True, None)]  # no new claim, same stems: items only
     brief = o["next"]["helpers"][0]["brief"]
-    assert "solve" not in brief and "claims " not in brief and brief.count("item (folder") == 2
+    # the questions, the case and the Under the hood explanation
+    assert "solve" not in brief and "claims " not in brief and brief.count("item (folder") == 3
     assert "not sent back again" in o["next"]["fix"][0]
     assert turn(w)["phase"] == "prepare_revising"  # not done yet: the same helpers again
     rechecked(w.p("next"))
@@ -1279,10 +1284,10 @@ def test_a_claim_added_in_the_revision_does_not_lose_the_checks_at_turn(tmp_path
     checks(w.p("next"), **FAULTS)
     assert turn(w)["phase"] == "prepare_revising"
     write(w.p("next"), "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), claim("qc3")]))
-    o = turn(w)  # the re-check, one checker: the claims of the questions (qc3), both items
+    o = turn(w)  # the re-check, one checker: the claims of the questions (qc3), every part's items
     assert roles(o["next"]) == [("checker", True, None)]
     brief = o["next"]["helpers"][0]["brief"]
-    assert "Part questions: claims" in brief and brief.count("item (folder") == 2
+    assert "Part questions: claims" in brief and brief.count("item (folder") == 3
     rechecked(w.p("next"))
     o = turn(w)  # finish-prepare --revised, with the three checks' files (never --no-evidence)
     result = o["next"]["result"]

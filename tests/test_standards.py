@@ -43,6 +43,7 @@ RULES = [
     "Basis questions",
     "No pure-recall MCQs",
     "Topic cards: the author writes from the card, the checker confirms its rows",
+    "The Under the hood explanation",
 ]
 
 
@@ -276,12 +277,20 @@ def test_the_kit_sections_of_the_rulebook_are_the_ones_the_lint_requires():
     # "Listening" is a section of both kits, required unless the plan has listening off (issue #50)
     assert "`## Q1`" in rule and "`## Listening`" in rule and cme.KIT_LISTENING == "Listening"
     assert "Listening" not in cme.KIT_CASE_SECTIONS and "slot: issue #50" not in rule
-    # "Under the hood" is the last kit's section, required when the plan asks for the note (#111)
-    assert "**Under the hood** (`## Under the hood`" in rule and cme.KIT_HOOD == "Under the hood"
-    hood = read(os.path.join(REFERENCES, "standards_kits_hood.md"))  # its own file (#486)
-    assert "`standards_kits_hood.md`" in rule and "**Under the hood** (`## Under the hood`" in hood
-    assert "`**How this changes what you do:**`" in hood and "At most 150 words" in hood
-    assert cme.HOOD_MAX_WORDS == 150 and cme.KIT_HOOD not in cme.KIT_CASE_SECTIONS
+    # what is under the hood is in no kit since #930: an explanation in a file of its own (rule 17)
+    assert cme.KIT_HOOD == "Under the hood" and cme.KIT_HOOD not in rule
+    assert cme.KIT_HOOD not in cme.KIT_CASE_SECTIONS
+
+
+def test_the_rule_of_the_explanation_says_what_the_lint_counts():
+    rule = flat(read(os.path.join(REFERENCES, "standards_concept.md")))
+    assert "`%s`" % cme.CONCEPT_FILE in rule and "`claims_concept.jsonl` (`hc1`, `hc2` …)" in rule
+    least, most = (f"{n:,}" for n in (cme.CONCEPT_MIN_WORDS, cme.CONCEPT_MAX_WORDS))
+    assert "**%s to %s words**" % (least, most) in rule and (least, most) == ("500", "1,000")
+    assert cme.CONCEPT_OPENING_MAX == 2 and "a first paragraph of one or two sentences" in rule
+    assert "`<!-- block: case %s -->`" % cme.BLOCK_CONCEPT in rule
+    assert "`**%s: <what it explains>**`" % cme.KIT_HOOD in rule
+    assert cme.CONCEPT_CLAIM_RE.match("hc12") and not cme.CONCEPT_CLAIM_RE.match("qc1")
 
 
 # ---------------------------------------------------------------- the lint: definite problems block

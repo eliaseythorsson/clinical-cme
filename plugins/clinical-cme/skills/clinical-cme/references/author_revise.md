@@ -7,11 +7,11 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
 - `Parts: headers`: the round is written and `cme.py finish-prepare` refused it for its key
   headers or its kits (the lint's blocking problems, `standards_lint.md`). The
   problems are listed in your prompt by file, key, field and kit section. Correct those
-  headers (rule 9), kit sections and prepared blocks (rule 8) and run the check of `author.md` §4 until it prints
+  headers (rule 9), kit sections and prepared blocks (rule 8), and `sealed_concept.md` (rule 17), and run the check of `author.md` §4 until it prints
   `"ok": true`. Change nothing else.
 - `Parts: revise`: the round is written and `cme.py finish-prepare` printed `"revise": true`:
-  a key is contradicted or an MCQ flagged pure recall, or the lint made a judgement call, or both; or the checker retried
-  claims it had not verified, and the kits are to take up what it confirmed. Change nothing
+  a key is contradicted or an MCQ flagged pure recall, or the lint made a judgement call, or both<!--if !claims-->; or the checker retried
+  claims it had not verified, and the kits are to take up what it confirmed<!--end-->. Change nothing
   but what these name, and leave the evidence files as they are: the round is stashed after
   your "done", whatever the lint still finds.
   - Read `evidence_questions.md` and `evidence_case.md` in the output folder, where they
@@ -51,3 +51,5 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
     (issue #423): the item check again, the claims you add or change against their pages, the
     solver if a stem changed. A teaching sentence still found beyond its claims is then narrowed, taken
     out or left to the examiner; a key's is shown to him. The round is not sent back again.<!--end-->
+<!--if hood-->  - **The Under the hood explanation** (rule 17): correct in `sealed_concept.md` what `evidence_concept.md` names;
+    one left short or broken is written out again; `repeated_concept`: another. Still at fault then, it is left out.<!--end-->

@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.16.0"
-PAGE_VERSION = "6.4.0"  # folio/index.html: <meta name="cme-page-version" content="6.2.1">
+PAGE_VERSION = "6.5.0"  # folio/index.html: <meta name="cme-page-version" content="6.2.1">
 
 DEFAULT_CONFIG = {
     # One mix for every round: one focused question and the case, about 35 minutes (what a new
@@ -76,7 +76,7 @@ DEFAULT_CONFIG = {
     "cards_per_round": 40,  # the most cards a round's items may get in all (rule 13, issue #203;
     # 40 since one fact, one blank, #664: a card is one blank, where a statement held up to six):
     # the author spreads them over the items, gap items first (card_caps); Economy's preset is lower
-    "under_the_hood": True,  # one Under the hood note per round (rule 8)
+    "under_the_hood": True,  # one Under the hood explanation in each round prepared ahead (rule 17)
     "basis_questions": True,  # about one round in five, a basis question (rule 14)
     "extras_set_at": None,  # when an extra was last set (setup, a chat, the page): see apply_prefs
     "usage": "full",  # how much of the learner's Claude usage rounds take (issue #93, ADR 0015):
