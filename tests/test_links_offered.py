@@ -255,6 +255,8 @@ def test_links_take_at_most_their_places_while_claims_wait_for_them():
     assert cme.limits_first("ab", {}, 8, 4, "vwxyz") == list("vwxyzab")
     assert cme.limits_first("abcdefgh", {}, 8, 4, "vwxyz") == list("vwxyabcd")
     assert cme.limits_first("ab", {"a": ["b"]}, 8, 4) == ["b", "a"]
+    # those on the thing itself have taken the places already
+    assert cme.limits_first("abcdefgh", linked, 8, 4, "vwxyz") == list("vwxyabcd")
 
 
 def test_a_demand_that_five_links_answer_still_gives_the_best_claim_that_its_words_found(w):
