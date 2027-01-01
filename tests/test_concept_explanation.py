@@ -208,7 +208,13 @@ def published(t):
     for folder, _, names in os.walk(t.p("publish")):
         for name in names:
             with open(os.path.join(folder, name), encoding="utf-8") as fh:
-                out[os.path.relpath(os.path.join(folder, name), t.p("publish"))] = fh.read()
+                text = fh.read()
+            if (
+                name == "prepared.json"
+            ):  # what is packed is letters by chance, three of which may be an id
+                doc = json.loads(text)
+                text = json.dumps({k: v for k, v in doc.items() if k not in ("payload", "claims")})
+            out[os.path.relpath(os.path.join(folder, name), t.p("publish"))] = text
     return out
 
 
