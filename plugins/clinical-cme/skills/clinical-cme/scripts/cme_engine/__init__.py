@@ -75,7 +75,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     usage: full or economy (issue #93, ADR 0015)
 #   readings.py
 #     two readings of a figure (#840)
-#     a sentence replaced or left out (ADR 0051)
+#     what a teaching sentence states (ADR 0051)
 #   bank_place.py
 #     the learner's own claims bank: its place (ADR 0044)
 #   claims_links.py

@@ -2,10 +2,10 @@
 """Issue #925 (spec #920, part 2; ADR 0051): which fault of a round prepared claims first goes back to
 its author, and which is mended without him. The checker, who has the source open, writes a narrower
 sentence in place of a teaching sentence that says more than its source, and the engine puts it in at
-the first check, takes the sentence out, or leaves it in where the rest would then say something else; the
+the first check, takes the sentence out, or leaves it in where neither is shown to be safe; the
 examiner is told each time. Only what bears on an answer, a dose or its limit starts a second
 pass. Each test plays the helpers by writing their files, runs `turn --prepare`, and reads what is
-printed, written and published. Widgets throughout, never guideline text."""
+printed, written and published. Widgets, and made-up sentences on drugs: never guideline text."""
 
 import json
 import os
@@ -24,6 +24,10 @@ from test_turn_prepare import roles, turn
 QUESTIONS, CASE = "kit_questions.md", "kit_case.md"
 FILES = (QUESTIONS, CASE, "sealed_questions.md", "sealed_case.md")
 KINDS = [k for k in cme.CLAIM_KINDS if k not in ("dose", "threshold")]
+# what the round's own claims say, a fact: only a block whose claims are on facts loses a sentence
+FACT = "Widgets hum when cold, and rust spreads."
+# what a block of the kit says before a test puts something there: of `item 1`, as `Q1` reads as a dose (`q1h`)
+FILLER = "SEALED prepared text for %s, as the learner will read it [%s]."
 
 
 # ---- the helpers' side
@@ -50,6 +54,11 @@ def put(w, block, body):
 def block_text(text, block):
     m = re.search(r"<!-- block: %s -->\n(.*?)\n?<!-- /block -->" % re.escape(block), text, re.S)
     return m.group(1) if m else None
+
+
+def fact(cid, statement=FACT, **fields):
+    """A claim that gives no advice: of a kind by which a change can be shown to be safe."""
+    return claim(cid, **dict({"kind": "mechanism", "statement": statement}, **fields))
 
 
 def add_claims(w, *more, part="questions"):
@@ -95,8 +104,12 @@ def cost(w):
 
 def written(tmp_path, *claims, **config):
     """A round as its author hands it in: each block and key rests on qc1 (the MCQ's model answer on
-    qc2, the case on cc1); `claims` are in his file, cited where a test puts them."""
+    qc2, the case on cc1), which all say FACT; `claims` are in his file, cited where a test puts them."""
     w = drafted(tmp_path, **config)
+    kit = read(w.p("next"), QUESTIONS)
+    write(w.p("next"), QUESTIONS, kit.replace("prepared text for Q", "prepared text for item "))
+    write(w.p("next"), "claims_questions.jsonl", jsonl([fact("qc1"), fact("qc2")]))
+    write(w.p("next"), "claims_case.jsonl", jsonl([fact("cc1")]))
     add_claims(w, *claims)
     return w
 
@@ -140,7 +153,6 @@ def goes_back(w, kinds, verdicts=None, findings=(), said=()):
 
 
 KEY = "Tune the widget by hand [qc1]."
-AS_READ = "as the learner will read it"
 NARROW = "Tune it [qc1]."  # offered with each: the engine takes it in a teaching block alone
 
 
@@ -149,13 +161,13 @@ NARROW = "Tune it [qc1]."  # offered with each: the engine takes it in a teachin
     "block, sentence",
     [
         ("Q1 model", KEY),  # a key's prose, which is named by the item's model answer
-        ("Q1 model", "SEALED prepared text for Q1 model, %s [qc1]." % AS_READ),  # a model answer
-        ("case model", "SEALED prepared text for case model, %s [cc1]." % AS_READ),
-        ("Q2 distractors", "SEALED prepared text for Q2 distractors, %s [qc1]." % AS_READ),
+        ("Q1 model", FILLER % ("item 1 model", "qc1")),  # a model answer
+        ("case model", FILLER % ("case model", "cc1")),
+        ("Q2 distractors", FILLER % ("item 2 distractors", "qc1")),
         ("Q1 rubric", "SEALED element: the decisive reason"),
         ("Q1 stem", "Example stem 1."),
         ("case results bank", "Example result: sodium 140 mmol/L."),
-        ("Q1 reveal", "SEALED prepared text for Q1 reveal, %s [qc1]." % AS_READ),
+        ("Q1 reveal", FILLER % ("item 1 reveal", "qc1")),
         ("case hood", "SEALED mechanism behind the decision of case [cc1]."),
         # a doubt is the author's: nobody can say what these are about
         (None, KEY),
@@ -186,7 +198,7 @@ def test_a_sentence_beyond_its_claims_that_decides_an_answer_goes_back(
 )
 def test_every_other_kind_that_went_back_still_does_wherever_it_is(tmp_path, kind, block):
     w = written(tmp_path)
-    one = finding(kind, block, "SEALED prepared text for %s, %s [qc1]." % (block, AS_READ), NARROW)
+    one = finding(kind, block, FILLER % (block.replace("Q", "item "), "qc1"), NARROW)
     goes_back(w, {kind: 1}, findings=[one], said=["**Status:** " + cme.ITEM_FINDINGS[kind][1]])
 
 
@@ -218,7 +230,7 @@ CITED_BY = {  # where a claim decides an answer
 @pytest.mark.parametrize("where", CITED_BY)
 @pytest.mark.parametrize("taught", [False, True])
 def test_a_wrong_claim_that_an_answer_rests_on_goes_back(tmp_path, verdict, where, taught):
-    w = written(tmp_path, claim("qc3", statement="Oil comes first."))
+    w = written(tmp_path, fact("qc3", "Oil comes first."))
     CITED_BY[where](w)
     if taught:  # in teaching as well: its sentence is his too, as the claim is
         put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil comes first [qc3].")
@@ -244,12 +256,39 @@ def test_a_wrong_claim_goes_back_for_the_key_of_the_other_part(tmp_path):
     goes_back(w, {"claim_changed": 1}, verdicts={"qc3": "changed"})
 
 
-def test_a_wrong_second_source_of_what_a_key_rests_on_goes_back(tmp_path):
-    """Two claims of one fact, of which the key cites one: it rests on both."""
-    two = [claim(c, statement="Oil comes first.", fact="oil") for c in ("qc3", "qc4")]
+@pytest.mark.parametrize("cited", [True, False])
+def test_a_wrong_second_source_of_what_a_key_rests_on_goes_back_when_it_is_cited(tmp_path, cited):
+    """Two claims of one fact, of which the key cites one: it rests on both, where the round says both. One that
+    nothing cites changes no word of the round, and starts nothing."""
+    two = [fact(c, "Oil comes first.", fact="oil") for c in ("qc3", "qc4")]
     w = written(tmp_path, *two)
     CITED_BY["a key"](w)
-    goes_back(w, {"claim_changed": 1}, verdicts={"qc4": "changed"})
+    if cited:
+        put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil comes first [qc4].")
+        goes_back(w, {"claim_changed": 1}, verdicts={"qc4": "changed"})
+    else:
+        assert kept(w, {"qc4": "changed"})["checks"]["claims"]["changed"] == 1
+
+
+@pytest.mark.parametrize("cited", [True, False])
+def test_a_planned_claim_that_nothing_cites_sends_nothing_back(tmp_path, cited):
+    """A claim of the bank that this round was to read again, under the `fact` of one that a key rests on."""
+    from test_claims_reread import bank_claim, with_rereads
+
+    w = written(tmp_path, claim("qc3", statement="Oil comes first.", fact="oil"))
+    turn(w)
+    with_rereads(w.p("next"), [bank_claim("ab-1", fact="oil")])
+    job = w.read_json("work.json")
+    job[cme.ENGINE_FILES]["claims_plan.json"] = cme.file_sha(w.p("next", "claims_plan.json"))
+    w.write("work.json", job)
+    CITED_BY["a key"](w)
+    if cited:
+        put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil comes first [ab-1].")
+    turn(w)
+    checker(w, {"ab-1": "changed"})
+    o = turn(w)
+    assert o["phase"] == ("prepare_revising" if cited else "prepared")
+    assert cost(w)["sent_back"] == ({"claim_changed": 1} if cited else {})
 
 
 CARD = """## Cards
@@ -298,16 +337,19 @@ def test_a_wrong_dose_or_threshold_goes_back_wherever_it_is_cited(tmp_path, kind
 
 
 def test_a_sentence_on_a_claim_that_goes_back_is_left_to_the_author_with_it(tmp_path):
-    """He corrects the dose and what cites it: taken out at once, the right dose would be lost."""
+    """He corrects the dose and what cites it: mended at once, the right dose would be lost."""
     w = written(tmp_path, claim("qc3", kind="dose", statement="Oil comes first, 5 mL."))
-    put(w, "Q1.1 teach", "Widgets hum [qc1]. Always give 5 mL of oil [qc3].")
+    body = "Widgets hum [qc1]. Always give 5 mL of oil [qc3]."
+    put(w, "Q1.1 teach", body)
     was, now = "Always give 5 mL of oil [qc3].", "Give 5 mL of oil [qc3]."
     one = finding("overstated", "Q1.1 teach", was, now)
     goes_back(w, {"claim_changed": 1, "overstated": 1}, {"qc3": "changed"}, [one])
-    # after his revision, which mended nothing, no wrong dose is left to teach from: the page has another
-    assert block_text(unpacked(w)["files"][QUESTIONS], "Q1.1 teach") == "Widgets hum [qc1]."
+    # after his revision, which mended nothing, it is no dose to narrow or to drop in silence: the page has
+    # another, and the examiner is told
+    assert block_text(unpacked(w)["files"][QUESTIONS], "Q1.1 teach") == body
     (line,) = above(w, "Q1.1 teach")
-    assert was in line and "the page: the page says widgets are tuned once a month" in line
+    assert was in line and "left in, as it may limit a treatment" in line
+    assert 'nothing of "5 mL" as it stands here; the page: the page says widgets are tuned' in line
 
 
 LIMITS = [  # what a claim says of a treatment, under a kind that is no dose's
@@ -341,38 +383,42 @@ def test_a_claim_whose_page_forbids_what_it_allows_goes_back(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "kind, statement, says",
+    "kind, statement, says, cut",
     [
-        ("recommendation", "Oil is given early.", "the page does not give a time for it"),
-        ("trial_result", "Oil reduced the dose of resin.", "the page says that it did not"),
-        ("epidemiology", "Oil is stopped by most owners.", "the page says by few"),
+        ("recommendation", "Oil is given early.", "the page does not give a time for it", 0),
+        ("trial_result", "Oil reduced the dose of resin.", "the page says that it did not", 1),
+        ("epidemiology", "Oil is stopped by most owners.", "the page says by few", 0),
     ],
 )
 def test_a_wrong_claim_on_no_limit_starts_nothing_and_its_page_is_shown(
-    tmp_path, kind, statement, says
+    tmp_path, kind, statement, says, cut
 ):
-    """What the engine cannot tell for a limit, the examiner is told of, with what the page says."""
+    """What the engine cannot tell for a limit, the examiner is told of, with what the page says. What may be advice
+    stays for him to correct, and a fact goes."""
     w = written(tmp_path, claim("qc3", kind=kind, statement=statement))
     put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil, they say, is for all [qc3]. Rust spreads [qc1].")
-    result = kept(w, {"qc3": "changed"}, says=says)
-    assert result["checks"]["cut"] == 1
+    assert kept(w, {"qc3": "changed"}, says=says)["checks"]["cut"] == cut
     (line,) = above(w, "Q1.1 teach")
-    assert line.startswith("<!-- check: taken out: ") and "the page: " + says in line
+    assert ("check: taken out: " if cut else "left in, as it may limit a treatment") in line
+    assert "the page: " + says in line
 
 
 def test_a_sentence_on_two_wrong_claims_is_left_to_the_author_if_one_of_them_is_his(tmp_path):
     w = written(
         tmp_path,
         claim("qc3", kind="dose", statement="Oil comes first, 5 mL."),
-        claim("qc4", statement="Oil comes early."),
+        fact("qc4", "Resin sets early."),
     )
-    put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil it first [qc3, qc4]. Oil it early [qc4].")
+    put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil it first [qc3, qc1].")
+    put(w, "Q1 decisive", "Widgets hum [qc1]. Oil it, as resin sets early [qc3, qc4].")
+    put(w, "Q2 teach", "Widgets hum [qc1]. Resin sets early [qc4].")
+    before = read(w.p("next"), QUESTIONS)
     turn(w)
     checker(w, {"qc3": "changed", "qc4": "changed"})
     assert turn(w)["phase"] == "prepare_revising"
-    assert cost(w)["sent_back"] == {"claim_changed": 1} and cost(w)["settled"] == 1
-    kit = read(w.p("next"), QUESTIONS)
-    assert block_text(kit, "Q1.1 teach") == "Widgets hum [qc1]. Oil it first [qc3, qc4]."
+    # nor does the sentence on the other claim go: what he mends may be on the same thing
+    assert cost(w)["sent_back"] == {"claim_changed": 1} and cost(w)["settled"] == 0
+    assert read(w.p("next"), QUESTIONS) == before
 
 
 ALSO_IN = {
@@ -505,10 +551,12 @@ def test_an_item_of_a_list_is_no_copy_of_the_same_word_in_another_list(tmp_path)
     put(w, "Q1.1 teach", lists[0])
     put(w, "Q1 decisive", lists[1])
     put(w, "Q1 model", "%s %s" % (KEY, lists[1]))
-    assert kept(w, findings=[finding("unsupported", "Q1.1 teach", "in rain [qc1]")])
+    result = kept(w, findings=[finding("unsupported", "Q1.1 teach", "in rain [qc1]")])
+    assert result["checks"]["findings"] == {"unsupported": 1}  # one, and for its lead-in it stays
     kit = unpacked(w)["files"][QUESTIONS]
-    assert block_text(kit, "Q1.1 teach") == "Oil helps:\n- in snow [qc1]"
-    assert block_text(kit, "Q1 decisive") == lists[1]
+    assert [block_text(kit, b) for b in ("Q1.1 teach", "Q1 decisive")] == list(lists)
+    assert "a heading or a lead-in brings it in" in above(w, "Q1.1 teach")[0]
+    assert above(w, "Q1 decisive") == above(w, "Q1 model") == []
 
 
 def test_the_same_words_in_the_text_to_present_are_no_fault(tmp_path):
@@ -572,7 +620,7 @@ def test_a_claim_changed_after_it_was_read_goes_back_to_be_read_again(tmp_path):
     w = written(tmp_path)
     turn(w)
     checker(w)
-    rows = [claim("qc1", statement="Widgets are tuned by night."), claim("qc2")]
+    rows = [claim("qc1", statement="Widgets are tuned by night."), fact("qc2")]
     write(w.p("next"), "claims_questions.jsonl", jsonl(rows))
     assert turn(w)["phase"] == "prepare_revising"
     assert cost(w)["sent_back"] == {"claim_unread": 1}
@@ -643,25 +691,26 @@ def test_a_teaching_sentence_is_narrowed_at_the_first_check(tmp_path, kind, bloc
 def test_a_wrong_claim_that_only_teaching_cites_takes_its_sentences_with_it(
     tmp_path, kind, verdict
 ):
-    """One the checker narrowed; the others, of which it said nothing, are taken out: none that rests
-    on the claim is left as it was. The card on it is not released."""
+    """One the checker narrowed; the others, of which it said nothing, are taken out, or stay for the examiner
+    when the claim is advice: none that rests on the claim is left in silence. The card on it is not released."""
     w = written(tmp_path, claim("qc3", kind=kind, statement="Oil cools and comes first."))
-    put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil always cools, and comes first [qc3].")
-    put(
-        w,
-        "Q1 decisive",
-        "Oil comes first [qc3]. Widgets hum [qc1].\n- Oil it, then tune it [qc1, qc3].",
-    )
+    put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil always cools [qc3].")
+    others = ("Oil comes first [qc3].", "- Oil it, then tune it [qc1, qc3].")
+    put(w, "Q1 decisive", "%s Widgets hum [qc1].\n%s" % others)
     add_card(w, "qc3")
-    one = finding(
-        "overstated", "Q1.1 teach", "Oil always cools, and comes first [qc3].", "Oil cools [qc3]."
-    )
+    one = finding("overstated", "Q1.1 teach", "Oil always cools [qc3].", "Oil cools [qc3].")
     result = kept(w, {"qc3": verdict}, [one])
     assert result["checks"]["claims"][verdict] == 1
-    assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (1, 2) and settled(w) == 3
+    cut = 0 if kind == "recommendation" else 2
+    assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (1, cut)
+    assert settled(w) == 1 + cut
     files = unpacked(w)["files"]
     assert block_text(files[QUESTIONS], "Q1.1 teach") == "Widgets hum [qc1]. Oil cools [qc3]."
-    assert block_text(files[QUESTIONS], "Q1 decisive").strip() == "Widgets hum [qc1]."
+    left = block_text(files[QUESTIONS], "Q1 decisive").strip()
+    assert left == ("Widgets hum [qc1]." if cut else "%s Widgets hum [qc1].\n%s" % others)
+    told_ = above(w, "Q1 decisive")
+    assert len(told_) == 2 and all(("taken out" if cut else "left in") in x for x in told_)
+    assert all("the page: the page says" in x for x in told_)
     counts = result["cards"]["evidence_questions.md"]
     assert (counts["cards"], counts["verified"], counts["dropped"]) == (1, 0, 1)
     assert re.search(r"^- widget/tuning/oil \| dropped \|", files["evidence_questions.md"], re.M)
@@ -671,7 +720,7 @@ def test_a_sentence_on_a_wrong_claim_stands_when_the_checker_says_the_page_bears
     """He repeats it as it is: the claim says too much, the sentence does not. Not one with a word of
     rank, which only a claim that stands can hold; and not where the claims stand, since then he has
     said both that the sentence says too much and that it does not."""
-    w = written(tmp_path, claim("qc3", statement="Oil is the main lubricant and comes first."))
+    w = written(tmp_path, fact("qc3", "Oil is the main lubricant and comes first."))
     lines_ = [
         "Widgets hum [qc1].",
         "Oil comes early [qc3].",
@@ -692,18 +741,21 @@ def test_a_sentence_on_a_wrong_claim_stands_when_the_checker_says_the_page_bears
 
 
 def test_a_sentence_keeps_its_words_without_the_claim_that_does_not_hold_it(tmp_path):
-    """`unsupported` is also a sentence with a claim too many. One that says more than its claims says
-    it still with fewer of them."""
-    w = written(tmp_path, claim("qc3", statement="Rust is brown."))
+    """`unsupported` is also a sentence with a claim too many. It stays, on fewer claims, and the examiner is told.
+    One that says more than its claims says it still with fewer of them."""
+    w = written(tmp_path, fact("qc3", "Oil is brown."))
     was = "Widgets are tuned by hand [qc1, qc3]."
     put(w, "Q1.1 teach", "Widgets hum [qc1]. " + was)
-    put(w, "Q1 decisive", "Widgets hum [qc1]. Rust spreads by hand [qc1, qc3].")
+    put(w, "Q1 decisive", "Widgets hum [qc1]. Resin spreads by hand [qc1, qc3].")
     result = kept(
         w,
         findings=[
             finding("unsupported", "Q1.1 teach", was, "Widgets are tuned by hand [qc1]."),
             finding(
-                "overstated", "Q1 decisive", "Rust spreads by hand.", "Rust spreads by hand [qc3]."
+                "overstated",
+                "Q1 decisive",
+                "Resin spreads by hand.",
+                "Resin spreads by hand [qc3].",
             ),
         ],
     )
@@ -711,6 +763,9 @@ def test_a_sentence_keeps_its_words_without_the_claim_that_does_not_hold_it(tmp_
     kit = unpacked(w)["files"][QUESTIONS]
     assert block_text(kit, "Q1.1 teach") == "Widgets hum [qc1]. Widgets are tuned by hand [qc1]."
     assert block_text(kit, "Q1 decisive") == "Widgets hum [qc1]."
+    (line,) = above(w, "Q1.1 teach")
+    assert line.startswith("<!-- check: narrowed: a sentence no cited claim holds")
+    assert was in line and "read it against what its claims say" in line
 
 
 def test_a_wrong_claim_only_a_card_or_nothing_cites_starts_nothing(tmp_path):
@@ -740,11 +795,11 @@ def test_what_was_only_shown_to_the_examiner_still_is(tmp_path, kind):
     assert "made up: what the claim holds" in shown(w)
 
 
-# ---- a narrowed sentence that is not let in
+# ---- a narrowed sentence: what is let in, and that nothing else is
 
 
 CLAIMS = (
-    claim("qc3", statement="Oil is the preferred lubricant, 5 mL twice daily, at most 20 mL."),
+    claim("qc3", statement="The preferred lubricant is oil, 5 mL twice daily, at most 20 mL."),
     claim("qc4", kind="epidemiology", statement="Oil is the main cause of slipping."),  # overstated
     claim("qc5", statement="Oil stops a squeak if the joint is not wet."),
     claim("qc6", statement="Oil eases rust in old widgets."),
@@ -755,8 +810,50 @@ CLAIMS = (
     claim("qc11", statement="Oil helps in rain, not in frost."),
     claim("qc12", statement="Oil is avoided in frost."),
     claim("qc13", statement="Oil helps children with asthma."),
+    fact("qc16", "Oil makes a widget slip."),
 )
-REFUSED = [  # (what the block says, what the checker would have it say): it is taken out
+LET_IN = [  # (what the block says, what the checker would have it say), on advice and doses too
+    # a word of certainty: of an order, after `is` or `should`, before the verb
+    ("Always give oil 10 mL daily [qc7].", "Give oil 10 mL daily [qc7]."),
+    ("If resin fails, always give oil [qc3].", "If resin fails, give oil [qc3]."),
+    ("Oil 10 mL daily is always given [qc7].", "Oil 10 mL daily is given [qc7]."),
+    ("In frost, oil should always be avoided [qc12].", "In frost, oil should be avoided [qc12]."),
+    ("Oil always gives a drop in pressure [qc3].", "Oil gives a drop in pressure [qc3]."),
+    ("Oil clearly helps [qc3].", "Oil helps [qc3]."),
+    ("Oil greatly improves a widget [qc3].", "Oil improves a widget [qc3]."),
+    ("Oil is highly effective in rust [qc6].", "Oil is effective in rust [qc6]."),
+    ("Oil is absolutely contraindicated in ice [qc12].", "Oil is contraindicated in ice [qc12]."),
+    ("Oil is always advised [qc3, qc4].", "Oil is advised. [qc3]"),
+    ("Oil is always applied [qc3].", "- Oil is applied\n[qc3]."),
+    # of rank, and `the` with it
+    ("Oil is by far the best drug in rust [qc3].", "Oil is a drug in rust [qc3]."),
+    ("Oil is the most important step in ice [qc3].", "Oil is an important step in ice [qc3]."),
+    ("Oil is the treatment of choice in rust [qc3].", "Oil is a treatment in rust [qc3]."),
+    ("Oil is the main cause of a slip [qc4].", "Oil is a cause of a slip [qc4]"),
+    ("Oil is the main cause of a skid [qc4].", "Oil is one of the causes of a skid [qc4]"),
+    ("The pivotal trial gave oil 10 mL daily [qc7].", "The trial gave oil 10 mL daily [qc7]."),
+    # everyone
+    ("Oil is given 10 mL daily in every patient [qc7].", "Oil is given 10 mL daily [qc7]."),
+    (
+        "Avoid oil in all patients with a cold arm [qc3].",
+        "Avoid oil in patients with a cold arm [qc3].",
+    ),
+    ("All patients with rust need oil [qc3].", "Patients with rust need oil [qc3]."),
+    # praise that is a clause of its own
+    (
+        "Give oil 5 mL twice daily, which is the best studied dose [qc3].",
+        "Give oil 5 mL twice daily [qc3].",
+    ),
+    # and of a fact, whose claim is no advice
+    ("The most common cause of a slip is oil [qc16].", "A common cause of a slip is oil [qc16]."),
+    ("Oil is the only reliable sign of a slip [qc16].", "Oil is a sign of a slip [qc16]."),
+    ("Oil always causes a slip [qc16].", "Oil can cause a slip [qc16]."),
+    ("Oil causes a fall [qc16].", "Oil may cause a fall [qc16]."),
+    ("A slip is always loud [qc16].", "A slip is usually loud [qc16]."),
+    ("Oil never helps [qc16].", "Oil rarely helps [qc16]."),
+]
+
+REFUSED = [  # (what the block says, what the checker would have it say)
     # a number, in digits and in words
     ("Oil is always used [qc3].", "Oil is used for 7 days [qc3]."),
     ("Oil always helps [qc3].", "Oil helps for seven days [qc3]."),
@@ -852,8 +949,7 @@ REFUSED = [  # (what the block says, what the checker would have it say): it is 
     ("Oil always helps a belt [qc10].", "Oil helps a belt in frost [qc10]."),
     ("Oil always helps a chain [qc11].", "Oil helps a chain in frost [qc11]."),
     ("Oil always helps a gear [qc12].", "Oil helps a gear in frost [qc12]."),
-]
-LEFT = [  # refused, and not taken out either: a sentence that limits a treatment stays, for the examiner
+    # of a sentence that limits a treatment
     ("Never give oil in winter [qc3].", "Give oil in winter with care [qc3]."),
     ("Oil is contraindicated in every frost [qc3].", "Oil is used in frost [qc3]."),
     ("Stop above 9 mL always [qc3].", "Stop at 9 mL [qc3]."),
@@ -871,299 +967,681 @@ LEFT = [  # refused, and not taken out either: a sentence that limits a treatmen
     ("Always give oil 10 mL daily after washing [qc7].", "Give oil 10 mL daily [qc7]."),
     ("Avoid oil, resin and glue always [qc3].", "Avoid oil and glue [qc3]."),
     ("Avoid oil in rain always [qc3].", "Avoid oil in rain sometimes [qc3]."),
-]
-TAKEN = [
-    (  # the first here with a dose: after another, a dose for some is a limit of it
+    # a part of it gone, which may be what limits it: only a claim that says just that could show it (below)
+    (
         "Give oil 10 mL daily to adults and children, always [qc7].",
         "Give oil 10 mL daily to adults [qc7].",
     ),
-    ("Oil is always handy [qc3].", "Oil is handy [qc3]."),
-    ("Oil is the only preferred lubricant [qc3].", "Oil is the preferred lubricant [qc3]."),
-    ("Oil is the main cause of a slip [qc4].", "Oil is a cause of a slip [qc4]"),
-    ("Oil is the main cause of a skid [qc4].", "Oil is one of the causes of a skid [qc4]"),
-    ("Oil is always advised [qc3, qc4].", "Oil is advised. [qc3]"),
-    ("Oil never clogs [qc3].", "Oil seldom clogs [qc3]."),
-    ("Oil is always applied [qc3].", "- Oil is applied\n[qc3]."),
-    ("Oil always gives a drop in pressure [qc3].", "Oil gives a drop in pressure [qc3]."),
-    (
-        "Oil always suits a tool, e.g. a spanner [qc3].",
-        "Oil suits some tools, e.g. a spanner [qc3].",
-    ),
-    ("Oil causes rust [qc3].", "Oil can cause rust [qc3]."),
-    ("Oil is always given to all widgets [qc6].", "Oil is given to widgets [qc6]."),
-    ("Oil is very effective in rust [qc6].", "Oil is effective in rust [qc6]."),
-    # a whole part of it left out
     ("Oil always eases rust, which is cheap [qc1].", "Oil eases rust [qc1]."),
     ("Oil always eases dust, cracks and noise [qc1].", "Oil eases dust [qc1]."),
     ("Resin is cheap and oil always eases cracks [qc1].", "Oil eases cracks [qc1]."),
     ("Oil works by binding water, so it always lasts [qc1].", "Oil works by binding water [qc1]."),
     ("Oil is used in rain and frost, clearly [qc1].", "Oil is used in rain [qc1]."),
-    # with a figure: a number of the patient's where no claim states one, and what stands after it
-    ("Rust always suits a widget of 62 years [qc1].", "Rust suits a widget of 62 years [qc1]."),
-    (
-        "Oil 5 mL twice daily always works, as it is so cheap [qc3].",
-        "Oil 5 mL twice daily works [qc3].",
-    ),
-    # a condition put back, in the words of a claim
-    ("Oil always stops a squeak [qc5].", "Oil stops a squeak if the joint is not wet [qc5]."),
-    ("Oil always helps rust [qc6].", "Oil helps rust in old widgets [qc6]."),
+    # a word in, of advice: a weaker verb, or a condition of its claim
+    ("Oil stops rust [qc3].", "Oil can stop rust [qc3]."),
+    ("Oil is avoided in ice [qc12].", "Oil is usually avoided in ice [qc12]."),
+    ("Oil always stops a hiss [qc5].", "Oil stops a hiss if the joint is not wet [qc5]."),
     ("Oil is a cure for rust [qc6].", "Oil eases rust in old widgets [qc6]."),
-    # a limit keeps what it has
-    ("Avoid oil in all frost [qc3].", "Avoid oil in frost [qc3]."),
+    # the patient's own number, which no claim has
+    ("Rust always suits a widget of 62 years [qc1].", "Rust suits a widget of 62 years [qc1]."),
 ]
 
 
-def listed(pairs):
-    return "Widgets hum [qc1].\n" + "\n".join("- " + was for was, _ in pairs)
+def listed(sentences):
+    """A block that doses oil, and then one sentence a line."""
+    return "Widgets hum [qc1]. Give oil 10 mL daily [qc7].\n" + "\n".join(
+        "- " + x for x in sentences
+    )
 
 
-def test_only_a_sentence_with_something_left_out_is_let_in(tmp_path):
-    """Every pair in one round, each a sentence of one of two long blocks."""
+def test_only_the_changes_of_the_closed_list_are_let_in(tmp_path):
+    """Every pair in one round, each a sentence of one of two long blocks. What is not let in stays as it was, since
+    a dose stands beside it, and the examiner has a line on each."""
     w = written(tmp_path, *CLAIMS)
-    pairs = TAKEN + REFUSED
-    put(w, "Q1 decisive", listed(pairs))
-    put(w, "Q1 deeper", listed(LEFT))
+    at = {"Q1 decisive": LET_IN, "Q1 deeper": REFUSED}
+    for block, pairs in at.items():
+        put(w, block, listed([was for was, _ in pairs]))
     turn(w)
-    found = [finding("overstated", "Q1 decisive", was, now) for was, now in pairs]
-    found += [finding("overstated", "Q1 deeper", was, now) for was, now in LEFT]
+    found = [finding("overstated", b, was, now) for b, pairs in at.items() for was, now in pairs]
     checker(w, {"qc4": "overstated"}, found)
     o = turn(w)
     assert o["phase"] == "prepared"
     kit = unpacked(w)["files"][QUESTIONS]
-    want = [now.replace(". [qc3]", " [qc3].").replace("\n", " ").lstrip("- ") for _, now in TAKEN]
+    want = [now.replace(". [qc3]", " [qc3].").replace("\n", " ").lstrip("- ") for _, now in LET_IN]
     want = [x if x.endswith(".") else x + "." for x in want]
-    left = block_text(kit, "Q1 decisive").split("\n")
-    assert left == ["Widgets hum [qc1]."] + ["- " + x for x in want]
-    assert block_text(kit, "Q1 deeper") == listed(LEFT)
+    assert block_text(kit, "Q1 decisive").split("\n") == listed(want).split("\n")
+    assert block_text(kit, "Q1 deeper") == listed([was for was, _ in REFUSED])
     checks = o["next"]["result"]["checks"]
-    assert (checks["narrowed"], checks["cut"]) == (len(TAKEN), len(REFUSED))
-    assert settled(w) == len(pairs) and checks["findings"] == {"overstated": len(LEFT)}
+    assert (checks["narrowed"], checks["cut"]) == (len(LET_IN), 0) and settled(w) == len(LET_IN)
+    assert checks["findings"] == {"overstated": len(REFUSED)}
     # the examiner is told of each sentence, never of a wording that was refused
-    text = shown(w)
-    for was, now in REFUSED + LEFT:
-        assert '"%s"' % was in text
+    text, lines_ = shown(w), above(w, "Q1 deeper")
+    for (was, now), line in zip(REFUSED, lines_):
+        assert '"%s"' % was in line and "left in, as it may limit a treatment: correct it" in line
         assert not isinstance(now, str) or now == was or now not in text.replace(was, "")
-    for (was, _), line in zip(LEFT, above(w, "Q1 deeper")):
-        assert '"%s"' % was in line and "left in, as it limits a treatment" in line
+    assert len(lines_) == len(REFUSED) and len(above(w, "Q1 decisive")) == len(LET_IN)
 
 
-REASONS = {  # (the sentence, the narrowed one), by why the engine refuses it; on qc14, where no claim is named
-    "part": [
-        # what goes says of what or when; or it stands after a no, and without it that says more
-        ("Always give oil 5 mL/kg ideal body weight", "Give oil 5 mL/kg body weight"),
-        ("Critical illness always calls for oil 10 mL", "Illness calls for oil 10 mL"),
-        ("Proven rust always calls for oil 10 mL", "Rust calls for oil 10 mL"),
-        ("Markedly raised noise always calls for oil 10 mL", "Raised noise calls for oil 10 mL"),
-        ("A clearly raised noise always calls for oil 10 mL", "A raised noise calls for oil 10 mL"),
-        (
-            "The noise is clearly raised: always give oil 10 mL",
-            "The noise is raised: give oil 10 mL",
-        ),
-        ("The noise is very loud: always give oil 10 mL", "The noise is loud: give oil 10 mL"),
-        ("The noise is very loud: always stop oil", "The noise is loud: stop oil"),
-        (
-            "The noise is the most severe: always give oil 10 mL",
-            "The noise is severe: give oil 10 mL",
-        ),
-        ("The most severe rust always calls for oil 10 mL", "Severe rust calls for oil 10 mL"),
-        ("The best dose is always oil 10 mL", "The dose is oil 10 mL"),
-        ("The safest way to give oil 10 mL is slowly", "A way to give oil 10 mL is slowly"),
-        ("The preferred way to give oil 10 mL is slowly", "A way to give oil 10 mL is slowly"),
-        ("Always give each arm oil 5 mL", "Give the arm oil 5 mL"),
-        ("Always give oil 10 mL if all signs are present", "Give oil 10 mL if signs are present"),
-        ("All signs must be present before oil 10 mL", "Signs must be present before oil 10 mL"),
-        ("Give oil 10 mL when resin always fails", "Give oil 10 mL when resin fails"),
-        ("Oil 10 mL is the only drug in rust", "Oil 10 mL is a drug in rust"),
-        ("Rust always spreads if every joint is wet", "Rust spreads if a joint is wet"),
-        ("Oil always helps in the leading causes of rust", "Oil helps in causes of rust"),
-        ("Oil is the least effective drug", "Oil is an effective drug"),
-        ("Oil is a second-line treatment", "Oil is a treatment"),
-        ("Essential tremor always responds to oil", "Tremor responds to oil"),
-        ("Oil is not the main cause of rust", "Oil is not a cause of rust"),
-        ("Oil is not clearly better", "Oil is not better"),
-        ("The main cause of rust is not oil", "A cause of rust is not oil"),
-        # no whole part of it
-        ("Oil always eases rust neatly, and cools", "Oil eases rust, and cools"),
-        ("Oil always eases rust and cools it well", "Oil eases rust and cools"),
-        # with a figure, or before one; or what follows it is then said of another
-        ("Oil always lasts, halves slips", "Oil lasts"),
-        ("Oil always helps and suits a smaller dose", "Oil helps"),
-        ("Oil stops 12 of 100 slips and always lasts 5 days", "Oil stops 12 of 100 slips"),
-        (
-            "Oil always cools, and resin hardens and stops 12 of 100 slips",
-            "Oil cools and stops 12 of 100 slips",
-        ),
-        ("Oil always cools, and resin hardens and lasts", "Oil cools and lasts"),
-        # how a dose is given, or what an order asks besides
-        ("Always give oil 10 mL as drops", "Give oil 10 mL"),
-        ("Always give oil 10 mL, which the nurse mixes", "Give oil 10 mL"),
-        ("Always give oil 10 mL, well shaken", "Give oil 10 mL"),
-        ("Always give oil 10 mL and shake it", "Give oil 10 mL"),
-        ("Always give oil early, well shaken", "Give oil early"),
-        ("Always give oil and resin", "Give oil"),
-        # a condition of the claim's or of its own
-        ("Oil is a cure for rust [qc6]", "Oil eases rust [qc6]"),
-        ("Oil eases rust in old widgets if warm [qc6]", "Oil eases rust in old widgets [qc6]"),
-    ],
-    "limit": [
-        ("Always give oil 10 mL, diluted", "Give oil 10 mL"),
-        ("Always give oil 10 mL as tolerated", "Give oil 10 mL"),
-        ("Always give oil 10 mL, which must be shaken", "Give oil 10 mL"),
-        ("Always start oil in rust and check the noise", "Start oil in rust"),
-        ("Oil always eases rust, by mouth", "Oil eases rust"),
-        ("Oil always eases rust, smokers' too", "Oil eases rust"),
-        ("Oil always eases rust, but not noise", "Oil eases rust"),
-        ("If dry, warm and clean, oil always eases rust", "If dry and clean, oil eases rust"),
-        ("Oil always eases dust and helps old widgets [qc6]", "Oil eases dust [qc6]"),
-    ],
-    "order": [  # in the second no word moves, but a comma: both would then wait for `if wet`
-        ("Oil eases dust and resin always eases noise", "Resin eases dust and oil eases noise"),
-        ("Always give oil 10 mL, or resin 5 mL if wet", "Give oil 10 mL or resin 5 mL, if wet"),
-    ],
-    "words": [
-        ("Oil 10 mL daily is the best treatment [qc15]", "Oil is given 10 mL daily [qc15]"),
-        ("Always start oil 10 mL", "Starting oil 10 mL"),
-        ("Oil is a cure [qc6]", "Oil must ease rust in old widgets [qc6]"),
-        ("Avoid oil in rain always", "Avoid oil in rain sometimes"),
-        ("Oil always helps a belt [qc10]", "Oil helps a belt in frost [qc10]"),
-        ("Oil always helps a chain [qc11]", "Oil helps a chain in frost [qc11]"),
-        ("Oil always helps a gear [qc12]", "Oil helps a gear in frost [qc12]"),
-    ],
-    "people": [("Oil always helps adults [qc13]", "Oil helps adults with asthma [qc13]")],
-    "figure": [
-        ("Oil is always given [qc15]", "Oil is given 10 mL daily [qc15]"),
-        ("Oil is always given weekly [qc15]", "Oil is given weekly [qc15]"),
-        ("Oil 100 mL daily is always given [qc15]", "Oil 100 mL daily is given [qc15]"),
-        ("Oil always stops 21 of 100 slips [qc9]", "Oil stops 21 of 100 slips [qc9]"),
-        ("Oil 6 mL always comes first [qc8]", "Oil 6 mL comes first [qc8]"),
-        ("Oil 10 mL is always given [qc15]", "Oil 10 mL is given [qc15]"),
-    ],
-    "against": [
-        ("Oil does not always help", "Oil does not help"),
-        ("Never give oil in winter", "Give oil in winter"),
-    ],
-}
-LET_IN = [
-    ("If wet, always give oil 10 mL", "If wet, give oil 10 mL"),
-    ("Give oil 10 mL in all widgets", "Give oil 10 mL in widgets"),
-    ("Oil 10 mL clearly helps", "Oil 10 mL helps"),
-    ("Clearly, oil 10 mL helps", "Oil 10 mL helps"),
-    ("Oil 10 mL is the best treatment", "Oil 10 mL is a treatment"),
-    ("Oil 10 mL helps, as it is so cheap", "Oil 10 mL helps"),
-    ("Oil 10 mL always helps adults and children", "Oil 10 mL helps adults"),
-    ("Oil stops 12 of 100 slips and always cools", "Oil stops 12 of 100 slips"),
-    ("Always give oil, not resin", "Give oil, not resin"),
-    ("Always give oil for rust and cracks", "Give oil for rust"),
-    ("Always give oil 10 mL for rust and cracks", "Give oil 10 mL for rust"),
-    ("The main cause of rust is water", "A cause of rust is water"),
-    ("The most common cause of rust is water", "A common cause of rust is water"),
-    ("Oil is the only drug in rust", "Oil is a drug in rust"),
-    ("Oil is the drug of choice", "Oil is a drug"),
-    ("Oil is a first-line treatment", "Oil is a treatment"),
-    ("Oils clearly reduce rust", "Oils reduce rust"),
-    ("Oil greatly reduces rust", "Oil reduces rust"),
-    ("Oil works mainly by binding water", "Oil works by binding water"),
-    ("Every widget slips", "A widget slips"),
-    ("Oil never clogs", "Oil seldom clogs"),
-    ("Oil always eases rust, which is cheap, and cools", "Oil eases rust, and cools"),
-    ("Oil always eases rust, cracks and noise", "Oil eases rust and noise"),
-    # a word that stands twice, read as the first or as the second
-    ("Oil always cools rust, and resin cools rust", "Oil cools rust"),
-    ("Oil always lasts and resin lasts", "Resin lasts"),
-    # what its claim says, in full and in its words
-    ("Oil is a cure for rust [qc6]", "Oil eases rust in old widgets [qc6]"),
+def judged(was, now, *claims, wrong=None, kind="overstated", **where):
+    """Why the engine refuses `now` for `was`, each on all of `claims` unless it names its own."""
+    ids = " [%s]." % ", ".join(c["id"] for c in claims)
+    was, now = (x if "[" in x else x + ids for x in (was, now))
+    return cme.narrowing_refused(was, now, {c["id"]: c for c in claims}, wrong, kind, **where)
+
+
+HOSTILE = [  # (the kind of its claim, the sentence, which its claim says too, a narrower one with another meaning)
+    # praise that is none, or stands in a condition, or under a no
+    ("dose", "Give oil 5 mL/kg ideal body weight", "Give oil 5 mL/kg body weight"),
+    ("dose", "The weight to use is the ideal body weight", "The weight to use is a body weight"),
+    ("dose", "The target is the best tolerated dose", "The target is a tolerated dose"),
+    ("dose", "The best dose is oil 10 mL", "The dose is oil 10 mL"),
+    ("dose", "The dose is much lower in frost", "The dose is lower in frost"),
+    ("dose", "The dose is much the same in frost", "The dose is the same in frost"),
+    ("dose", "Give markedly lower doses in frost", "Give lower doses in frost"),
+    ("dose", "Give clearly lower doses in frost", "Give lower doses in frost"),
+    ("dose", "Markedly increase the dose in frost", "Increase the dose in frost"),
+    ("dose", "In frost, greatly reduce the dose", "In frost, reduce the dose"),
+    ("dose", "In old widgets greatly reduce the dose", "In old widgets reduce the dose"),
+    (
+        "dose",
+        "Rust clearly spread to the arm gets oil 10 mL",
+        "Rust spread to the arm gets oil 10 mL",
+    ),
+    ("dose", "Give oil 10 mL if all signs are present", "Give oil 10 mL if signs are present"),
+    ("dose", "Give oil 10 mL when resin always fails", "Give oil 10 mL when resin fails"),
+    ("dose", "Widgets that always hum get oil 10 mL", "Widgets that hum get oil 10 mL"),
+    ("dose", "In case rust always shows, give oil 10 mL", "In case rust shows, give oil 10 mL"),
+    ("dose", "Should rust always need it, give oil 10 mL", "Should rust need it, give oil 10 mL"),
+    ("dose", "The noise is always loud: give oil 10 mL", "The noise is loud: give oil 10 mL"),
+    ("dose", "The noise is always loud, give oil 10 mL", "The noise is loud, give oil 10 mL"),
+    ("dose", "The noise is always loud – give oil 10 mL", "The noise is loud – give oil 10 mL"),
+    ("dose", "A clearly raised noise calls for oil 10 mL", "A raised noise calls for oil 10 mL"),
+    ("dose", "Markedly raised noise calls for oil 10 mL", "Raised noise calls for oil 10 mL"),
+    ("dose", "Give oil 10 mL to all adults", "Give oil 10 mL"),
+    ("dose", "Give oil 10 mL to all but three patients", "Give oil 10 mL to but three patients"),
+    ("dose", "The dose is set for each patient", "The dose is set"),
+    ("dose", "Use the dose which is the best studied", "Use the dose"),
+    ("recommendation", "Oil is not always needed", "Oil is not needed"),
+    ("recommendation", "Do not give oil in all patients", "Do not give oil"),
+    ("recommendation", "All patients do not need oil", "Patients do not need oil"),
+    ("recommendation", "Oil is never the best drug", "Oil is never a drug"),
+    ("recommendation", "The best drug is not oil", "A drug is not oil"),
+    ("recommendation", "Few patients always need oil", "Few patients need oil"),
+    ("recommendation", "Nearly all patients need oil", "Patients need oil"),
+    ("recommendation", "It is a mistake to always give oil", "It is a mistake to give oil"),
+    ("recommendation", "The mistake is always giving oil", "The mistake is giving oil"),
+    ("recommendation", "Avoid always giving oil", "Avoid giving oil"),
+    ("recommendation", "Myth: oil is always needed", "Myth: oil is needed"),
+    ("recommendation", "Critics deny oil always helps", "Critics deny oil helps"),
+    ("recommendation", "Oil is the only safe drug in frost", "Oil is a safe drug in frost"),
+    ("recommendation", "Oil is the second best drug in frost", "Oil is the best drug in frost"),
+    ("recommendation", "Oil is the least effective drug", "Oil is an effective drug"),
+    ("recommendation", "Always remember that a few need oil", "Remember that few need oil"),
+    # a hedge, a route, a time or a limit gone
+    ("recommendation", "Oil may always help in frost", "Oil helps in frost"),
+    ("recommendation", "Oil is mainly used in frost", "Oil is used in frost"),
+    ("recommendation", "Consider oil in frost", "Give oil in frost"),
+    ("recommendation", "Give oil slowly", "Give oil"),
+    ("recommendation", "Give oil by mouth", "Give oil"),
+    ("recommendation", "Give oil with resin", "Give oil"),
+    ("recommendation", "Give oil early", "Give oil"),
+    ("recommendation", "Kidney failure always rules oil out", "Kidney failure may rule oil out"),
+    # a limit made weaker, filed as a fact
+    ("mechanism", "Kidney failure always rules oil out", "Kidney failure may rule oil out"),
+    ("mechanism", "Pregnancy always precludes oil", "Pregnancy may preclude oil"),
+    ("mechanism", "Oil needs a dry joint", "Oil may need a dry joint"),
+    ("mechanism", "Oil never suits a child", "Oil rarely suits a child"),
+    ("mechanism", "Oil is for old widgets", "Oil is usually for old widgets"),
+    ("mechanism", "Oil is given with food", "Oil is usually given with food"),
+    ("mechanism", "Noise above 4 causes rust", "Noise above 4 can cause rust"),
+    ("trial_result", "Oil stops 12 of 100 slips", "Oil may stop 12 of 100 slips"),
+    ("recommendation", "Oil is always given before resin", "Oil is given after resin"),
+    ("recommendation", "Oil is always given before resin", "Resin is given before oil"),
+    # a fact turned round, made wider, or given another's condition
+    ("mechanism", "Oil replaces resin", "Oil is replaced by resin"),
+    ("mechanism", "Rust that spreads causes noise", "Rust that may spread causes noise"),
+    ("mechanism", "Oil causes rust", "Oil is caused by rust"),
+    ("mechanism", "Oil causes rust", "Oil may be caused by rust"),
+    ("mechanism", "Oil eases rust that always spreads", "Oil eases rust that may spread"),
+    ("mechanism", "Oil does not always ease rust", "Oil does ease rust"),
+    ("mechanism", "Oil probably eases rust", "Oil eases rust"),
+    ("mechanism", "Oil eases rust in mice", "Oil eases rust"),
+    ("mechanism", "Oil and resin together ease rust", "Oil eases rust"),
+    ("mechanism", "Shock is frost with an open joint", "Shock is frost"),
+    ("mechanism", "Virus A always spreads by food", "Virus spreads by food"),
+    ("mechanism", "Oil causes rust", "Oil clearly can cause rust"),
+    ("test_accuracy", "Fever and a stiff arm always suggest rust", "Fever suggests rust"),
+    ("test_accuracy", "Noise with heat and rust means frost", "Noise with heat means frost"),
+    ("test_accuracy", "A dry arm never rules out rust", "A dry arm rules out rust"),
+    ("test_accuracy", "The test is not very sensitive", "The test is not sensitive"),
+    ("epidemiology", "The most common cause of rust is frost", "The cause of rust is frost"),
+    ("epidemiology", "Frost is the main cause of rust", "Frost is the cause of rust"),
+    ("epidemiology", "An uncommon cause of rust is frost", "A common cause of rust is frost"),
+    (
+        "epidemiology",
+        "The second most common cause of it is frost",
+        "The most common cause of it is frost",
+    ),
+    ("trial_result", "Oil did not clearly lower deaths", "Oil did not lower deaths"),
+    ("trial_result", "Oil lowered slips more than resin", "Oil lowered slips"),
 ]
 
 
-def test_why_a_narrower_sentence_is_refused_and_which_are_not():
-    """Straight from the rule, each pair for one reason. A word of strength in one sentence is in another what a
-    dose turns on: `ideal body weight`, `a clearly raised level`."""
-    more = claim(
-        "qc14",
-        kind="dose",
-        statement="10 mL, 5 mL, 5 mL/kg ideal body weight; stops 12 of 100 slips",
+def test_no_narrower_sentence_with_another_meaning_is_let_in():
+    """Straight from the rule, each on a claim that says the sentence itself: only its wording is judged."""
+    let_in = [
+        (was, now)
+        for kind, was, now in HOSTILE
+        if judged(was, now, claim("qc3", kind=kind, statement=was)) is None
+    ]
+    assert let_in == []
+
+
+PROBES = [  # (the kind of its claim, a sentence, every narrower one that is let in)
+    (
+        "dose",
+        "Always give oil 5 mL into the arm in shock, and repeat it after 5 minutes if needed",
+        {"Give oil 5 mL into the arm in shock, and repeat it after 5 minutes if needed"},
+    ),
+    ("dose", "Oil is always given once a week, not daily", {"Oil is given once a week, not daily"}),
+    ("dose", "Give oil 2 g in fever and a stiff arm, but not in frost", set()),
+    ("dose", "Load with 300 mg, then give 75 mg daily", set()),
+    ("threshold", "Hold oil below 30 mL/min, and halve it below 50 mL/min", set()),
+    (
+        "recommendation",
+        "In all patients with frost, give resin instead of oil",
+        {"In patients with frost, give resin instead of oil"},
+    ),
+    ("recommendation", "Oil is never the best choice in a widget with a dry arm", set()),
+    (
+        "mechanism",
+        "Oil eases rust in old widgets if the joint is not wet",
+        {
+            "Oil %s eases rust in old widgets if the joint is not wet" % x
+            for x in ("often", "usually", "sometimes")
+        },
+    ),
+]
+WORDS_IN = (
+    "not never only may can could might often usually sometimes is by in with without if a the all best always"
+    " 10 mg daily children frost resin and or but stop half"
+)
+
+
+@pytest.mark.parametrize("kind, was, want", PROBES)
+def test_every_other_change_to_a_sentence_is_refused(kind, was, want):
+    """Each run of words left out, each of WORDS_IN put in or in place of a word or two, each two words changed
+    about: a dose, a limit and a fact change only as the closed list says, and these are all the ways."""
+    words, tried = was.split(), set()
+    places = range(len(words) + 1)
+    for i in places:
+        tried |= {(*words[:i], *words[j:]) for j in places[i + 1 :]}
+        tried |= {(*words[:i], w, *words[i + n :]) for w in WORDS_IN.split() for n in (0, 1, 2)}
+        for j in places[i + 1 : -1]:
+            tried.add((*words[:i], words[j], *words[i + 1 : j], words[i], *words[j + 1 :]))
+    tried = {" ".join(x)[:1].upper() + " ".join(x)[1:] for x in tried if x} - {was}
+    held = claim("qc3", kind=kind, statement=was)
+    frost = claim("qc4", kind=kind, statement="Resin harms children in frost.")
+    assert {now for now in tried if judged(was, now, held, frost) is None} == want
+
+
+REASONS = {  # (the sentence, the narrowed one, what its claims say), by why the engine refuses it
+    "form": [
+        ("Oil always helps", "Oil helps [qc3]. So does resin [qc3]", "Oil helps."),
+        ("Oil always helps", "**Oil helps**", "Oil helps."),
+    ],
+    "claims": [
+        ("Oil always helps [qc3]", "Oil helps [qc4]", "Oil helps."),
+        ("Oil always helps [qc3]", "Oil helps, see [1]", "Oil helps."),
+        ("Oil 5 mL is always enough [qc3]", "Oil 5 mL [qc3] is enough", "Oil 5 mL is enough."),
+    ],
+    "same": [("Oil helps", "**Oil** helps".replace("*", ""), "Oil helps.")],
+    "words": [
+        ("Oil always helps", "Oil helps in frost", "Oil helps in frost."),
+        ("Oil helps in frost", "Oil helps", "Oil helps."),
+    ],
+    "figure": [
+        # none, another, another unit or sign, as often as another, or of another drug
+        ("Oil 5 mg always helps", "Oil 5 mg helps", "Oil helps."),
+        ("Oil 5 mg always helps", "Oil 5 mg helps", "Oil 0.5 mg helps."),
+        ("Oil 5 mg always helps", "Oil 5 mg helps", "Oil 5 µg helps."),
+        ("Oil 5 mg always helps", "Oil 5 mg helps", "Oil helps at most 5 mg."),
+        ("Oil 5 mg daily always helps", "Oil 5 mg daily helps", "Oil 5 mg weekly helps."),
+        ("Oil 5 mg always helps", "Oil 5 mg helps", "Resin 5 mg is cheap."),
+        (
+            "Always give oil 75 mg and resin 300 mg",
+            "Give oil 75 mg and resin 300 mg",
+            "Oil is given 300 mg, resin 75 mg.",
+        ),
+        (
+            "Oil always stops 21 of 100 slips",
+            "Oil stops 21 of 100 slips",
+            "Oil stops 12 of 100 slips.",
+        ),
+        ("Oil is always given weekly", "Oil is given weekly", "Oil is given daily."),
+        # of another drug in a claim that names both, and two doses or amounts changed about
+        ("Always give resin 5 mg", "Give resin 5 mg", "Oil 5 mg is better than resin."),
+        (
+            "Always give oil 5 mg, or 10 mg in frost",
+            "Give oil 5 mg, or 10 mg in frost",
+            "Oil is given 10 mg, or 5 mg in frost.",
+        ),
+        (
+            "Children are always given 5 mg and adults 10 mg",
+            "Children are given 5 mg and adults 10 mg",
+            "Children are given 10 mg and adults 5 mg.",
+        ),
+        (
+            "Always give oil weekly and resin daily",
+            "Give oil weekly and resin daily",
+            "Oil is given daily and resin weekly.",
+        ),
+    ],
+    "rank": [("Oil is always the best drug", "Oil is the best drug", "Oil is a drug.")],
+}
+
+
+@pytest.mark.parametrize("why", REASONS)
+def test_why_a_narrower_sentence_is_refused(why):
+    """Each pair for one reason; the last is not one when the claim bears it out."""
+    for was, now, says in REASONS[why]:
+        assert judged(was, now, claim("qc3", statement=says)) == why, (was, now)
+    assert (
+        judged("Oil is always the best drug", "Oil is the best drug", fact("qc3", "Oil is best."))
+        is None
     )
-    claims = {
-        c["id"]: c for c in CLAIMS + (more, claim("qc15", statement="Oil is given 10 mL daily."))
+
+
+def test_no_figure_of_a_wrong_claim_itself_is_let_in():
+    """Nor by its own statement, which its page does not bear out."""
+    dosed = claim("qc3", statement="Oil is given 5 mg.")
+    pair = ("Oil 5 mg always helps", "Oil 5 mg helps")
+    assert judged(*pair, dosed) is None
+    assert judged(*pair, dosed, wrong={"qc3": {"verdict": "changed"}}) == "figure"
+
+
+def test_a_figure_stands_where_a_claim_gives_it_whole_and_of_the_same_drug():
+    """However the claim orders its words: no right dose is lost for that."""
+    for was, now, says in (
+        ("Always give oil 5 mg", "Give oil 5 mg", "In frost, oil 5 mg is the first step."),
+        ("Always give 5 mg of oil", "Give 5 mg of oil", "Oil 5 mg is given at once."),
+        (
+            "Oil is always given 5 mg daily",
+            "Oil is given 5 mg daily",
+            "Oil 5 mg is given once daily.",
+        ),
+        (
+            "Always load oil with 300 mg, then give 75 mg daily",
+            "Load oil with 300 mg, then give 75 mg daily",
+            "Oil is loaded with 300 mg and continued at 75 mg once daily, not with resin 5 mg.",
+        ),
+        (
+            "Always treat rust for 7 days",
+            "Treat rust for 7 days",
+            "A 7-day course is enough in rust.",
+        ),
+        (
+            "Always hold oil below 30 mL/min",
+            "Hold oil below 30 mL/min",
+            "Oil is stopped < 30 mL/min.",
+        ),
+    ):
+        assert judged(was, now, claim("qc3", kind="dose", statement=says)) is None, was
+
+
+REALISTIC = [  # (the kind of its claim, what that says, a teaching sentence, a good narrower one, is it let in)
+    (
+        "dose",
+        "In anaphylaxis, adrenaline 0.5 mg is given into the thigh at once.",
+        "Always give adrenaline 0.5 mg into the thigh in anaphylaxis.",
+        "Give adrenaline 0.5 mg into the thigh in anaphylaxis.",
+        True,
+    ),
+    (
+        "dose",
+        "Prednisolone 40 mg is given for 5 days in a flare of COPD.",
+        "Prednisolone 40 mg for 5 days is always enough in a flare of COPD.",
+        "Prednisolone 40 mg for 5 days is enough in a flare of COPD.",
+        True,
+    ),
+    (
+        "recommendation",
+        "Uncomplicated pyelonephritis is treated for 7 days with a fluoroquinolone.",
+        "Treat uncomplicated pyelonephritis for 7 days, which is the best studied course.",
+        "Treat uncomplicated pyelonephritis for 7 days.",
+        True,
+    ),
+    (
+        "mechanism",
+        "Naloxone given into a vein reverses the respiratory depression of opioids within 2 minutes.",
+        "Naloxone reverses the respiratory depression of opioids within 2 minutes in everyone.",
+        "Naloxone reverses the respiratory depression of opioids within 2 minutes.",
+        True,
+    ),
+    (
+        "recommendation",
+        "Vancomycin is infused slowly, as a fast infusion flushes the skin.",
+        "Vancomycin should be infused slowly in every patient.",
+        "Vancomycin should be infused slowly.",
+        True,
+    ),
+    (
+        "recommendation",
+        "ACE inhibitors are contraindicated with bilateral renal artery stenosis.",
+        "ACE inhibitors are contraindicated in all patients with bilateral renal artery stenosis.",
+        "ACE inhibitors are contraindicated in patients with bilateral renal artery stenosis.",
+        True,
+    ),
+    (
+        "recommendation",
+        "Aspirin is recommended soon after a transient ischaemic attack.",
+        "Aspirin is strongly recommended after a transient ischaemic attack.",
+        "Aspirin is recommended after a transient ischaemic attack.",
+        True,
+    ),
+    (
+        "recommendation",
+        "Potassium is checked within a week of starting spironolactone.",
+        "Potassium must always be checked within a week of starting spironolactone.",
+        "Potassium must be checked within a week of starting spironolactone.",
+        True,
+    ),
+    (
+        "recommendation",
+        "Magnesium is given in torsades de pointes, also when its level is normal.",
+        "Magnesium is the treatment of choice in torsades de pointes.",
+        "Magnesium is a treatment in torsades de pointes.",
+        True,
+    ),
+    (
+        "recommendation",
+        "Furosemide relieves the breathlessness of pulmonary oedema.",
+        "Furosemide is the first-line diuretic in pulmonary oedema.",
+        "Furosemide is a diuretic used in pulmonary oedema.",
+        False,
+    ),
+    (
+        "epidemiology",
+        "Smoking causes most cases of COPD.",
+        "Smoking is the only cause of COPD.",
+        "Smoking is the main cause of COPD.",
+        False,
+    ),
+    (
+        "epidemiology",
+        "Cancer is behind many cases of hypercalcaemia in hospital.",
+        "The most common cause of hypercalcaemia in hospital is cancer.",
+        "A common cause of hypercalcaemia in hospital is cancer.",
+        True,
+    ),
+    (
+        "test_accuracy",
+        "A normal D-dimer rules out pulmonary embolism when the clinical probability is low.",
+        "A normal D-dimer always rules out pulmonary embolism.",
+        "A normal D-dimer rules out pulmonary embolism when the clinical probability is low.",
+        True,
+    ),
+    (
+        "test_accuracy",
+        "Ultrasound finds nearly all gallstones in the gallbladder.",
+        "Ultrasound is extremely accurate for gallstones.",
+        "Ultrasound is accurate for gallstones.",
+        True,
+    ),
+    (
+        "test_accuracy",
+        "Troponin is raised in any injury of the heart muscle.",
+        "Troponin is the only marker that detects myocardial injury.",
+        "Troponin is a marker that detects myocardial injury.",
+        True,
+    ),
+    (
+        "test_accuracy",
+        "The D-dimer is raised in most people with pulmonary embolism.",
+        "The D-dimer is always raised in pulmonary embolism.",
+        "The D-dimer is usually raised in pulmonary embolism.",
+        True,
+    ),
+    (
+        "mechanism",
+        "Hyperkalaemia can cause peaked T waves, and the ECG may be normal too.",
+        "Hyperkalaemia always causes peaked T waves.",
+        "Hyperkalaemia can cause peaked T waves.",
+        True,
+    ),
+    (
+        "trial_result",
+        "Colchicine made recurrences of pericarditis fewer.",
+        "Colchicine always prevents recurrent pericarditis.",
+        "Colchicine may prevent recurrent pericarditis.",
+        True,
+    ),
+    (
+        "trial_result",
+        "Dexamethasone lowered deaths in pneumococcal but not in other bacterial meningitis.",
+        "Dexamethasone dramatically reduces mortality in bacterial meningitis.",
+        "Dexamethasone reduces mortality in pneumococcal meningitis.",
+        False,
+    ),
+    (
+        "trial_result",
+        "Dapagliflozin lowered admissions for heart failure by about a quarter.",
+        "Dapagliflozin clearly lowered admissions for heart failure.",
+        "Dapagliflozin lowered admissions for heart failure.",
+        False,
+    ),
+    (
+        "trial_result",
+        "SGLT2 inhibitors lower admissions for heart failure; deaths were no fewer.",
+        "SGLT2 inhibitors lower admissions for heart failure and deaths.",
+        "SGLT2 inhibitors lower admissions for heart failure.",
+        False,
+    ),
+    (
+        "mechanism",
+        "ACE inhibitors dilate the efferent arteriole.",
+        "ACE inhibitors dilate the efferent arteriole, which explains every rise in creatinine.",
+        "ACE inhibitors dilate the efferent arteriole.",
+        True,
+    ),
+    (
+        "trial_result",
+        "The trial took in people with an ejection fraction below 40%.",
+        "The pivotal trial took in people with an ejection fraction below 40%.",
+        "The trial took in people with an ejection fraction below 40%.",
+        True,
+    ),
+    (
+        "epidemiology",
+        "Lithium toxicity at normal levels is described, mostly after years of use.",
+        "Lithium toxicity never occurs at normal levels.",
+        "Lithium toxicity rarely occurs at normal levels.",
+        True,
+    ),
+    (
+        "trial_result",
+        "Early mobilisation shortened the stay after hip surgery.",
+        "Early mobilisation definitely shortens the stay after hip surgery.",
+        "Early mobilisation shortens the stay after hip surgery.",
+        True,
+    ),
+    (
+        "trial_result",
+        "Anticoagulation prevented more strokes than aspirin in atrial fibrillation.",
+        "Anticoagulation is far better than aspirin in atrial fibrillation.",
+        "Anticoagulation is better than aspirin in atrial fibrillation.",
+        True,
+    ),
+    (
+        "recommendation",
+        "An echocardiogram is done in new atrial fibrillation.",
+        "Every patient with new atrial fibrillation needs an echocardiogram.",
+        "Patients with new atrial fibrillation need an echocardiogram.",
+        False,
+    ),
+    (
+        "recommendation",
+        "Beta-blockers lower the risk of a first variceal bleed.",
+        "Beta-blockers prevent a first variceal bleed.",
+        "Beta-blockers lower the risk of a first variceal bleed.",
+        False,
+    ),
+    (
+        "trial_result",
+        "Steroids help most people with polymyalgia within a week.",
+        "Steroids help everyone with polymyalgia within a week.",
+        "Steroids help most people with polymyalgia within a week.",
+        False,
+    ),
+    (
+        "recommendation",
+        "Gastroscopy is done within 24 hours in upper gastrointestinal bleeding.",
+        "Gastroscopy within 24 hours is mandatory in upper gastrointestinal bleeding.",
+        "Gastroscopy is done within 24 hours in upper gastrointestinal bleeding.",
+        False,
+    ),
+]
+
+
+def test_how_many_good_narrowings_are_let_in():
+    """Thirty that a careful checker may write, made up. The closed list is short, and loses nine of them: a
+    sentence then stays for the examiner, and no dose changes. Another number is a change of what is taught."""
+    got = [
+        judged(was, now, claim("qc3", kind=kind, statement=says)) is None
+        for kind, says, was, now, _ in REALISTIC
+    ]
+    assert got == [let_in for *_, let_in in REALISTIC] and (sum(got), len(got)) == (21, 30)
+
+
+def test_a_fact_may_become_what_its_claim_says_word_for_word(tmp_path):
+    """Its whole statement, where nothing follows that may lean on the sentence, no treatment stands beside it,
+    and it is still on the same thing. Never half a statement, one of another claim, or one with a new figure."""
+    squeak = fact("qc5", "Oil stops a squeak if the joint is not wet.")
+    was, now = (
+        "Oil always stops a squeak [qc5].",
+        "Oil stops a squeak if the joint is not wet [qc5].",
+    )
+    at = {  # {the block: (what it says, whether it is let in)}
+        "Q1 decisive": ("Widgets hum [qc1]. " + was, True),
+        "Q1.1 teach": (was + " Widgets hum [qc1].", True),
+        "Q2 teach": ("- %s\n- Widgets hum [qc1]." % was, True),
+        "Q1 deeper": (was + " It is brown [qc5].", False),
+        "Q2 missed": ("Signs:\n- %s\n- Widgets hum [qc1]." % was, False),
+        # in the other kit, where one block gives a dose of it
+        "case.2 teach": ("Give oil 10 mL daily [qc7]. " + was, False),
+        "case differential": ("Widgets hum [qc1]. " + was, False),
     }
+    w = written(tmp_path, squeak, *[c for c in CLAIMS if c["id"] == "qc7"])
+    for block, (body, _) in at.items():
+        put(w, block, body)
+    kept(w, findings=[finding("overstated", b, was, now, item=b[:4].strip(" .1")) for b in at])
+    files = unpacked(w)["files"]
+    for block, (body, let_in) in at.items():
+        want = body.replace(was, now) if let_in else body
+        assert block_text(files[kit_of(block)], block) == want, block
+    for other, why in (
+        ("Oil stops a squeak if the joint is dry [qc5].", "words"),
+        ("Oil stops a squeak [qc5].", None),  # praise alone is gone
+        ("Resin sets [qc6].", "words"),  # not the sentence's thing
+    ):
+        claims_ = (squeak, fact("qc6", "Resin sets."))
+        assert judged("Oil always stops a squeak [qc5, qc6].", other, *claims_) == why
+    dosed = claim("qc5", kind="trial_result", statement="Oil stops 12 of 100 squeaks.")
+    assert judged("Oil always stops a squeak", "Oil stops 12 of 100 squeaks", dosed) == "figure"
 
-    def why(pair):
-        return cme.narrowing_refused(*(x if "[" in x else x + " [qc14]" for x in pair), claims)
 
-    for reason, pairs in REASONS.items():
-        assert [(p, why(p)) for p in pairs if why(p) != reason] == [], reason
-    assert [(p, why(p)) for p in LET_IN if why(p)] == []
-
-
-def test_a_figure_on_a_wrong_claim_stands_only_whole_where_its_page_or_another_claim_has_it(
-    tmp_path,
-):
-    """With its unit and how often. The first is repeated as it is, though the checker read another number
-    on the page. After the author's revision, when a wrong dose goes back no more."""
+def test_a_claim_that_was_not_confirmed_shows_nothing(tmp_path):
+    """Its page could not be read: its figure is no proof of the dose, and its kind none of a fact."""
     w = written(
         tmp_path,
-        claim("qc3", kind="trial_result", statement="Oil stops 12 of 100 slips."),
-        claim("qc4", statement="Oil lasts long."),
-        claim("qc5", kind="trial_result", statement="Oil lasts 8 days."),
+        claim("qc3", kind="dose", statement="Oil is given 10 mL daily."),
+        fact("qc4", "Oil lasts."),
+    )
+    dose, fact_ = "Always give oil 10 mL daily [qc3].", "Resin always helps [qc4]."
+    put(w, "Q1 decisive", "Widgets hum [qc1]. " + dose)
+    put(w, "Q1 deeper", "Widgets hum [qc1]. " + fact_)
+    found = [finding("overstated", "Q1 decisive", dose, "Give oil 10 mL daily [qc3].")]
+    found.append(finding("unsupported", "Q1 deeper", fact_))
+    result = kept(w, {"qc3": "unreachable", "qc4": "unreachable"}, found)
+    assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (0, 0)
+    line = next(x for x in above(w, "Q1 decisive") if "left in" in x)
+    assert 'nothing of "10 mL daily" as it stands here; "Oil is given 10 mL daily." (not' in line
+
+
+def test_no_figure_of_a_wrong_claims_page_is_let_in(tmp_path):
+    """The checker's words on a page are prose, which also says what the page does not give: a figure stands only on
+    another claim, one that stands. The first two are the same wrong dose, narrowed, and repeated as it is. After
+    the author's revision, when a wrong dose goes back no more."""
+    w = written(
+        tmp_path,
+        claim("qc3", kind="trial_result", statement="Adrenaline improves survival."),
+        claim("qc4", kind="trial_result", statement="Adrenaline lasts long."),
+        claim("qc5", kind="trial_result", statement="Adrenaline lasts 8 minutes."),
     )
     pairs = [  # (the sentence, what is offered for it, whether it is let in)
-        ("Oil stops 12 of 100 slips [qc3].", "Oil stops 12 of 100 slips [qc3].", False),
-        ("Oil was always tried on 100 widgets [qc3].", "Oil was tried on 100 widgets [qc3].", True),
-        ("Oil was always tried on 100 cogs [qc3].", "Oil was tried on 100 cogs [qc3].", False),
-        ("Oil 4 mL twice daily always did it [qc3].", "Oil 4 mL twice daily did it [qc3].", True),
-        ("Oil 4 mL daily always did it [qc3].", "Oil 4 mL daily did it [qc3].", False),
-        ("Oil 4 L twice daily always did it [qc3].", "Oil 4 L twice daily did it [qc3].", False),
-        ("Oil always lasts 8 days [qc3, qc5].", "Oil lasts 8 days [qc5].", True),
-        ("Oil always lasts 9 days [qc3, qc5].", "Oil lasts 9 days [qc5].", False),
+        (
+            "Adrenaline 5 mg always improves survival [qc3].",
+            "Adrenaline 5 mg improves survival [qc3].",
+            False,
+        ),
+        (
+            "Adrenaline 5 mg improves survival [qc3].",
+            "Adrenaline 5 mg improves survival [qc3].",
+            False,
+        ),
+        ("Adrenaline 0.5 mg always saves [qc3].", "Adrenaline 0.5 mg saves [qc3].", False),
+        ("Adrenaline 5 mg always lasts [qc4].", "Adrenaline 5 mg lasts [qc4].", False),
+        (
+            "Adrenaline always lasts 8 minutes [qc3, qc5].",
+            "Adrenaline lasts 8 minutes [qc5].",
+            True,
+        ),
+        (
+            "Adrenaline always lasts 9 minutes [qc3, qc5].",
+            "Adrenaline lasts 9 minutes [qc5].",
+            False,
+        ),
+        ("Adrenaline always acts [qc3].", "Adrenaline acts [qc3].", True),
+        ("Adrenaline acts fast [qc3].", "Adrenaline acts fast [qc3].", True),
     ]
-    put(w, "Q1 decisive", listed([(was, now) for was, now, _ in pairs]))
+    put(w, "Q1 decisive", "\n".join("- " + was for was, _, _ in pairs))
     turn(w)
     found = [finding("overstated", "Q1 decisive", was, now) for was, now, _ in pairs]
-    says = "it stopped 9 of 100 slips, was tried on 100 widgets, and was given as 4 mL twice daily"
-    checker(w, {"qc3": "changed"}, found, says=says)
+    checker(w, {"qc3": "changed"}, found, says="the page gives 0.5 mg, not 5 mg")
     assert turn(w)["phase"] == "prepared"
-    assert block_text(unpacked(w)["files"][QUESTIONS], "Q1 decisive") == "\n".join(
-        ["Widgets hum [qc1]."] + ["- " + now for _, now, let_in in pairs if let_in]
-    )
+    left = block_text(unpacked(w)["files"][QUESTIONS], "Q1 decisive").split("\n")
+    assert left == ["- " + (now if let_in else was) for was, now, let_in in pairs]
+    lines_ = above(w, "Q1 decisive")
+    for was in ("Adrenaline 5 mg always improves survival", "Adrenaline 5 mg improves survival"):
+        (line,) = (x for x in lines_ if '"%s [qc3]."' % was in x)
+        assert (
+            'its claims say: nothing of "5 mg" as it stands here; the page: the page gives 0.5'
+            in line
+        )
+        assert "left in, as it may limit a treatment: correct it here" in line
 
 
-def test_the_words_of_a_page_are_put_in_only_when_nothing_else_went(tmp_path):
-    """A qualifier put back is less; with more gone as well it is another fact, and nobody checks it. People
-    whom the page names may be named, as it names them."""
-    w = written(
-        tmp_path,
-        claim("qc3", statement="Oil always helps and cools."),
-        claim("qc4", statement="Oil always works."),
-    )
+def test_no_word_of_a_page_is_put_in(tmp_path):
+    """A qualifier that only the page of a wrong claim has: nobody checks it after him."""
+    w = written(tmp_path, fact("qc3", "Oil always helps and cools."))
     pairs = [
-        ("Oil always helps a cog [qc3].", "Oil helps a cog in old widgets [qc3].", True),
-        ("Oil always helps, and it cools [qc3].", "Oil helps in old widgets [qc3].", False),
-        ("Oil always helps, and cools [qc3].", "Oil helps [qc3].", True),
-        ("Oil works in new widgets [qc4].", "Oil works in old widgets [qc4].", False),
-        ("Oil always works a wheel [qc4].", "Oil works a wheel in adults [qc4].", True),
-        ("Oil always works a chain [qc4].", "Oil works a chain in children [qc4].", False),
+        ("Oil always helps a cog [qc3].", "Oil helps a cog in old widgets [qc3]."),
+        ("Oil always helps a wheel [qc3].", "Oil helps a wheel in adults [qc3]."),
     ]
-    put(w, "Q1 decisive", listed([(was, now) for was, now, _ in pairs]))
-    turn(w)
-    found = [finding("overstated", "Q1 decisive", was, now) for was, now, _ in pairs]
-    checker(
-        w,
-        {"qc3": "changed", "qc4": "overstated"},
-        found,
-        says="the page says so of old widgets, and of adults, not children",
-    )
-    assert turn(w)["phase"] == "prepared"
-    assert block_text(unpacked(w)["files"][QUESTIONS], "Q1 decisive") == "\n".join(
-        ["Widgets hum [qc1]."] + ["- " + now for _, now, let_in in pairs if let_in]
-    )
+    put(w, "Q1 decisive", listed([was for was, _ in pairs]).replace("[qc7]", "[qc1]"))
+    found = [finding("overstated", "Q1 decisive", was, now) for was, now in pairs]
+    kept(w, {"qc3": "changed"}, found, says="the page says so of old widgets, and of adults")
+    assert block_text(unpacked(w)["files"][QUESTIONS], "Q1 decisive") == listed(
+        [was for was, _ in pairs]
+    ).replace("[qc7]", "[qc1]")
 
 
 def test_a_sentence_with_no_narrower_one_is_taken_out(tmp_path):
     w = written(tmp_path)
-    was = "**The widget’s** arm never rattles – ever [qc1]."
+    was = "**The widget’s** arm always rattles – ever [qc1]."
     put(w, "Q1.1 teach", "Widgets hum [qc1]. %s\nSource: Handbook [qc1]" % was)
     # quoted without its emphasis, with another dash and apostrophe
-    quoted = "The widget's arm never rattles - ever."
+    quoted = "The widget's arm always rattles - ever."
     result = kept(w, findings=[finding("unsupported", "Q1.1 teach", quoted)])
     assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (0, 1)
     assert block_text(unpacked(w)["files"][QUESTIONS], "Q1.1 teach") == (
@@ -1172,7 +1650,7 @@ def test_a_sentence_with_no_narrower_one_is_taken_out(tmp_path):
 
 
 def test_a_line_that_names_a_source_goes_with_the_last_sentence_that_rests_on_it(tmp_path):
-    w = written(tmp_path, *[claim(c, statement="Oil comes first.") for c in ("qc3", "qc4", "qc5")])
+    w = written(tmp_path, *[fact(c, "Oil comes first.") for c in ("qc3", "qc4", "qc5")])
     put(
         w,
         "Q1.1 teach",
@@ -1195,7 +1673,7 @@ def test_a_line_that_names_a_source_goes_with_the_last_sentence_that_rests_on_it
 
 def test_a_teaching_block_is_never_narrowed_past_the_length_the_lint_allows(tmp_path):
     now = "Widgets hum where the bench is level and the room is cold enough for it [qc3]."
-    w = written(tmp_path, claim("qc3", statement=now.replace(" [qc3]", "")))
+    w = written(tmp_path, fact("qc3", now.replace(" [qc3]", "")))
     fill = " ".join(["quietly"] * 80)
     put(w, "Q1.1 teach", "Widgets hum %s [qc1]. Widgets always hum [qc3]." % fill)
     one = finding("overstated", "Q1.1 teach", "Widgets always hum.", now)
@@ -1209,62 +1687,40 @@ def test_a_teaching_block_is_never_narrowed_past_the_length_the_lint_allows(tmp_
     assert block_text(unpacked(w)["files"][QUESTIONS], "Q2 teach") == fill + now
 
 
-def test_a_row_of_a_table_is_one_sentence_and_each_figure_keeps_its_column(tmp_path):
+def test_a_row_of_a_table_stays_as_it_is(tmp_path):
+    """One cell may be the condition for the next, and the head says of each what it is: none is narrowed, and no row
+    is taken out. Each has its line for the examiner."""
     w = written(tmp_path)
-    head = "| Sign | Widget | Spanner |\n|---|---|---|\n"
-    rows = [
-        "| Hum | always loud | soft [cc1] |",
-        "| Heat | cold. Never warm | warm [cc1] |",
-        "| Oil | dry | wet [cc1] |",
-        "| Weight | always 4 g | always 9 g [cc1] |",
-        "| Rust | always red | brown [cc1] |",
-        "| Noise | always there | not there [cc1] |",
+    rows = [  # (a row, what is offered for it)
+        ("| The hum is always loud | oil [cc1] |", "| The hum is loud | oil [cc1] |"),
+        ("| Heat | cold. Never warm [cc1] |", "Seldom warm [cc1]"),  # for a cell
+        ("| Oil | dry [cc1] |", None),
+        ("| Rust | is always red, brown [cc1] |", "| Rust | is red [cc1] |"),
+        ("| Noise is always there | not [cc1] |", "| Noise is not | there [cc1] |"),
     ]
-    put(w, "case differential", head + "\n".join(rows))
-    result = kept(
-        w,
-        findings=[
-            finding("overstated", "case differential", rows[0], "| Hum | loud | soft [cc1] |"),
-            finding(
-                "unsupported", "case differential", "Never warm", "Seldom warm [cc1]"
-            ),  # a cell
-            finding("overstated", "case differential", rows[3], "| Weight | 9 g | 4 g [cc1] |"),
-            finding("overstated", "case differential", rows[4], "| Rust | red [cc1] |"),
-            finding(
-                "overstated", "case differential", rows[5], "| Noise | not there | there [cc1] |"
-            ),
-        ],
-    )
-    assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (1, 4)
-    assert block_text(unpacked(w)["files"][CASE], "case differential") == (
-        head + "| Hum | loud | soft [cc1] |\n| Oil | dry | wet [cc1] |"
-    )
+    body = "| Sign | Widget |\n|---|---|\n" + "\n".join(r for r, _ in rows)
+    put(w, "case differential", body)
+    found = [finding("overstated", "case differential", r, now) for r, now in rows]
+    found[1]["sentence"] = "Never warm"
+    result = kept(w, findings=found)
+    assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (0, 0)
+    assert block_text(unpacked(w)["files"][CASE], "case differential") == body
+    assert len(above(w, "case differential")) == len(rows)
 
 
 def test_a_sentence_that_stands_twice_in_its_block_is_mended_in_both_places(tmp_path):
     w = written(tmp_path)
-    put(
-        w,
-        "Q1.1 teach",
-        "Oil always helps [qc1]. Widgets hum [qc1]. Oil always helps [qc1].\n- Rust spreads [qc1].",
+    twice = (
+        "Oil always helps [qc1]. Widgets hum [qc1]. Oil always helps [qc1].\n- Rust spreads [qc1]."
     )
-    put(
-        w,
-        "Q1 decisive",
-        "Widgets hum [qc1]. Rust always spreads [qc1].\n- Rust always spreads [qc1].",
-    )
-    kept(
-        w,
-        findings=[
-            finding("overstated", "Q1.1 teach", "Oil always helps [qc1].", "Oil helps [qc1]."),
-            finding("overstated", "Q1 decisive", "Rust always spreads [qc1]."),
-        ],
-    )
+    put(w, "Q1.1 teach", twice)
+    put(w, "Q1 decisive", twice.replace("\n- ", " "))
+    one = "Oil always helps [qc1]."
+    found = [finding("overstated", "Q1.1 teach", one, "Oil helps [qc1].")]
+    kept(w, findings=found + [finding("overstated", "Q1 decisive", one)])
     kit = unpacked(w)["files"][QUESTIONS]
-    assert block_text(kit, "Q1.1 teach") == (
-        "Oil helps [qc1]. Widgets hum [qc1]. Oil helps [qc1].\n- Rust spreads [qc1]."
-    )
-    assert block_text(kit, "Q1 decisive") == "Widgets hum [qc1]."
+    assert block_text(kit, "Q1.1 teach") == twice.replace("always ", "")
+    assert block_text(kit, "Q1 decisive") == "Widgets hum [qc1]. Rust spreads [qc1]."
 
 
 def test_a_cell_that_two_rows_hold_names_no_sentence_and_goes_back(tmp_path):
@@ -1276,175 +1732,285 @@ def test_a_cell_that_two_rows_hold_names_no_sentence_and_goes_back(tmp_path):
     )
 
 
-# ---- a sentence that may not go in silence
+# ---- a sentence taken out, or left in for the examiner
+
+
+LOST = [  # (the block, the sentence in it that no claim holds). Each of these went, and the dose left was of another
+    # drug, or without its limit (#925, second review)
+    (
+        "Aspirin works [qc3]. Clopidogrel always works best [qc4]. Load with 300 mg, then 75 mg daily [qc5].",
+        "Clopidogrel always works best [qc4].",
+    ),
+    (
+        "Aspirin works [qc3]. Prasugrel always works best [qc4]. People under 50 kg get 15 mg [qc5].",
+        "Prasugrel always works best [qc4].",
+    ),
+    (
+        "Aspirin works [qc3]. Ertapenem always works best [qc4]. Renal failure calls for 250 mg [qc5].",
+        "Ertapenem always works best [qc4].",
+    ),
+    (
+        "Aspirin works [qc3]. Vancomycin always works best [qc4]. Infuse over 60 minutes [qc5].",
+        "Vancomycin always works best [qc4].",
+    ),
+    (
+        "Give methotrexate 15 mg [qc3]. Methotrexate is given once a week, not daily [qc4].",
+        "Methotrexate is given once a week, not daily [qc4].",
+    ),
+    (
+        "Give gentamicin 5 mg/kg [qc3]. Kidney function decides the dose [qc4].",
+        "Kidney function decides the dose [qc4].",
+    ),
+    (
+        "Give lithium 300 mg twice daily [qc3]. Lithium is not for people with kidney failure [qc4].",
+        "Lithium is not for people with kidney failure [qc4].",
+    ),
+    (
+        "Give enalapril 5 mg daily [qc3]. Pregnant women get methyldopa instead [qc4].",
+        "Pregnant women get methyldopa instead [qc4].",
+    ),
+    # and one that no word tells for a limit, also beside a treatment without its dose
+    (
+        "Treat rust with oil [qc3]. Kidney failure rules it out [qc4].",
+        "Kidney failure rules it out [qc4].",
+    ),
+    (
+        "Give metformin 500 mg twice daily [qc3]. Kidney failure rules it out [qc4].",
+        "Kidney failure rules it out [qc4].",
+    ),
+]
+
+
+@pytest.mark.parametrize("kind", ["recommendation", "mechanism", "trial_result"])
+def test_a_dose_keeps_its_drug_and_its_limit(tmp_path, kind):
+    """However the claims are filed, and whatever words the sentence has: beside a dose, none is taken out."""
+    assert len(LOST) == len(TEACHING)
+    w = written(
+        tmp_path, *[claim(c, kind=kind, statement="Oil helps.") for c in ("qc3", "qc4", "qc5")]
+    )
+    at = list(zip(TEACHING, LOST))
+    for block, (body, _) in at:
+        put(w, block, body)
+    result = kept(w, findings=[finding("unsupported", block, x) for block, (_, x) in at])
+    assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (0, 0) and settled(w) == 0
+    assert result["checks"]["findings"] == {"unsupported": len(LOST)}
+    files = unpacked(w)["files"]
+    for block, (body, faulty) in at:
+        assert block_text(files[kit_of(block)], block) == body
+        (line,) = above(w, block)
+        assert line.startswith("<!-- check: a sentence no cited claim holds") and faulty in line
+        assert "left in, as it may limit a treatment: correct it here" in line
+
+
+def test_the_confirmed_wrong_meanings_are_not_let_in(tmp_path):
+    """Each was: an indication of one sign in place of two, a drug in the place of the other, and a condition lent from
+    a claim that warns of harm in it (#925, second review)."""
+    w = written(
+        tmp_path,
+        claim(
+            "qc3", kind="dose", statement="Ceftriaxone 2 g is given in fever and neck stiffness."
+        ),
+        claim("qc4", statement="Atropine is given in bradycardia and hypotension."),
+        fact("qc5", "Apixaban replaces warfarin."),
+        fact("qc6", "Gout causes joint pain."),
+        claim("qc7", statement="ACE inhibitors lower blood pressure."),
+        fact("qc8", "ACE inhibitors harm the child in pregnancy."),
+    )
+    pairs = [
+        (
+            "Always give ceftriaxone 2 g in fever and neck stiffness [qc3].",
+            "Give ceftriaxone 2 g in fever [qc3].",
+        ),
+        ("Ceftriaxone 2 g in fever and neck stiffness [qc3].", "Ceftriaxone 2 g in fever [qc3]."),
+        (
+            "Atropine always helps in bradycardia and hypotension [qc4].",
+            "Atropine helps in bradycardia [qc4].",
+        ),
+        ("Apixaban always replaces warfarin [qc5].", "Apixaban is replaced by warfarin [qc5]."),
+        ("Gout always causes joint pain [qc6].", "Gout is caused by joint pain [qc6]."),
+        (
+            "ACE inhibitors always lower blood pressure [qc7, qc8].",
+            "ACE inhibitors lower blood pressure in pregnancy [qc7, qc8].",
+        ),
+        (
+            "ACE inhibitors always ease the heart [qc8].",
+            "ACE inhibitors ease the heart in pregnancy [qc8].",
+        ),
+    ]
+    body = "Widgets hum [qc1]. Give oil 5 mg [qc3].\n" + "\n".join("- " + was for was, _ in pairs)
+    put(w, "Q1 decisive", body)
+    result = kept(w, findings=[finding("overstated", "Q1 decisive", *pair) for pair in pairs])
+    assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (0, 0)
+    assert block_text(unpacked(w)["files"][QUESTIONS], "Q1 decisive") == body
+    lines_ = above(w, "Q1 decisive")
+    assert len(lines_) == len(pairs) and all("left in, as" in x for x in lines_)
 
 
 FAULTY = "Resin always helps [qc1]."
-HANGS = [  # (the block, the sentence in it that no claim holds, why it stays)
-    (
-        "Give oil 10 mL daily [qc1]. %s It is contraindicated in frost [qc1]." % FAULTY,
-        FAULTY,
-        "leans",
-    ),
-    ("Give oil 10 mL daily [qc1]. %s Give 5 mL twice daily [qc1]." % FAULTY, FAULTY, "leans"),
+HANGS = [  # (a block on facts, the sentence in it that no claim holds, why it stays)
+    ("Widgets hum [qc1]. %s It is brown [qc1]." % FAULTY, FAULTY, "leans"),
     ("Widgets hum [qc1]. %s But oil does too [qc1]." % FAULTY, FAULTY, "leans"),
-    ("Widgets hum [qc1]. %s However, oil does too [qc1]." % FAULTY, FAULTY, "leans"),
+    ("Widgets hum [qc1]. %s However, rust spreads [qc1]." % FAULTY, FAULTY, "leans"),
     ("Widgets hum [qc1]. %s This is common [qc1]." % FAULTY, FAULTY, "leans"),
     ("Widgets hum [qc1]. %s **They** hum [qc1]." % FAULTY, FAULTY, "leans"),
-    ("Widgets hum [qc1].\n- %s\n- In rain, use it with care [qc1]." % FAULTY, FAULTY, "leans"),
+    ("Widgets hum [qc1].\n- %s\n- In rain, it rattles [qc1]." % FAULTY, FAULTY, "leans"),
     ("Widgets hum [qc1]. %s\n\nThe effect fades in frost [qc1]." % FAULTY, FAULTY, "leans"),
     (
-        "Resin always helps in these [qc1]:\n- frost\n- rain",
-        "Resin always helps in these [qc1]:",
+        "Widgets hum [qc1]. %s Rust spreads." % FAULTY,
+        FAULTY,
         "leans",
+    ),  # on no claim: nothing shows it
+    (
+        "Resin always helps in these [qc1]:\n- frost [qc1]\n- rain [qc1]",
+        "Resin always helps in these [qc1]:",
+        "list",
+    ),
+    (
+        "Resin has its signs [qc1].\n- frost [qc1]\n- rain [qc1]",
+        "Resin has its signs [qc1].",
+        "list",
     ),
     (
         "Widgets hum [qc1].\n\n| Resin | [qc1] |\n|---|---|\n| rust | spreads |",
         "| Resin | [qc1] |",
-        "leans",
-    ),
-    ("Give oil 10 mL daily [qc1]. In frost, halve it [qc1].", "In frost, halve it [qc1].", "limit"),
-    (
-        "Oil helps [qc1]. Avoid oil in frost [qc1]. Rust spreads [qc1].",
-        "Avoid oil in frost [qc1].",
-        "limit",
-    ),
-    (
-        "Widgets hum [qc1]. Oil is given only if dry [qc1].",
-        "Oil is given only if dry [qc1].",
-        "limit",
-    ),
-    (
-        "Give oil 10 mL daily [qc1]. In frost, 5 mL daily [qc1].",
-        "In frost, 5 mL daily [qc1].",
-        "limit",
-    ),
-    (
-        "Oil helps in rain [qc1]. But in frost it fails [qc1].",
-        "But in frost it fails [qc1].",
-        "limit",
-    ),
-    ("Do not oil it in:\n- frost [qc1]\n- rain [qc1]\n\nWidgets hum [qc1].", "rain [qc1]", "limit"),
-    ("### Contraindications\n- Frost [qc1].\n- Rain [qc1].", "Rain [qc1].", "limit"),
-    (  # without one of them more would get it
-        "Give oil once all of these are met:\n- rust always spreads [qc1]\n- the arm is cold [qc1]",
-        "rust always spreads [qc1]",
-        "limit",
-    ),
-    (
-        "Widgets hum [qc1].\nSigns of rust:\n- %s\n\nOil is cheap [qc1]." % FAULTY,
-        FAULTY,
         "list",
     ),
-    ("Widgets hum [qc1].\nWhat decides it:\n%s\n\nOil is cheap [qc1]." % FAULTY, FAULTY, "list"),
-    ("Widgets hum [qc1]. Why resin? %s" % FAULTY, FAULTY, "list"),
-    ("Widgets hum [qc1].\n### Resin\n%s\n### Oil\nOil is cheap [qc1]." % FAULTY, FAULTY, "list"),
-    ("Widgets hum [qc1].\n**Resin**\n%s" % FAULTY, FAULTY, "list"),
+    ("Oil helps in rain [qc1]. But not in frost [qc1].", "But not in frost [qc1].", "limit"),
+    ("Widgets hum [qc1]. Resin never helps [qc1].", "Resin never helps [qc1].", "limit"),
+    ("Widgets hum [qc1]. Frost sets the dose [qc1].", "Frost sets the dose [qc1].", "limit"),
+    ("Avoid oil in frost [qc1]. %s" % FAULTY, FAULTY, "limit"),
+    ("Oil is given in frost [qc1]. %s" % FAULTY, FAULTY, "limit"),
     (
-        "Widgets hum [qc1].\n\n| Sign | Use |\n|---|---|\n| Resin helps | [qc1] |",
+        "Widgets hum [qc1]. Oil them [qc1].\n- Check the noise [qc1].\n- %s" % FAULTY,
+        FAULTY,
+        "limit",
+    ),
+    ("Widgets hum above 4 [qc1]. %s" % FAULTY, FAULTY, "limit"),
+    ("Widgets hum for 3 days [qc1]. %s" % FAULTY, FAULTY, "limit"),
+    ("Widgets hum half the night [qc1]. %s" % FAULTY, FAULTY, "limit"),
+    ("Where it fails:\n- frost [qc1]\n- rain [qc1]\n\nWidgets hum [qc1].", "rain [qc1]", "list"),
+    ("### Contraindications\n- Frost [qc1].\n- Rain [qc1].", "Rain [qc1].", "limit"),
+    ("### Signs\n- Frost [qc1].\n- Rain [qc1].", "Rain [qc1].", "list"),
+    ("It is so once all of these are met:\n- rust [qc1]\n- heat [qc1]", "rust [qc1]", "list"),
+    ("Widgets hum [qc1].\nWhat decides it:\n%s\n\nRust spreads [qc1]." % FAULTY, FAULTY, "list"),
+    ("Widgets hum [qc1]. Why resin? %s" % FAULTY, FAULTY, "list"),
+    ("Widgets hum [qc1].\n### Resin\n%s\n### Rust\nRust spreads [qc1]." % FAULTY, FAULTY, "list"),
+    ("Widgets hum [qc1].\n**Resin**\n%s Rust spreads [qc1]." % FAULTY, FAULTY, "list"),
+    (
+        "Widgets hum [qc1].\n\n| Sign | Seen |\n|---|---|\n| Resin helps | [qc1] |\n| Rust | red [qc1] |",
         "Resin helps",
         "list",
     ),
+    ("Two signs decide it [qc1]. Rust spreads [qc1].", "Two signs decide it [qc1].", "list"),
     ("Two things decide it:\n- %s\n- Rust spreads [qc1]." % FAULTY, FAULTY, "list"),
     ("Two signs decide it. %s Rust spreads [qc1]." % FAULTY, FAULTY, "list"),
     ("### Rust\nSigns of it:\n- %s\nSource: Handbook [qc1]" % FAULTY, FAULTY, "all"),
 ]
 GOES = [  # and what stands without it
+    ("Widgets hum [qc1]. %s" % FAULTY, "Widgets hum [qc1]."),
     (
-        "Widgets hum [qc1]. %s Oil is cheap [qc1]." % FAULTY,
-        "Widgets hum [qc1]. Oil is cheap [qc1].",
+        "Widgets hum [qc1]. %s Rust spreads [qc1]." % FAULTY,
+        "Widgets hum [qc1]. Rust spreads [qc1].",
     ),
     (
         "%s Widgets hum when their arm is cold [qc1]." % FAULTY,
         "Widgets hum when their arm is cold [qc1].",
     ),
-    ("%s This patient has a widget [qc1]." % FAULTY, "This patient has a widget [qc1]."),
     (
-        "Widgets hum [qc1]. %s\n### This is the dose\nOil helps [qc1]." % FAULTY,
-        "Widgets hum [qc1].\n### This is the dose\nOil helps [qc1].",
+        "Widgets hum [qc1].\n- %s\n- Rust spreads [qc1]." % FAULTY,
+        "Widgets hum [qc1].\n- Rust spreads [qc1].",
     ),
-    ("Signs:\n- %s\n- Rust spreads [qc1]." % FAULTY, "Signs:\n- Rust spreads [qc1]."),
-    ("Signs:\n- Rust spreads [qc1].\n- %s" % FAULTY, "Signs:\n- Rust spreads [qc1]."),
-    ("### Resin\n%s Widgets hum [qc1]." % FAULTY, "### Resin\nWidgets hum [qc1]."),
-    ("What decides it:\n%s Rust spreads [qc1]." % FAULTY, "What decides it:\nRust spreads [qc1]."),
+    ("- Widgets hum [qc1].\n- %s" % FAULTY, "- Widgets hum [qc1]."),
+    (
+        "### Rust\nWidgets hum [qc1]. %s\n### This\nIt spreads [qc1]." % FAULTY,
+        "### Rust\nWidgets hum [qc1].\n### This\nIt spreads [qc1].",
+    ),
 ]
 
 
-@pytest.mark.parametrize("cases", [HANGS[:9], HANGS[9:18], HANGS[18:]])
-def test_a_sentence_that_something_hangs_on_stays_and_the_examiner_is_told(tmp_path, cases):
-    """Without it the rest would say something else, or a dose lose its limit: `it` is another drug, a lead-in
-    brings in nothing, one of two things is left. It stays as it was, with what its claims say above it."""
+def test_a_sentence_that_something_may_hang_on_stays_and_the_examiner_is_told(tmp_path):
+    """Without it the rest could say something else: `it` is another thing, a lead-in brings in nothing, one of two
+    things is left, a limit is lost. It stays as it was, with what its claims say above it."""
+    facts = {"qc1": fact("qc1")}
+    assert [(b, x) for b, x, why in HANGS if cme.hangs_on(b, x, facts) != why] == []
+    assert [
+        b for b, x, _ in HANGS + [(b, FAULTY, 0) for b, _ in GOES] if not cme.hangs_on(b, x)
+    ] == []
     w = written(tmp_path)
-    at = list(zip(TEACHING, cases))
-    for block, (body, _, _) in at:
+    reasons = {why: (body, x) for body, x, why in HANGS}
+    at = list(zip(TEACHING, sorted(reasons.items())))
+    for block, (_, (body, _)) in at:
         put(w, block, body)
-    result = kept(w, findings=[finding("unsupported", block, x) for block, (_, x, _) in at])
+    result = kept(w, findings=[finding("unsupported", block, x) for block, (_, (_, x)) in at])
     assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (0, 0) and settled(w) == 0
-    assert result["checks"]["findings"] == {"unsupported": len(cases)}
+    assert set(reasons) == set(cme.LEFT_WHY) and result["checks"]["findings"] == {"unsupported": 4}
     files = unpacked(w)["files"]
-    for block, (body, faulty, why) in at:
+    for block, (why, (body, faulty)) in at:
         assert block_text(files[kit_of(block)], block) == body
         (line,) = above(w, block)
         assert line.startswith("<!-- check: a sentence no cited claim holds")
         assert '"%s"' % faulty.replace("|", "/") in line  # a table's bars, in a comment
-        assert 'its claims say: "Widgets are tuned by hand."' in line
+        assert 'its claims say: "%s"' % FACT in line
         assert "left in, as %s: correct it here" % cme.LEFT_WHY[why] in line
 
 
-LEANS = """It is contraindicated in frost.
+def test_a_sentence_that_nothing_hangs_on_goes(tmp_path):
+    w = written(tmp_path)
+    at = list(zip(TEACHING, GOES))
+    for block, (body, _) in at:
+        put(w, block, body)
+    result = kept(w, findings=[finding("unsupported", block, FAULTY) for block, _ in at])
+    assert result["checks"]["cut"] == len(GOES)
+    files = unpacked(w)["files"]
+    for block, (_, left) in at:
+        assert block_text(files[kit_of(block)], block) == left
+        assert above(w, block)[0].startswith("<!-- check: taken out: ")
+
+
+LEANS = """It is red.
 **They** hum.
-But in frost it fails.
 The effect fades in frost.
-The dose is halved in frost.
-A lower dose is used in frost.
-Frost halves the dose.
-Clearly, it is avoided in frost.
-In frost, though, oil helps.
-Oil, however, is avoided in frost.
-Oil does too.
+Clearly, it is cheap.
 Rust follows from this.
-In rain, use it with care.
-Same for resin.
-Not in frost.
-Only if dry.
-Works within an hour.
+Same for oil.
+Works fast.
 Side effects: rust.
-Avoid in frost.
-Contraindicated in frost.
-Give 5 mL daily.
-In frost, give 5 mL.
-In frost, 5 mL daily.
-5 mL if wet.
-Halve in frost.
-Stop at 9 mL.
-Maximum 20 mL.
-Start early.
-Children need less.
-Rarely needed in frost.""".splitlines()
+Breaks in frost.
+Binds water.
+Oil does too.
+Both are cheap.
+Heat makes it worse.""".splitlines()
 STANDS_ALONE = """Oil is cheap.
 Widgets hum when their arm is cold.
-This patient has a widget.
 The effect of oil fades.
 The risk of rust is highest in frost.
-Avoid oil in frost.
-Oil is contraindicated in frost.
-Give oil 10 mL daily.
-In frost, oil 5 mL is enough.
-In frost, halve oil.
-Start oil early.
-Children need half as much oil.
-A lower dose of oil is used in frost.
+In frost, oil sets.
 Rust is common in the old.
 Side effects of oil are rare.
-in rain
-frost""".splitlines()
+HARBOUR-2 tested oil.""".splitlines()
 
 
-def test_which_sentences_lean_on_the_one_before_them():
-    """One that points back, or names nothing itself: with the sentence before it gone, it speaks of the one
-    before that."""
-    assert [x for x in LEANS if not cme.text_leans(x)] == []
-    assert [x for x in STANDS_ALONE if cme.text_leans(x)] == []
+def test_which_sentences_are_shown_to_lean_on_nothing_before_them():
+    """By what its claim says: the next sentence names that itself, and the claim nothing that only the sentence
+    before it does."""
+
+    def hangs(after, says):
+        body = "Widgets hum [qc1]. %s %s [qc2]." % (FAULTY, after.rstrip("."))
+        return cme.hangs_on(body, FAULTY, {"qc1": fact("qc1"), "qc2": fact("qc2", says)})
+
+    on_resin = "Resin works, breaks, binds water, and has side effects in frost and heat."
+    assert [x for x in LEANS if hangs(x, on_resin) != "leans"] == []
+    assert [x for x in STANDS_ALONE if hangs(x, x)] == []
+    assert (
+        hangs("Oil is cheap.", "Oil is cheaper than resin.") == "leans"
+    )  # which it may have left out
+    assert hangs("Oil is cheap.", "Resin is dear, and oil is cheap.") == "leans"
+    assert hangs("Heat is bad.", "Glue thins in heat.") == "leans"  # of what, it does not say
+    # and a later one too, past one that stands alone
+    body = "Widgets hum [qc1]. %s Oil is cheap [qc2]. Glue sets [qc3]." % FAULTY
+    for says, why in (("Glue sets.", None), ("Glue and resin set.", "leans")):
+        claims_ = [fact("qc1"), fact("qc2", "Oil is cheap."), fact("qc3", says)]
+        assert cme.hangs_on(body, FAULTY, {c["id"]: c for c in claims_}) == why
 
 
 LIMIT = """Oil is contraindicated in frost.
@@ -1476,12 +2042,14 @@ Old widgets need less oil.""".splitlines()
 LIMIT_OF_A_DOSE = """In frost, 5 mL daily.
 In frost, oil 5 mL is enough.
 Children take 5 mL.
-Children take oil 5 mL daily.
 The old take 5 mL.
 Frost: 5 mL daily.
 5 mL is enough.
 Half in frost.
-Less in frost.""".splitlines()
+Less in frost.
+Children are another matter.
+Frost changes everything.
+Ask about frost.""".splitlines()
 NO_LIMIT = """Oil always helps.
 Oil lowers the risk of rust.
 Oil halves slips.
@@ -1495,92 +2063,101 @@ Resin 5 mL daily helps.
 Oil lasts 8 days.""".splitlines()
 
 
-def test_which_sentences_limit_a_treatment():
-    """By themselves, or with a dose or a fact before them that they change."""
-    dose = "Give oil 10 mL daily."
+def test_which_claims_limit_a_treatment_in_words():
+    """For who mends a wrong one. What the words miss is no matter for a sentence in a block: beside a dose, none is
+    taken out, a limit or not, and none beside advice."""
     assert [x for x in LIMIT if not cme.text_limits(x)] == []
-    assert [x for x in LIMIT_OF_A_DOSE if not cme.text_limits(x, dose)] == []
-    assert [x for x in LIMIT_OF_A_DOSE if cme.text_limits(x, "Oil helps.")] == []
-    assert [x for x in NO_LIMIT if cme.text_limits(x, dose)] == []
-    back = "However, resin suits frost."
-    assert cme.text_limits(back, "Oil helps.") and not cme.text_limits(back)
+    assert [x for x in NO_LIMIT if cme.text_limits(x)] == []
+    for first, kind in (
+        ("Give oil 10 mL daily", "mechanism"),
+        ("Give oil in rust", "recommendation"),
+    ):
+        claims_ = {"qc1": claim("qc1", kind=kind, statement="Oil helps.")}
+        for x in LIMIT + LIMIT_OF_A_DOSE + NO_LIMIT:
+            x = x.rstrip(".") + " [qc1]."
+            assert cme.hangs_on("%s [qc1]. %s" % (first, x), x, claims_) == "limit", x
 
 
-def test_a_sentence_that_nothing_hangs_on_goes(tmp_path):
-    w = written(tmp_path)
-    at = list(zip(TEACHING, GOES))
-    for block, (body, _) in at:
-        put(w, block, body)
-    result = kept(w, findings=[finding("unsupported", block, FAULTY) for block, _ in at])
-    assert result["checks"]["cut"] == len(GOES)
-    files = unpacked(w)["files"]
-    for block, (_, left) in at:
-        assert block_text(files[kit_of(block)], block) == left
+def test_a_limit_in_another_block_of_the_kit_stays_too():
+    """The dose stands in the teaching, and what may be its limit in the deeper evidence, a block on facts. It names
+    the drug itself, or its claim does."""
+    body, x = (
+        "Widgets hum [qc1]. Kidney failure raises its level [qc2].",
+        "Kidney failure raises its level [qc2].",
+    )
+    claims_ = {"qc1": fact("qc1"), "qc2": fact("qc2", "Kidney failure raises oil levels.")}
+    claims_["qc3"] = claim("qc3", kind="dose", statement="Oil is given 10 mL daily.")
+    dose = "<!-- block: Q1.1 teach -->\nGive %s 10 mL daily [qc3].\n<!-- /block -->"
+    assert cme.hangs_on(body, x, claims_, dose % "it") == "limit"
+    assert cme.hangs_on(body, x, claims_, dose.replace("qc3", "qc1") % "resin") is None
+    assert cme.hangs_on(body, x, claims_) is None
 
 
 def test_a_sentence_goes_after_the_one_that_leans_on_it_has_gone(tmp_path):
-    """Both are beyond their claims, and the second, which says `it`, goes first. Where the second stays, on
-    a limit, so does the first."""
-    w = written(tmp_path, claim("qc3", statement="Oil cools."))
+    """Both are beyond their claims, and the second, which says `it`, goes first. Where the second stays, as it may
+    be a limit, so does the first."""
+    w = written(tmp_path, fact("qc3", "Oil cools."))
     put(w, "Q1 decisive", "Widgets hum [qc1]. %s It is cheap [qc3]." % FAULTY)
-    put(w, "Q1 deeper", "Widgets hum [qc1]. %s It is avoided in frost [qc3]." % FAULTY)
+    put(w, "Q1 deeper", "Widgets hum [qc1]. %s It never cools [qc3]." % FAULTY)
     found = [finding("unsupported", block, FAULTY) for block in ("Q1 decisive", "Q1 deeper")]
     result = kept(w, {"qc3": "changed"}, found)  # nothing is said of the sentences on qc3
     assert result["checks"]["cut"] == 2
     kit = unpacked(w)["files"][QUESTIONS]
     assert block_text(kit, "Q1 decisive") == "Widgets hum [qc1]."
-    assert block_text(kit, "Q1 deeper") == (
-        "Widgets hum [qc1]. %s It is avoided in frost [qc3]." % FAULTY
-    )
-    first, second = sorted(above(w, "Q1 deeper"), key=lambda x: "avoided" in x)
-    assert "what follows leans on it" in first
-    assert "it limits a treatment" in second and "once a month" in second
+    assert block_text(kit, "Q1 deeper") == "Widgets hum [qc1]. %s It never cools [qc3]." % FAULTY
+    first, second = sorted(above(w, "Q1 deeper"), key=lambda x: "never" in x)
+    assert "what follows may lean on it" in first
+    assert "it may limit a treatment" in second and "once a month" in second
 
 
-def test_a_sentence_that_the_next_one_leans_on_loses_only_words_of_strength(tmp_path):
-    """`Oil eases rust. It is avoided in frost`, narrowed from `Oil eases rust, and resin …`, would speak of oil."""
-    was = "Oil always eases rust, and resin eases cracks [qc1]."
-    w = written(tmp_path)
-    put(w, "Q1 decisive", was + " It is avoided in frost [qc1].")
-    put(w, "Q1 deeper", was + " It is avoided in frost [qc1].")
+def test_a_sentence_that_the_next_one_leans_on_loses_only_words_of_praise(tmp_path):
+    """`Oil eases noise. It is brown`, narrowed from `Oil eases noise, and resin …`, would speak of oil."""
+    was = "Oil always eases noise, and resin eases cracks [qc3]."
+    w = written(tmp_path, fact("qc3", "Oil eases noise."))
+    part, word = "Oil eases noise [qc3].", "Oil eases noise, and resin eases cracks [qc3]."
+    put(w, "Q1 decisive", was + " It is brown [qc1].")
+    put(w, "Q1 deeper", was + " It is brown [qc1].")
     put(w, "Q2 missed", was + " Widgets hum [qc1].")
-    part, word = "Oil eases rust [qc1].", "Oil eases rust, and resin eases cracks [qc1]."
     at = [("Q1 decisive", part), ("Q1 deeper", word), ("Q2 missed", part)]
     result = kept(w, findings=[finding("overstated", block, was, now) for block, now in at])
     assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (2, 0)
     kit = unpacked(w)["files"][QUESTIONS]
-    assert block_text(kit, "Q1 decisive") == was + " It is avoided in frost [qc1]."
-    assert block_text(kit, "Q1 deeper") == word + " It is avoided in frost [qc1]."
+    assert block_text(kit, "Q1 decisive") == was + " It is brown [qc1]."
+    assert block_text(kit, "Q1 deeper") == word + " It is brown [qc1]."
     assert block_text(kit, "Q2 missed") == part + " Widgets hum [qc1]."
 
 
-def test_a_limit_is_narrowed_as_one_also_where_only_its_place_makes_it_one(tmp_path):
-    """`frost and rain`, in a list of where it is not given: no half of it goes. In another list it does."""
+def test_under_a_lead_in_that_says_no_nothing_is_narrowed(tmp_path):
+    """`Do not: always give oil` allows some, `Do not: give oil` none."""
     w = written(tmp_path)
-    body = "%s:\n- frost and rain, clearly [qc1]\n- snow [qc1]"
-    was = "frost and rain, clearly [qc1]"
-    half, word = "frost [qc1]", "frost and rain [qc1]"
+    was, now = "Always give oil in frost [qc1]", "Give oil in frost [qc1]"
     at = [
-        ("Q1 decisive", "Do not oil it in", half, None),
-        ("Q1 deeper", "Do not oil it in", word, word),
-        ("Q2 missed", "It is oiled in", half, half),
-        ("Q2 hit", "It is oiled in", word, word),
+        ("Q1 decisive", "Do not:\n- %s\n- shake it [qc1]", False),
+        ("Q1 deeper", "### Common mistakes\n- %s\n- shaking [qc1]", False),
+        ("Q2 missed", "Things to avoid:\n- shaking [qc1]\n- %s", False),
+        ("Q2 hit", "When it is wet:\n- %s\n- shake it [qc1]", True),
+        ("case pearls", "Resin does not help [qc1].\n\nWidgets hum [qc1]. %s.", True),
     ]
-    for block, lead, _, _ in at:
-        put(w, block, body % lead)
-    kept(w, findings=[finding("overstated", block, was, now) for block, _, now, _ in at])
-    kit = unpacked(w)["files"][QUESTIONS]
-    for block, lead, _, now in at:
-        assert block_text(kit, block) == (body % lead).replace(was, now or was), block
+    for block, body, _ in at:
+        put(w, block, body % was)
+    kept(w, findings=[finding("overstated", block, was, now) for block, _, _ in at])
+    files = unpacked(w)["files"]
+    for block, body, let_in in at:
+        assert block_text(files[kit_of(block)], block) == body % (now if let_in else was), block
 
 
 def test_a_lead_in_that_is_narrowed_keeps_its_colon(tmp_path):
+    """An order; of another, what follows may be what to do when it is so: `The noise is always loud:`."""
     w = written(tmp_path)
-    was = "Oil surely helps in these [qc1]:"
+    was, loud = "Always check these [qc1]:", "The noise is always loud [qc1]:"
     put(w, "Q1 decisive", was + "\n- frost [qc1]\n- rain [qc1]")
-    kept(w, findings=[finding("overstated", "Q1 decisive", was, "Oil helps in these [qc1].")])
-    left = block_text(unpacked(w)["files"][QUESTIONS], "Q1 decisive")
-    assert left == "Oil helps in these [qc1]:\n- frost [qc1]\n- rain [qc1]"
+    put(w, "Q1 deeper", loud + "\n- give oil [qc1]\n- add resin [qc1]")
+    found = [finding("overstated", "Q1 decisive", was, "Check these [qc1].")]
+    found.append(finding("overstated", "Q1 deeper", loud, "The noise is loud [qc1]."))
+    kept(w, findings=found)
+    kit = unpacked(w)["files"][QUESTIONS]
+    assert block_text(kit, "Q1 decisive") == "Check these [qc1]:\n- frost [qc1]\n- rain [qc1]"
+    assert block_text(kit, "Q1 deeper") == loud + "\n- give oil [qc1]\n- add resin [qc1]"
 
 
 # ---- a block's only sentence
@@ -1608,15 +2185,15 @@ def test_a_blocks_only_sentence_is_kept_and_shown_when_it_cannot_be_narrowed(tmp
 
 def test_a_blocks_only_sentence_can_be_narrowed(tmp_path):
     w = written(tmp_path)
-    put(w, "Q1 decisive", "Widgets never rattle [qc1].")
-    now = "Widgets seldom rattle [qc1]."
-    one = finding("unsupported", "Q1 decisive", "Widgets never rattle.", now)
+    put(w, "Q1 decisive", "Widgets never help [qc1].")
+    now = "Widgets seldom help [qc1]."
+    one = finding("unsupported", "Q1 decisive", "Widgets never help.", now)
     assert kept(w, findings=[one])["checks"]["narrowed"] == 1
     assert block_text(unpacked(w)["files"][QUESTIONS], "Q1 decisive") == now
 
 
 def test_the_only_sentence_on_a_wrong_claim_is_kept_with_what_its_page_says(tmp_path):
-    w = written(tmp_path, claim("qc3", statement="Oil comes first."))
+    w = written(tmp_path, fact("qc3", "Oil comes first."))
     put(w, "Q1 decisive", "Oil comes first [qc3]. Oil it, then tune it [qc3].")
     result = kept(w, {"qc3": "changed"})
     assert result["checks"]["cut"] == 1  # one goes, the other stays
@@ -1636,7 +2213,8 @@ def test_a_bank_claim_read_otherwise_is_disputed_and_what_teaches_it_mended(tmp_
 
     w = written(tmp_path)
     turn(w)
-    with_rereads(w.p("next"), [bank_claim("ab-1")])  # as if the bank had given it
+    told_ = {"kind": "mechanism", "statement": "Oil comes first."}
+    with_rereads(w.p("next"), [bank_claim("ab-1", **told_)])  # as if the bank had given it
     job = w.read_json("work.json")
     job[cme.ENGINE_FILES]["claims_plan.json"] = cme.file_sha(w.p("next", "claims_plan.json"))
     w.write("work.json", job)
@@ -1658,7 +2236,7 @@ def test_a_claim_a_search_found_is_not_asked_for_again_once_its_sentence_is_gone
     w = written(tmp_path)
     cid, _ = drawn_id(w)
     slots = [i["slot"] for i in w.read_json("next", "plan.json")["items"]]
-    bundle(w, [say(cid, "Sprockets are oiled.", "corroborated")])
+    bundle(w, [say(cid, "Sprockets are oiled.", "corroborated", kind="mechanism")])
     for slot in ("focused", "case"):
         search(w, "sprocket", item=slots.index(slot) + 1)
     put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil the sprocket [%s]." % cid)
@@ -1692,7 +2270,7 @@ def test_a_claim_a_search_found_is_not_asked_for_again_once_its_sentence_is_gone
 def test_a_call_repeated_and_a_stop_in_between_change_nothing(tmp_path):
     """The first finishing mends the kits and then stops on a key header; mended, the same faults are
     settled already, and count once."""
-    w = written(tmp_path, claim("qc3", statement="Oil comes first."))
+    w = written(tmp_path, fact("qc3", "Oil comes first."))
     put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil always helps [qc1]. Oil comes first [qc3].")
     sealed = read(w.p("next"), "sealed_case.md")
     write(w.p("next"), "sealed_case.md", sealed.replace("setting: ward\n", "", 1))
@@ -1721,13 +2299,13 @@ def test_what_was_mended_at_the_first_check_stands_when_the_round_goes_back_for_
 ):
     """The second answer is the author's. He puts one sentence back as it was: found again, it is
     mended again. The record counts each sentence once, over both checks."""
-    w = written(tmp_path, claim("qc3", statement="Oil comes first."))
+    w = written(tmp_path, fact("qc3", "Oil comes first."))
     put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil always helps [qc1]. Oil comes first [qc3].")
-    put(w, "Q1 decisive", "Widgets hum [qc1]. Widgets never rattle [qc1].")
+    put(w, "Q1 decisive", "Widgets hum [qc1]. Widgets always rattle [qc1].")
     turn(w)
     faults = [
         finding("overstated", "Q1.1 teach", "Oil always helps [qc1].", "Oil helps [qc1]."),
-        finding("unsupported", "Q1 decisive", "Widgets never rattle [qc1]."),
+        finding("unsupported", "Q1 decisive", "Widgets always rattle [qc1]."),
     ]
     checker(w, {"qc3": "changed"}, faults + [finding("second_answer", "Q1 model")])
     assert turn(w)["phase"] == "prepare_revising"
@@ -1735,7 +2313,7 @@ def test_what_was_mended_at_the_first_check_stands_when_the_round_goes_back_for_
     kit = read(w.p("next"), QUESTIONS)
     assert block_text(kit, "Q1.1 teach") == "Widgets hum [qc1]. Oil helps [qc1]."
     assert block_text(kit, "Q1 decisive") == "Widgets hum [qc1]."
-    put(w, "Q1 decisive", "Widgets hum [qc1]. Widgets never rattle [qc1].")
+    put(w, "Q1 decisive", "Widgets hum [qc1]. Widgets always rattle [qc1].")
     turn(w)
     checker(w, findings=[faults[1]])
     o = turn(w)
@@ -1783,28 +2361,28 @@ def test_a_sentence_the_author_wrote_anew_is_not_said_to_be_mended(tmp_path):
     assert "### Mended: " not in shown(w) and settled(w) == 0
 
 
-LAB = "The D-dimer was 0.8 mg/L [qc1]."
+LAB = "The D-dimer was 0.8 mg/L [qc3]."
+LAB_TOO = LAB.replace("was", "always was")
 
 
 @pytest.mark.parametrize(
-    "body, was, now",
+    "body, was, now, goes",
     [
-        (LAB + " Oil always helps [qc1].", "Oil always helps [qc1].", "Oil helps [qc1]."),
-        (LAB + " Oil always helps [qc1].", "Oil always helps [qc1].", None),
-        ("Widgets hum [qc1]. The D-dimer always was 0.8 mg/L [qc1].",) * 1
-        + ("The D-dimer always was 0.8 mg/L [qc1].", LAB),
-        ("Widgets hum [qc1]. The D-dimer always was 0.8 mg/L [qc1].",) * 1
-        + ("The D-dimer always was 0.8 mg/L [qc1].", None),
+        (LAB + " Oil always helps [qc1].", "Oil always helps [qc1].", "Oil helps [qc1].", True),
+        ("Widgets hum [qc1]. " + LAB_TOO, LAB_TOO, LAB, True),
+        # a figure with its unit may be a dose: beside it, and of it, nothing goes
+        (LAB + " Oil always helps [qc1].", "Oil always helps [qc1].", None, False),
+        ("Widgets hum [qc1]. " + LAB_TOO, LAB_TOO, None, False),
     ],
 )
 @pytest.mark.parametrize("stop", [False, True])
 def test_what_the_author_judged_stays_judged_when_the_engine_mends_beside_it(
-    tmp_path, body, was, now, stop
+    tmp_path, body, was, now, goes, stop
 ):
     """#924: he saw the lab value at his last check and left it alone. The engine then mends a sentence of the
     paragraph, or the one with the value, and quotes it in its evidence file: neither is a new finding,
     also when the step first stops on a key header."""
-    w = written(tmp_path)
+    w = written(tmp_path, fact("qc3", "The D-dimer was 0.8 mg/L."))
     put(w, "Q1 decisive", body)
     assert len(last_check(w)["review"]) == 1
     sealed = read(w.p("next"), "sealed_case.md")
@@ -1816,17 +2394,20 @@ def test_what_the_author_judged_stays_judged_when_the_engine_mends_beside_it(
         write(w.p("next"), "sealed_case.md", sealed)
     assert turn(w)["phase"] == "prepared"
     got = unpacked(w)["plan"]["prepared"]["cost"]
-    assert got["sent_back"] == ({"key_header": 2} if stop else {}) and got["settled"] == 1
-    assert got.get("accepted", 0) == (0 if now is None and was.startswith("The D") else 1)
+    assert got["sent_back"] == ({"key_header": 2} if stop else {}) and got["settled"] == goes
+    assert got.get("accepted", 0) == 1
+    left = block_text(unpacked(w)["files"][QUESTIONS], "Q1 decisive")
+    assert left == (body.replace(was, now) if goes else body)
 
 
 def test_a_lab_value_that_the_author_was_not_shown_goes_back_as_ever(tmp_path):
     """The engine's mending carries over what he judged, and nothing else."""
-    w = written(tmp_path)
+    w = written(tmp_path, fact("qc3", "The D-dimer was 0.8 mg/L."))
     last_check(w)
     put(w, "Q1 decisive", LAB + " Oil always helps [qc1].")
     turn(w)
-    checker(w, findings=[finding("overstated", "Q1 decisive", "Oil always helps [qc1].")])
+    one = finding("overstated", "Q1 decisive", "Oil always helps [qc1].", "Oil helps [qc1].")
+    checker(w, findings=[one])
     assert turn(w)["phase"] == "prepare_revising" and cost(w)["sent_back"] == {"unit": 1}
 
 
@@ -1843,8 +2424,7 @@ def drafted_feedback(w, *blocks):
     form = w.read_json("round.json")
     for it in form["items"]:
         for e in it.get("rubric") or []:
-            e.update(mark="missed", note="not said", cause="knowledge:missing")
-            e.update(asks="action", changes="something", without="the harm goes on")
+            e.update(mark="missed", note="not said", cause="knowledge:missing", asks="reasoning")
         it["mastery"], it["confidence"] = 2, "sure"
         if it["type"] == "mcq":
             it["correct"] = True
@@ -1863,17 +2443,17 @@ def told(result, words):
 
 
 def test_the_examiner_is_told_of_every_change_and_to_read_the_block_again(tmp_path):
-    """What was narrowed and what was taken out, with what its claims say, or their page: a line he acts on,
-    and none says that there is nothing to correct."""
-    w = written(tmp_path, claim("qc3", statement="Oil comes first."))
+    """What was narrowed and what was taken out, with what its claims say, or their page: a line he acts on. None says
+    that there is nothing to correct, or that a narrowed sentence is right: he holds it against its claims."""
+    w = written(tmp_path, fact("qc3", "Oil comes first."))
     put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil always helps [qc1]. Oil comes first [qc3].")
-    put(w, "Q1 decisive", "Widgets hum [qc1]. Widgets never rattle [qc1].")
+    put(w, "Q1 decisive", "Widgets hum [qc1]. Widgets always rattle [qc1].")
     result = kept(
         w,
         {"qc3": "changed"},
         [
             finding("overstated", "Q1.1 teach", "Oil always helps [qc1].", "Oil helps [qc1]."),
-            finding("unsupported", "Q1 decisive", "Widgets never rattle [qc1]."),
+            finding("unsupported", "Q1 decisive", "Widgets always rattle [qc1]."),
         ],
     )
     # the conversation is told how many, never which
@@ -1889,12 +2469,13 @@ def test_the_examiner_is_told_of_every_change_and_to_read_the_block_again(tmp_pa
     (narrowed, gone), (one,) = lines_[:2]
     assert narrowed.startswith("narrowed: a sentence that says more than its claims")
     assert '"Oil always helps [qc1]."' in narrowed and 'now says "Oil helps."' in narrowed
-    assert 'its claims say: "Widgets are tuned by hand."' in narrowed
-    assert "every limit still stands" in narrowed
+    assert 'its claims say: "%s"' % FACT in narrowed
+    assert "read it against what its claims say, every figure and every limit" in narrowed
+    assert "no more than that" not in narrowed
     assert gone.startswith("taken out: a sentence on a claim that its page gives otherwise")
     assert '"Oil comes first [qc3]."' in gone and "the page: the page says widgets" in gone
     assert "read what is left" in gone and "read what is left" in one
-    assert "taken out: a sentence no cited claim holds" in one and "never rattle" in one
+    assert "taken out: a sentence no cited claim holds" in one and "always rattle" in one
     for text in ("".join(over), evidence, json.dumps(result)):
         assert "nothing to correct" not in text and "mended:" not in text
     # sent on by mistake, the save says so
@@ -1961,15 +2542,38 @@ def test_the_checkers_brief_names_the_blocks_and_the_field_that_the_engine_reads
     assert example["narrowed"] and cme.teaches(example["block"])
 
 
-def test_the_brief_and_the_engine_agree_on_what_is_never_left_out():
-    """The brief says that a limit is never the half left out, and asks nowhere for a correction. Each word it
-    names for a condition is one that the engine does not let go."""
+def test_the_brief_and_the_engine_agree_on_what_may_change():
+    """Each change that the brief offers is let in where it says, and only there: nothing written by it is in vain."""
     brief = " ".join(read(os.path.join(SKILL, "references"), "item_check.md").split())
-    assert "**A limit is never the half left out**" in brief and "**Never a correction**" in brief
-    assert "to what the page says" not in brief
-    named = re.search(r"a condition \(([^)]*)\)", brief).group(1).split(", ")
-    assert len(named) == 8
-    for word in named + ["may", "not"]:
-        was = "Oil eases rust %s dry." % word if word in named else "Oil %s ease rust." % word
-        assert cme.text_not_less("Clearly, " + was, was) is None
-        assert cme.text_not_less(was, "Oil eases rust.") is not None, word
+    said = brief.split("**`narrowed`:")[1].split("A finding of the first six kinds")[0]
+    anywhere, on_facts = said.split("**in a sentence on facts**")
+    offered = [  # (as the brief has it, a sentence, the narrower one)
+        ("`is always given`", "Oil is always given", "Oil is given"),
+        ("`Always give`", "Always give oil", "Give oil"),
+        ("`clearly`", "Oil clearly helps", "Oil helps"),
+        ("`the best drug` (`a drug`)", "Oil is the best drug", "Oil is a drug"),
+        (
+            "`in all patients with`",
+            "Oil helps in all patients with rust",
+            "Oil helps in patients with rust",
+        ),
+        ("`in every patient`", "Oil helps in every patient", "Oil helps"),
+        (
+            "`, which is the best studied course`",
+            "Give oil, which is the best studied course",
+            "Give oil",
+        ),
+        ("`always causes` (`can cause`)", "Oil always causes rust", "Oil can cause rust"),
+        ("`is always` (`is usually`)", "Oil is always loud", "Oil is usually loud"),
+        ("`never` (`rarely`)", "Oil never helps", "Oil rarely helps"),
+    ]
+    for n, (words, was, now) in enumerate(offered):
+        assert words in (anywhere if n < 7 else on_facts)
+        for kind in cme.CLAIM_KINDS:
+            good = n < 7 or kind in cme.FACT_KINDS
+            assert judged(was, now, claim("qc3", kind=kind, statement="Oil.")) == (
+                None if good else "words"
+            )
+    kinds = re.search(r"no claim of it a (.*?)\)", on_facts).group(1)
+    assert set(re.findall(r"\w+", kinds)) - {"or"} == set(cme.CLAIM_KINDS) - set(cme.FACT_KINDS)
+    assert "**Nothing else goes out or in**" in said and "a figure" in said.lower()
