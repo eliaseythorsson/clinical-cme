@@ -175,8 +175,9 @@ work through the list in your thinking: there it would expose the content it che
 14. Rule 5: is every abbreviation spelled out where the session first shows it (the questions,
     then the case, then the bank)?
 15. Rule 6: does each short question, and the case with its bank, count time from one anchor?
-16. Rule 7: is the result of a crux test out of every stem and out of the case's opening: in
-    the bank and on its "Add if not ordered" line, or the question's aspect is `testing`?
+16. Rule 7: is the result of a crux test (a source says that it changes what is done here) out of every
+    stem and out of the case's opening: in the bank and on its "Add if not ordered" line, or the
+    question's aspect is `testing`?
 
 Fix anything that fails before presenting the round.
 

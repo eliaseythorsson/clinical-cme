@@ -865,6 +865,7 @@ ROLE_READS = {
         "standards.md",
         "standards_kits.md",
         "standards_kits_claims.md",
+        "standards_rubric_claims.md",
         "standards_cards.md",
         "standards_lint_claims.md",
         "case_design.md",

@@ -92,6 +92,15 @@ def is_card(block):
     return str(block or "").strip().lower().startswith("card ")
 
 
+SUPPORT = "support"  # the last word of such a place
+
+
+def is_support(block):
+    """Is this how the checks name what supports an action of a rubric that is not its item's main decision
+    (`Q4.2 support`)? The engine makes an action optional that has none left (#939)."""
+    return str(block or "").strip().lower().endswith(" " + SUPPORT)
+
+
 def mended_by(kind, block):
     """Who mends a finding of `kind` in `block`. A kind the engine does not know is shown."""
     known = ITEM_FINDINGS.get(kind) or ENGINE_FINDINGS.get(kind) if isinstance(kind, str) else None
@@ -122,7 +131,8 @@ def claim_mended_by(claim, places, says=""):
         return None
     if on_a_dose(claim, says):
         return BY_AUTHOR
-    return BY_ENGINE if all(teaches(p) or is_card(p) for p in places) else BY_AUTHOR
+    engines = all(teaches(p) or is_card(p) or is_support(p) for p in places)
+    return BY_ENGINE if engines else BY_AUTHOR
 
 
 # ---------------------------------------------------------------- a sentence narrowed or taken out

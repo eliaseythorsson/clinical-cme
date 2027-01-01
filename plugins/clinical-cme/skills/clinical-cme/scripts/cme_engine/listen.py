@@ -37,7 +37,7 @@ from .lint import listening_topics
 from .page import page_lists
 from .podcasts import show_key
 from .round_text import focus_id, key_id
-from .rubric import elements_counted
+from .rubric import element_marked, elements_counted
 from .scheduling import adjusted_item_mastery
 from .usage import listening_status
 from .utilities import (
@@ -696,17 +696,17 @@ def read_lately(done):
 def provisional_mastery(item):
     """An item's score while its `mastery` is still to be written (the examiner writes it with the
     gap summary, and the episodes are matched before that): an MCQ's from `correct`, another
-    item's from its rubric marks, 0 to 5, less what was set aside (#938); None when it is not marked
-    either."""
+    item's from its rubric marks, 0 to 5, less what was set aside (#938) and what is optional (#939), done or
+    not; None when it is not marked either."""
     if item.get("mastery") is not None:
         return item["mastery"]
     if item.get("type") == "mcq":
         return None if item.get("correct") is None else 5.0 if item["correct"] else 0.0
-    marks = [e.get("mark") for e in item.get("rubric") or [] if isinstance(e, dict)]
-    worth = {"hit": 1.0, "partial": 0.5, "missed": 0.0}
-    if not marks or any(m not in worth for m in marks):
+    rubric = [e for e in item.get("rubric") or [] if isinstance(e, dict)]
+    if not rubric or not all(element_marked(e) for e in rubric):
         return None
-    marks = [e["mark"] for _, e in elements_counted(item["rubric"])]
+    worth = {"hit": 1.0, "partial": 0.5, "missed": 0.0}
+    marks = [e["mark"] for _, e in elements_counted(rubric)]
     return 5.0 * sum(worth[m] for m in marks) / len(marks) if marks else 5.0
 
 

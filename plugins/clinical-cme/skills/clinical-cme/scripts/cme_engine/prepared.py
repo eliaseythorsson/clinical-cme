@@ -97,7 +97,7 @@ from .guidelines import (
     round_tag_results,
     tag_not_read,
 )
-from .keys import check_key_headers
+from .keys import check_key_headers, optional_by_lack
 from .layout import PREPARED_PATH, claims_path, readings_path
 from .lint import (
     CLAIMS_DOUBT_FILE,
@@ -721,6 +721,7 @@ def cmd_finish_prepare(args):
     )
     _stop_on_incomplete(folder, key_problems, lint, args.revised)
     lint["notes"] += repeated_claims_problem(folder, plan)  # never a stop: read again (#756)
+    lint["notes"] += optional_by_lack(files.get(n) for n in SEALED_FILES)
     if checks is not None:
         own = [text for name, text in files.items() if name not in EVIDENCE_FOR.values()]
         own += [
@@ -899,6 +900,8 @@ def _checks_counts(checks, files, out):
             },
         }
     )
+    if checks["made_optional"]:  # actions of the rubrics whose support fell (#939)
+        out["checks"]["made_optional"] = checks["made_optional"]
     if checks.get("unknown_kinds"):  # #584 review: never a silent drop
         out["checks"]["unknown_kinds"] = checks["unknown_kinds"]
     return total, {}
@@ -919,6 +922,11 @@ def _checks_warnings(args, checks):
             "settled without the author: %d teaching sentence(s) narrowed to their claims, %d "
             "teaching sentence(s) taken out of the kits; the draft tells the examiner which, to read "
             "each block again" % (checks["narrowed"], checks["cut"])
+        )
+    if checks["made_optional"]:
+        out.append(
+            "%d action(s) of the rubrics made optional, as no claim that was to support them stood its check: "
+            "they cost no mark (references/standards_rubric_claims.md)" % checks["made_optional"]
         )
     unknown = checks.get("unknown_kinds") or {}
     if unknown:

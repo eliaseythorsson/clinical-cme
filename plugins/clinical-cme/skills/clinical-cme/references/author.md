@@ -101,12 +101,8 @@ the conversation, and the keys must be good enough for another clinician to grad
   and a line on the verification list for each study it names (rule 8). The item itself is
   written no differently: the depth is about its feedback, not its difficulty.<!--end-->
 <!--if write drill-->- A `drill` is built into its item (`drills.md`; `question_design.md` §11.5).<!--end-->
-<!--if listening-->- Unless the plan's `listening` is false, each kit ends with `## Listening` (rule 8): the
-  `Sources` line from the plan's `podcast_sources`, and one line per topic with the point
-  tested, its likely failure points, the topic's keywords (`names:` the disease, organism or
-  drug as an episode's title would name it, with its synonyms) and the broader field's
-  (`broad:` the parent condition, the group, the class), as rule 8's Listening section says.
-  You name no episode and search for none: the episodes are matched after grading.<!--end-->
+<!--if listening-->- Unless the plan's `listening` is false, each kit ends with `## Listening`, as rule 8's
+  Listening section says.<!--end-->
 <!--if figures-->- Unless the plan's `figures.on` is false, each kit also gets `## Figures` (§3, "The kits'
   `## Figures` section").<!--end-->
 <!--if hood-->- With the plan's `under_the_hood` true, the kit of the round's last part (`kit_case.md`, or
@@ -198,21 +194,11 @@ In this order:
 The feedback's finished text, in prepared blocks: which blocks, how they are written and the
 headings they sit under is rule 8. <!--end--><!--if kit !claims-->A focused question or the case gets two blocks for every
 element of its rubric block (missed, partial).<!--end--><!--if kit--> Write the rubric first, each element with its
-step (rule 9), and number its elements as you go. This is most of the round's writing; it is done while nobody waits.<!--end-->
+step (rule 9), and number its elements as you go.<!--end-->
 
-<!--if cards-->Each kit also holds its items' **cards** under `## Cards`, before `## Listening` (rule 13): a
-cloze card for every important fact each item touches (a dose per kg, its maximum, a rate, how a
-drug is drawn up and given, a threshold, each organism), **one fact, one blank, at most two
-sentences** per card, a regimen split into one card per fact under one `<subject>/<context>`,
-each with its fact key, the item's tags, a context of one to three sentences (when it
-matters, then why, where the fact needs explaining), and its source with date, at most the plan's
-`cards_per_round` in all, gap items first, and `card_caps` per item (all 0: the learner turned
-flashcards off, so no cards and no `## Cards`). Write them with the item's key, never in a sealed file. A card has no
-`status`: the checker verifies each one and only a verified card is released (rule 13). Give each
-card its `guideline`: the tag (from the plan's decision points) the fact rests on, or `none`. Write
-only facts whose key is not in the plan's `card_facts` (the learner has those already); a known
-fact whose checked source now says something different gets its card again under the same key,
-marked `update: yes` (rule 13).<!--end-->
+<!--if cards-->Each kit also holds its items' **cards** under `## Cards`, before `## Listening`: which facts get
+one, its form and how many is rule 13. Write them with the item's key. A card has no `status`: the checker
+verifies each one and only a verified card is released.<!--end-->
 <!--if apart-->**A card's fact from the library**, when `cards.jsonl` is in the output folder:
 `author_library.md` §2, before you write the cards.
 The plan's `cards_rewrite`, when present: read `standards_cards_rewrite.md` (same folder) and
@@ -221,12 +207,9 @@ write each listed card again as it says (rule 13).<!--end-->
 <!--if figures-->
 ### The kits' `## Figures` section
 
-Unless the plan's `figures.on` is false, each kit ends with `## Figures`, written once the rubric
-is numbered. What qualifies, the form of a finding line (or `none: <why>`), the cap (the plan's
-`figures.prepared`, for the whole round across both kits) and the checker's part: rule 8's Figures
-section (`standards_kits_figures.md`; ADR 0016). Write "must show" precisely enough for someone else to
-judge a figure by it ("an ECG with ST elevation in aVR and widespread ST depression", not "the
-ECG"). The item itself still describes the finding in words.<!--end-->
+Written once the rubric is numbered, as rule 8's Figures section says (`standards_kits_figures.md`).
+Write "must show" precisely enough for someone else to judge a figure by it ("an ECG with ST elevation
+in aVR and widespread ST depression", not "the ECG").<!--end-->
 
 ## 4. Before you finish
 

@@ -89,6 +89,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   nothing to work on, no card that tells you to do it, and the feedback does not advise it, now or at follow-up. A supported action that you missed
   counts as before. It also holds for rounds that are already prepared, and adds no step while you wait. The session
   log keeps what was set aside and why.
+- **A round asks for an action only with its support, or it is optional** (#939). Whoever writes a round now names, for
+  each test or treatment it expects of you, the facts that say it should be done in that patient, and what goes wrong
+  without it. What lacks either is optional: you are credited when you do it, lose nothing when you do not, and the
+  feedback does not advise it. Each action stands by itself, so that missing one test no longer costs the mark for
+  another. The author is shown what your claims bank holds against each action while the round can still be changed,
+  and a question whose main decision has no support is not written. Rounds prepared before this are marked as before.
 - **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the
   form of those notes (how many, their tags, how long, where, whether with a clock time) and never their words (#705).
   It is for whoever maintains the skill and stays in the round's work folder; nothing in the round is different.
