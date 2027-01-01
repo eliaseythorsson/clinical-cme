@@ -896,16 +896,19 @@ def test_a_site_that_is_down_takes_no_support_from_an_action(tmp_path, drafted):
     assert case_rubric(w)[MEASURED - 1]["support"] == [LISTED]
 
 
-@pytest.mark.parametrize("fault", ["contested", "own"])
+@pytest.mark.parametrize("fault", ["contested", "demoted", "own"])
 def test_a_page_not_reached_is_no_support_where_nothing_else_bears_the_claim_out(
     tmp_path, drafted, fault
 ):
     """One that the bank holds in doubt, and one that the round's author alone has read."""
     w = a_round(tmp_path, drafted, AS_DEMAND)
-    if fault == "contested":
-        bank_file(w, "CARD-01a", [dict(twin_claims()[0], standing="contested")])
+    gone = (LISTED, MEASURED)
+    if fault == "own":
+        gone = ("cc2", RESTED)
+    else:  # one that was signed once may be taught still, and is in doubt all the same
+        once = {"signed": "2026-10-01"} if fault == "demoted" else {}
+        bank_file(w, "CARD-01a", [dict(twin_claims()[0], standing="contested", **once)])
         claims(w, "--fetched")
-    gone = {"contested": (LISTED, MEASURED), "own": ("cc2", RESTED)}[fault]
     w = checked(w, **{gone[0]: "unreachable"})
     _, out = w.finish()
     assert out["checks"]["made_optional"] == 1 and out["revise"] is False
