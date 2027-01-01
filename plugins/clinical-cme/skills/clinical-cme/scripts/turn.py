@@ -1722,6 +1722,9 @@ def closed(E, work, args):
         "publish": publish(E, work, out),
         "then": "turn --sent",
     }
+    notes = COPIES.notes_line(E, work)
+    if notes:  # for whoever maintains the skill, not in the message (#705)
+        nxt["result"]["app_notes"] = notes
     if say:
         nxt["say"] = say
     if out.get("deck"):

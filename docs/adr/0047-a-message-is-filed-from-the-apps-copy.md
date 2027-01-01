@@ -66,3 +66,9 @@ transcript's path is empty.
 - The hook's commands end in `|| true`: a file missing during an update must not block a prompt.
 - A container that is gone takes the work folder and the copies with it (`--resume`, ADR 0020).
 - `times.json`'s `copies` counts the messages filed from a copy, typed and mended.
+- A learner's message that comes with several notes of the app's is typed. What those notes are is not
+  known, so the rule is not loosened. When `--as-sent` is refused for them, `copies.notes` keeps their
+  form: how many tagged blocks, and of each its tag, length, place (before, inside or after the text)
+  and whether it holds a clock time; never a word of it, and no name for a tag without its pair, which
+  the learner may have typed. It stays in `times.json`, as an older engine takes no new field in a
+  session's usage, and the close prints it as one line, `result.app_notes`.

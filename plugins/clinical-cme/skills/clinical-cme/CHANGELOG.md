@@ -52,6 +52,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   not to be waited for. It is the first part of a larger change (#936), after which a round takes marks for an action
   only when a source supports it for the patient in front of you; until then nothing in a round is different. The
   bank's index is built anew once after the update, which takes a few seconds behind the scenes.
+- **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the
+  form of those notes (how many, their tags, how long, where, whether with a clock time) and never their words (#705).
+  It is for whoever maintains the skill and stays in the round's work folder; nothing in the round is different.
 
 ## Page update 6.4.0
 
