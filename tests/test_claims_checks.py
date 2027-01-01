@@ -113,13 +113,39 @@ def checks(folder, verdicts=None, findings=None, solver=None):
         )
 
 
+def came_back(folder):
+    """The items the engine sent back to the author (#926); none of a round that did not go back."""
+    return cme.sent_back(folder).get("items") or []
+
+
+MENDED = "Looked at again.\n"  # a line of `mended`'s
+
+
+def mended(folder, *items):
+    """The author mends each item that came back (or `items`): its key says something else, so that it is
+    another item than the one checked. One that is as it was is not checked again (#926)."""
+    for kid in items or came_back(folder):
+        name = "sealed_case.md" if kid == "case" else "sealed_questions.md"
+        text, n = re.subn(
+            r"(<!-- key: %s -->\n.*?<!-- /key -->\n)" % kid,
+            r"\1" + MENDED,
+            read(folder, name),
+            count=1,
+            flags=re.S,
+        )
+        assert n == 1
+        write(folder, name, text)
+
+
 def rechecked(folder, findings=None, verdicts=None, solver=None):
-    """After the author's revision: the re-check begun for every part (issue #423), and its
+    """After the author's revision (`mended`): the re-check begun for every part (issue #423), and its
     helpers' files written as their briefs ask: a verdict for each claim to read again (confirmed
     unless `verdicts` says otherwise), the solver's file when the stems changed, the item check
     with `findings` (per part). Returns {part: what checks_recheck said runs again}."""
     findings, verdicts, solver = findings or {}, verdicts or {}, solver or {}
     ran = {}
+    if not any(cme.checks_rechecking(folder, s) for s in cme.SEALED_FILES):
+        mended(folder)
     for sealed in cme.SEALED_FILES:
         if not os.path.isfile(os.path.join(folder, sealed)):
             continue
@@ -767,6 +793,7 @@ def test_the_solver_runs_again_only_on_stems_the_revision_changed(on):
     text = read(folder, "sealed_case.md")
     at = re.search(r"<!-- present:[^>]*-->\n", text).end()
     write(folder, "sealed_case.md", text[:at] + "A widget rattles.\n" + text[at:])
+    mended(folder, "Q1")
     assert cme.checks_recheck(folder, "sealed_questions.md")["solver"] is False
     assert cme.checks_recheck(folder, "sealed_case.md")["solver"] is True
     assert cme.checks_missing(folder, "sealed_questions.md", revised=True) == ["item"]
@@ -1247,6 +1274,7 @@ def test_turn_prepare_sends_back_once_then_publishes_with_the_findings(tmp_path)
     assert "Parts: revise" in o["next"]["helpers"][0]["brief"]
     # issue #496: the claims-first author fetches its pages, so it starts as the type that can
     assert o["next"]["helpers"][0]["agent"] == "clinical-cme:cme-author-claims"
+    mended(w.p("next"))
     o = turn(w)  # the author is done: the round is checked again, never sent back again
     assert o["phase"] == "prepare_revising"
     assert roles(o["next"]) == [("checker", True, None)]  # no new claim, same stems: items only
@@ -1279,6 +1307,7 @@ def test_a_claim_added_in_the_revision_does_not_lose_the_checks_at_turn(tmp_path
     checks(w.p("next"), **FAULTS)
     assert turn(w)["phase"] == "prepare_revising"
     write(w.p("next"), "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), claim("qc3")]))
+    mended(w.p("next"))
     o = turn(w)  # the re-check, one checker: the claims of the questions (qc3), both items
     assert roles(o["next"]) == [("checker", True, None)]
     brief = o["next"]["helpers"][0]["brief"]

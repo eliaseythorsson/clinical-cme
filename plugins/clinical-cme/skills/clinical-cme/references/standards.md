@@ -73,6 +73,7 @@ Written in `standards_region.md`, so that a checker reads it without the rest of
 items are written, keyed, checked and graded against the guidelines of the learner's region, in
 the edition for their specialty.<!--end-->
 
+<!--if !mend|unit-->
 ## Rule 3. Units and drug names
 
 1. Laboratory units follow the plan's `lab_units` (SI by default: mmol/L, µmol/L, g/L,
@@ -85,8 +86,9 @@ the edition for their specialty.<!--end-->
 4. D-dimer in FEU, never DDU; no key turns on converting assay units (a lab's convention).
 5. **Four or more blood results** in a present or bank block: a table, `| Test | Result |
    Reference |` (or `Before`), a row a test, in panel order, never by relevance. Nothing marks a
-   result as abnormal.
+   result as abnormal.<!--end-->
 
+<!--if !mend|not_clinical-->
 ## Rule 4. Pitch
 
 Items are pitched to the learner as they describe themselves, in two paragraphs of their own
@@ -117,8 +119,9 @@ with the `specialty`, before writing or grading.
    (`journey_label`, `aim_tags`) are for display on the learner's page. They are not in the
    plan and are never used to write, key or grade an item. A paragraph that is empty means
    the learner has not said: pitch to a clinician practising independently in the plan's
-   `specialty`.
+   `specialty`.<!--end-->
 
+<!--if !mend|abbreviation-->
 ## Rule 5. Abbreviations
 
 1. Every abbreviation is spelled out once per session, where the presented text first uses
@@ -142,20 +145,22 @@ with the `specialty`, before writing or grading.
    blood tests), and the names of the major guideline societies. Drug classes beyond the
    commonest (DOAC, SGLT2i, ARNI) and anything specialised are spelled out. Words written with
    lower-case letters (eGFR, HbA1c, SpO₂, NT-proBNP's "pro") are not caught by the lint and
-   need no entry.
+   need no entry.<!--end-->
 
 <!--if examiner-->3. Each feedback message opens with a one-line glossary of the abbreviations it uses, the
    listed ones excepted: the line that starts "Abbreviations:" is written in
    `feedback_guide.md` §6.1. Presented items get no glossary: there the rule is 5.1,
    in the text itself.<!--end-->
 
+<!--if !mend|time_anchor-->
 ## Rule 6. One time anchor per case
 
 Every timing in a case, its results bank included, counts from a single anchor: either a
 named event (admission as day 0: "day 3", "6 hours after admission", "two days before
 admission") or now ("3 hours ago", "since this morning"). The two are never mixed. A short
-question's vignette follows the same rule on its own.
+question's vignette follows the same rule on its own.<!--end-->
 
+<!--if !mend-->
 ## Rule 7. Crux tests are requested, not given
 
 When the decisive test is one that clinicians often fail to order, its result is not in the
@@ -187,7 +192,7 @@ question (`question_design.md` §11.1).
    request and why (aspect `testing`), or the patient becomes a case and the ammonia waits
    in the results bank.
 4. **In the feedback**: `feedback_guide.md` §6.2. The rubric has an element for asking for
-   the crux test, so that the step is graded.
+   the crux test, so that the step is graded.<!--end-->
 
 <!--if apart-->
 ## Rule 8. What a kit contains
@@ -198,7 +203,7 @@ in prepared blocks, checked with the round.<!--end-->
 
 ## Rule 9. Key headers
 
-Every item's key starts with a small header in exactly this form. The state engine reads it
+<!--if !mend|not_clinical-->Every item's key starts with a small header in exactly this form. The state engine reads it
 and fills the round record from it, so the examiner adds only the grading; a missing or
 misspelt field stops the round from being saved.
 
@@ -267,7 +272,7 @@ presentation: confusion after a marathon
 diagnosis: exercise-associated hyponatraemia
 twist: looked hypovolaemic
 <!-- /key -->
-```
+```<!--end-->
 
 **The rubric block.** A focused question and the case carry their rubric beside the key header,
 in the same sealed file and outside the text to present, one expected element per line; the

@@ -1902,6 +1902,17 @@ def lint_summary(lint, details=None):
     return out
 
 
+LINT_TITLES = {  # by rule, or by its check where a rule has two: for the author alone
+    3: "Rule 3.4: a D-dimer value without FEU after its unit",
+    5: "Rule 5: abbreviations not spelled out at first use in the presented text",
+    6: "Rule 6: more than one time anchor in one case or question",
+    13: "Rule 13: cards whose key nests with one the learner has (standards_cards_writing.md, known "
+    "facts): blank no fact the learner already has a card for",
+    "judgement": "Rule 13: cards whose blank is a judgement (standards_cards.md): blank a fact one can "
+    "check, a drug, a figure or a criterion",
+}
+
+
 def write_lint_details(folder, lint):
     """Write what the lint found to <folder>/lint.md for the author (it names content, so it is
     never printed), or remove an earlier one when nothing is found. Returns the path or None."""
@@ -1910,13 +1921,6 @@ def write_lint_details(folder, lint):
         if os.path.exists(path):
             os.remove(path)
         return None
-    titles = {
-        3: "Rule 3.4: a D-dimer value without FEU after its unit",
-        5: "Rule 5: abbreviations not spelled out at first use in the presented text",
-        6: "Rule 6: more than one time anchor in one case or question",
-        13: "Rule 13: cards whose key nests with one the learner has (standards_cards_writing.md, known "
-        "facts): blank no fact the learner already has a card for",
-    }
     lines = [
         "# Lint: judgement calls (references/standards.md)",
         "",
@@ -1925,14 +1929,10 @@ def write_lint_details(folder, lint):
         "where the finding is wrong.",
         "",
     ]
-    titles["judgement"] = (
-        "Rule 13: cards whose blank is a judgement (standards_cards.md): blank a fact one can "
-        "check, a drug, a figure or a criterion"
-    )
     for rule in (3, 5, 6, 8, 13, "judgement"):
         rows = [r for r in lint["review"] if (r.get("check") or r["rule"]) == rule]
         if rows:
-            lines += ["## %s" % titles[rule], ""]
+            lines += ["## %s" % LINT_TITLES[rule], ""]
             lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
             lines.append("")
     for by, title in (
