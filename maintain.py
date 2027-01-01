@@ -490,12 +490,12 @@ COMPOSED_LOAD = (
         _author(FULLEST_PLAN, "revise", back=EVERY_FAULT),
         # +500 (#930): rule 17, when the explanation is among what came back; +2,500 (#943): how an MCQ is
         # designed, for one whose options or data do not hold; +500 (#939): what supports an action
-        50000,
+        49500,
     ),
     (
         "Author, claims first, the revision when what came back is not known by item",
         _author(USUAL_PLAN, "revise"),
-        74000,  # +500 (#943): how such an MCQ is mended
+        73750,  # +500 (#943): how such an MCQ is mended
     ),
     ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 61750),
     ("Author, a usual round", _author(USUAL_PLAN, "all", "author.md"), 83500),
@@ -515,12 +515,12 @@ COMPOSED_LOAD = (
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None, True),
         # +500 (#930), and the two below: the explanation is a part of its own; +1,250 (#943): which wrong options
         # tempt, named blind and then held against the key
-        30750,
+        30500,
     ),
     (
         "Round checker with a tag list",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}, True),
-        40000,  # +500 (#930), +1,250 (#943)
+        39500,  # +500 (#930), +1,250 (#943)
     ),
     (
         "Round checker, after the revision (no stem changed)",
