@@ -118,8 +118,7 @@ under its heading as it stands (`grading.md` §2.3); drop it only where the lear
 already explained the mechanism. A round whose author
 skipped it, or the questions' message of a round with a case, has none; a round stopped
 before its case has it only when it serves a question answered (the draft leaves a note on the
-case out: the case comes back unread). `save` keeps the note as
-sent in the session document, and the learner's page lists it under "Reading, listening & figures".
+case out: the case comes back unread).
 
 ## 4. Scale feedback to the answer, and to the cause of a miss
 
@@ -168,6 +167,13 @@ the threshold was the miss; today you had it"). No `record`: no line.
 Where the draft asks for it (a mark down on a key that rests on expert opinion or an unconfirmed
 source), one plain sentence: how firm that point's evidence is, and that a reasoned disagreement
 is welcome. Never elsewhere, never as a formula.
+
+### 4.5 What is not advised
+
+Nothing the draft lists as set aside is asked for in the message, now or at follow-up, or named as
+missed. An action you add that no block, key or answer holds is searched for first, for what limits
+it: `--demand` in the message's one bank search (`claims_search.md`). Advise none that a claim
+limits for this patient.
 
 ## 5. Length and time
 

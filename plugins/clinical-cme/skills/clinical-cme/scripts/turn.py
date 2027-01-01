@@ -1536,7 +1536,8 @@ def item_drafted(E, work, at=None):
 def grading_form(work, part="questions", item=None, by_item=False):
     what = (
         "every MCQ's `correct` and every rubric element hit, partial or missed with the learner's words, "
-        "and the `cause` of each miss (coding_cause.md), before any prepared text is used (grading.md §2.1)"
+        "and of each miss the `cause` (coding_cause.md), what it `asks` for and what leaving it out would "
+        "have changed (`changes`, `without`), before any prepared text is used (grading.md §2.1)"
     )
     if part != "questions":
         what += "; the case's rubric by stage"
@@ -1746,6 +1747,9 @@ def closed(E, work, args):
         "publish": publish(E, work, out),
         "then": "turn --sent",
     }
+    notes = COPIES.notes_line(E, work)
+    if notes:  # for whoever maintains the skill, not in the message (#705)
+        nxt["result"]["app_notes"] = notes
     if say:
         nxt["say"] = say
     if out.get("deck"):

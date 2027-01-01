@@ -14,16 +14,10 @@ or `positions` printed for an item.
 The rules for writing items are in the rulebook (`standards.md`); the few that bind the
 feedback are written in `feedback_guide.md` (§1, §6) and here (§1).<!--end-->
 
-**How a part is graded** (ADR 0009), once its answers are in:
-
-1. **Verify** against the checked evidence (§1).
-2. **Mark the form before any prepared text is used** (§2.1): every rubric element hit, partial
-   or missed, each tied to the learner's words; an MCQ right or wrong; each miss with its cause.
-3. **`cme.py draft --work <work> --part questions|case|all`**, which `turn` runs once the form is
-   marked (`next.draft` names the file), puts the prepared text your marks call for into the
-   feedback's order (§2.2).
-4. **Write the live parts; the rest goes as it stands** unless §2.3 names a reason, then send. Score and code in the form
-   (`feedback_live.md` §2, `coding.md`).
+**How a part is graded** (ADR 0009), once its answers are in: verify against the checked evidence
+(§1); **mark the form before any prepared text is used** (§2.1); the draft then puts in order the
+prepared text your marks call for (§2.2); write its live parts and send the rest as it stands
+(§2.3). Score and code in the form (`feedback_live.md` §2, `coding.md`).
 
 ## 1. Before writing feedback: verify
 
@@ -69,25 +63,27 @@ the checked evidence:
 - **Every element marked partial or missed, and every wrong MCQ**: its `cause`
   (`coding_cause.md`), which the feedback on it follows (`feedback_live.md` §4). Mark from the
   answer; the record (`given.record`) is used only for the cause.
+- **Every element marked partial or missed** says what it `asks` for, an action or reasoning. An
+  action, and any element with `limits` beside it, also says whether leaving it out would have
+  changed something **for this patient** (`changes`), and in `without` what, or why nothing.
+  Nothing sets it aside: no loss of score, no cause, error, gap or point. A claim in `limits`
+  decides nothing by itself, and no claim is no support: an action this patient needed is marked
+  down as strictly as ever. Of two joined actions mark the one needed; the other goes in `aside`.
 - An answer that follows one of the learner's position notes (`given.positions`; rule 12 of
   `standards.md`, `disputes.md` §2) is not a miss on that point: mark it hit, with no gap and no error.
 
 - **A fact-only miss opens no gap** when the ledger's `config.spacing.fact_misses_to_cards` is
   on (issue #228): on a topic where every error this round is coded `knowledge` with
-  `knowledge_type` `missing`, `numeric` or `outdated` (`coding_cause.md`), whether the main
-  decision was right or the fact made it wrong, the facts are carried by that item's cards,
-  released queued first, not by a retest (a wrong decision brings the topic back sooner all the
-  same). Write the `gaps` as you would; `save` drops a gap of yours on such
-  a topic and says so in a warning (a basis question's miss, a confident error, a transfer gap
-  and the learner's own report keep theirs). Switch off: gaps as before.
+  `knowledge_type` `missing`, `numeric` or `outdated`, the item's cards carry the facts, not a
+  retest. Write the `gaps` as you would; `save` drops such a one and says so (a basis question's
+  miss, a confident error, a transfer gap and the learner's own report keep theirs).
 
 Mastery and the coding may wait until after the draft, but not the marks and causes.
 
 **A reason counts only if it is this patient's** (any item, the case's too). Before you credit
 or endorse a reason the learner gives (a comorbidity, a drug, a result, an age), check that it
 is in this item's stem or in the results this patient's case gave. In a round of several items a
-detail can travel from another item's patient (a comorbidity of the first question's patient
-given as the reason for a choice in the case). Then do not endorse it: say in one line that this
+detail can travel from another item's patient. Then do not endorse it: say in one line that this
 patient does not have it, and grade the reasoning without it.
 
 ### 2.2 The draft
@@ -109,6 +105,7 @@ With a case to follow, mark the questions one at a time in the feedback's order:
 each (`--item`) and its piece goes out before you mark the next; the last closes the part.
 
 Blocks sit between `<!-- block: Q4.2 missed -->` and `<!-- /block -->`. Read the draft, not the kit.
+What was set aside is listed at its top.
 
 ### 2.3 What you write live, and what you may change
 
@@ -151,8 +148,7 @@ Use this wording under this title, adapted to the round's topics:
 How the reply is used: `reflection_form.md` §3.
 
 After the reply, say in one line how it changed the plan, without naming future dates
-per topic, for example: "Noted — the anticoagulation reversal question you raised is now
-on the list for this week."
+per topic, for example: "Noted — the reversal question you raised is on the list."
 
 ## 4. The log needs the feedback verbatim
 
@@ -161,6 +157,3 @@ Part A of the log copies both feedback messages as sent (`session_log.md` §2): 
 case follows.", never the case) and part 2 to `feedback.md` in the work folder (pieces joined), where
 `cme.py save` finds them. Keep tables and headings
 in plain Markdown so the copy renders well on the page.
-
-`save` also records which prepared blocks were used as prepared, changed or left out
-(`prepared_feedback`, `session_log.md` §2): the log's alone, never in the feedback.

@@ -311,7 +311,9 @@ def test_a_side_without_a_reason_is_no_full_mark(rnd):  # noqa: F811
     text = read(rnd.path, draft(rnd, "questions")["file"])
     assert "both are defended" in text and "lib-1" not in text
     # or the mark is partial, with its cause, and needs no reason
-    item(f, "Q2")["rubric"][0].update(mark="partial", reason="", cause="synthesis", note="named it")
+    item(f, "Q2")["rubric"][0].update(
+        mark="partial", reason="", cause="synthesis", note="named it", asks="reasoning"
+    )
     rnd.write("round.json", f)
     draft(rnd, "questions")
 
