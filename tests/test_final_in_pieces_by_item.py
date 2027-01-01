@@ -49,7 +49,14 @@ def marked(form):
         fill(form)
     for it in form["items"]:
         if it["type"] == "focused":
-            it["rubric"][0].update(mark="missed", quote="", cause="knowledge:missing")
+            it["rubric"][0].update(
+                mark="missed",
+                asks="action",
+                changes="something",
+                without="the harm goes on",
+                quote="",
+                cause="knowledge:missing",
+            )
     return form
 
 

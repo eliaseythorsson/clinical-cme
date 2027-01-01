@@ -109,6 +109,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     round text: present, part A, extras, page upgrade
 #   keys.py
 #     structured keys
+#   rubric.py
+#     what an element asks for, and whether it counts
 #   tables.py
 #     the command and file tables
 #   store.py
@@ -174,6 +176,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   claims_limits.py
 #     the words of a demand
 #     the claims that limit a demand
+#     other text that names what a demand asks for
 #   claims_search.py
 #     a search's words
 #     the claims found
@@ -204,9 +207,12 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     init, blueprint export, validate -> init, blueprint-export, validate
 #   backfill.py
 #     cards from past rounds (#110) -> backfill, finish-backfill
+#   asides.py
+#     what was set aside, in the round's other texts
 #   forms.py
 #     the grading and reflection forms
 #     the learner's record (issue #715)
+#     the claims that limit an element (issue #938)
 #   draft.py
 #     the draft: prepared text by the marks -> draft
 #   testing.py

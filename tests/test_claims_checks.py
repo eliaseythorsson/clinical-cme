@@ -740,6 +740,8 @@ def test_claims_added_or_changed_in_the_revision_are_read_at_the_re_check(on):
     on.finish()
     changed = claim("qc2", statement="Widgets are tuned once a month.")
     write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), changed, claim("qc3")]))
+    kit = read(folder, "kit_questions.md")
+    write(folder, "kit_questions.md", kit.replace("[qc1]", "[qc1, qc3]", 1))
     _, out = on.finish("--revised", ok=False)  # the re-check not begun: nothing kept unchecked
     assert cme.STOP_CHECKS in out["error"] and "not checked again" in out["error"]
     assert not on.stashed()

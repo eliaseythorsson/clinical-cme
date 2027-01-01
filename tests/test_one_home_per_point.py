@@ -302,7 +302,13 @@ def test_the_under_the_hood_note_is_flagged_when_a_point_already_states_its_clai
     prepared_claims_first(w)
     older(w)
     f = fill(form(w))
-    item(f, "case")["rubric"][1].update(mark="missed", cause="knowledge:missing")
+    item(f, "case")["rubric"][1].update(
+        mark="missed",
+        cause="knowledge:missing",
+        asks="action",
+        changes="something",
+        without="a day lost",
+    )
     w.write("round.json", f)
     out = draft(w, "case")
     text = read(w, "draft.md")

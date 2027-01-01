@@ -113,6 +113,8 @@ from .lint import (
     CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
     concept_expected,
+    concept_files,
+    concept_problems,
     folder_claim_statements,
     lint_judged,
     lint_lines,
@@ -729,13 +731,16 @@ def cmd_finish_prepare(args):
     _, key_problems = check_key_headers(
         [os.path.join(folder, n) for n in SEALED_FILES if n in files], plan
     )
-    explained = (checks or {}).get("explanation") or {}
+    explained = dict((checks or {}).get("explanation") or {})
+    known = folder_claim_statements(folder)
+    if args.revised and not _concept_holds(folder, files, plan, known, explained):
+        explained["kept"] = False  # the round is never stopped for it again: it goes without
     lint = lint_round(
-        dict(files, **_concept_text(folder)),
+        dict(files, **concept_files(folder)),
         plan,
         kits_required=True,
         candidates=not args.no_evidence,
-        claims=folder_claim_statements(folder),
+        claims=known,
         revised=args.revised,
         spared=None
         if args.revised and explained.get("kept") is False
@@ -825,10 +830,13 @@ CONCEPT_WHY = {
 }
 
 
-def _concept_text(folder):
-    """{CONCEPT_FILE: the explanation as written}, for the lint alone: it is none of the round's files."""
-    path = os.path.join(folder, CONCEPT_FILE)
-    return {CONCEPT_FILE: read_text(path)} if os.path.isfile(path) else {}
+def _concept_holds(folder, files, plan, known, explained):
+    """After the one revision: is there an explanation that the lint finds nothing wrong with?"""
+    if not explained.get("kept"):
+        return False
+    texts = dict(files, **concept_files(folder))
+    found = concept_problems(texts, plan, known, spared=explained["broken"])
+    return not any(p.startswith(CONCEPT_FILE) for p in found)
 
 
 # ---- cmd_finish_prepare's steps
