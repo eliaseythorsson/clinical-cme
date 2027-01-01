@@ -71,8 +71,9 @@ the checked evidence:
   down as strictly as ever. Of two joined actions mark the one needed; the other goes in `aside`.
   What its author wrote is filled in, after `author:` what goes wrong without the action: keep it or
   change it. Whether it would have gone wrong here is yours to say.
-- **An `optional` element** is hit or `not done`: no source asks for it in this patient. Credit it when it
-  was done; it is never a miss, and lifts no item over a missed main decision (2 at most).
+- **An `optional` element** is hit or `not done`: no source asks for it in this patient. Credit it when
+  done (one `wrong` here: say why not instead); it is never a miss, and lifts no item over a missed main
+  decision (2 at most).
 - An answer that follows one of the learner's position notes (`given.positions`; rule 12 of
   `standards.md`, `disputes.md` §2) is not a miss on that point: mark it hit, with no gap and no error.
 

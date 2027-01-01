@@ -2879,6 +2879,7 @@ def run_prepare(E, args):
                 % ("ended" if rph == ENDED else "under way", rph)
             )
     flags = ledger_flags(E, work)
+    rule_as_it_stands(E, work)
     ph = read_prep_phase(E, work, flags["helpers"])
     # its own cost (#913), before the step that may stash the round with it
     tokens, times = helper_figures(args)
@@ -2902,6 +2903,17 @@ def run_prepare(E, args):
     E.note_turn_load(work, "preparation", nxt, helper_tokens=tokens)
     print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
     return 0
+
+
+def rule_as_it_stands(E, work):
+    """Claims first: what the checker was given to rule on is held to the round as it stands (#940). Its author may
+    have changed it since, where the packing stopped: a main decision is then ruled on anew. After a send-back the
+    re-check lists what changed (rechecking)."""
+    plan, folder = prep_plan(E, work) or {}, next_folder(E, work)
+    first = plan.get("claims_first") is True and not prep_mark(E, work).get("sent_back")
+    for sealed in E.SEALED_FILES if first else ():
+        if filled(os.path.join(folder, sealed)) and E.checks_asked(folder, sealed) is not None:
+            E.demands_to_check(folder, sealed)
 
 
 def helper_job(helper, one_checker):
@@ -3352,6 +3364,7 @@ def rechecking(E, args, flags, plan):
         if not filled(os.path.join(folder, sealed)):
             continue
         E.checks_recheck(folder, sealed)
+        E.demands_to_check(folder, sealed)
         helpers += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed, True))
     helpers = round_checker(helpers, flags, folder=folder, again=True)
     if not helpers:
@@ -3377,6 +3390,7 @@ def prep_checking(E, work, flags):
         parts = []
         for sealed in unchecked(E, work, plan):
             E.checks_inputs(folder, sealed)  # the list and the stems, before any helper starts
+            E.demands_to_check(folder, sealed)  # named by his brief alone, not by a start (#940)
             parts += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed))
         tags = tag_lists(E, work, plan, "tag")
         # the round's own tag list (one, a few tags) goes to the round's checker; any more get
@@ -3539,6 +3553,7 @@ def finish_error(E, work, flags, error, revised=False):
                 E.checks_recheck(folder, s)
             else:
                 E.checks_inputs(folder, s)
+            E.demands_to_check(folder, s)
             helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s, revised))
         helpers = round_checker(helpers, flags, folder=folder, again=revised)
         return {

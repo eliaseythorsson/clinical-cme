@@ -661,9 +661,11 @@ def test_an_action_whose_support_does_not_stand_is_made_optional_without_a_secon
     assert cme.is_optional(rubric[RESTED - 1]) and rubric[RESTED - 1]["step"] == "Rest for a week"
     assert not cme.is_optional(rubric[TREATED - 1])
     evidence = cme.read_text(w.p("next", "evidence_case.md"))
-    assert "## Made optional\n" in evidence and "- case.4\n" in evidence
-    # the teaching written for it stays in the kit, where no mark calls for it, and stops nothing
-    assert "<!-- block: case.4 teach -->" in cme.read_text(w.p("next", "kit_case.md"))
+    why = "- case.4: optional, as no claim that was to support it stood its check.\n"
+    assert "## Made optional\n" in evidence and why in evidence
+    # the teaching written for it leaves the kit with it (#940), and no other
+    blocks = cme.parse_blocks(cme.read_text(w.p("next", "kit_case.md")))[0]
+    assert "case.4 teach" not in blocks and {"case.1 teach", "case.3 teach"} <= set(blocks)
     # played, it costs nothing
     w.publish()
     w.forget_job()

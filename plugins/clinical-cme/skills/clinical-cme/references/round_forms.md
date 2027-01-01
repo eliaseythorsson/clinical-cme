@@ -37,12 +37,12 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
 - The rubric is the author's rubric block (`standards.md` rule 9), one element per line, `id`
   numbered down the block as the kit's prepared blocks are (rule 8), each to be marked `hit`,
   `partial` or `missed` with the learner's words in `quote` and a miss's `cause` (as a wrong
-  MCQ's, `coding_cause.md`), an `optional` one `hit` or `not done`, **before** the draft (`grading.md` §2.1):
+  MCQ's, `coding_cause.md`), an `optional` one (perhaps `wrong` here) `hit` or `not done`, **before** the draft (`grading.md` §2.1):
   `draft` refuses while a
   mark, a cause, what a mark down has to say (`asks`, `changes`) or an MCQ's `correct` is blank, and
   `answer` prints, under `form`, the `draft` part to give it. A key without a block (a round written before rubric
   blocks) gets an empty list and `answer` names it under `rubric_missing`: mark the rubric the
-  key or the kit holds, as before.
+  key or the kit holds.
 - `save` stops, recording nothing, while a `mastery`, an MCQ's `correct` or the drill's
   `result` is still blank. A blank `confidence` means the learner gave none; ART and IDEA
   scores left blank are dropped (a focused question scores only the domains it tested; the

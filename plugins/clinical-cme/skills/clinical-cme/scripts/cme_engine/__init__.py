@@ -147,6 +147,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   mending.py
 #     who mends a fault (ADR 0051)
 #     a sentence narrowed or taken out
+#   rulings.py
+#     what the checker rules on (issue #940)
 #   round_items.py
 #     what belongs to an item (#926)
 #     what a revision leaves as it was

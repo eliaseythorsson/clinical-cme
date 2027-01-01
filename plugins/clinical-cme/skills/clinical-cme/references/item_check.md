@@ -63,12 +63,30 @@ One finding per fault and place, each with its `kind`:
 
 Say nothing of a sentence that is supported. A fact the author left out is no finding.
 
+## What to rule on
+
+`demands_to_check_<part>.jsonl`, where the folder has it, holds a line for each action that costs a mark, each keyed
+option and each best answer (`main`: what its item is on): its `support`, what goes wrong `without` it and, in
+`limits`, what the claims bank holds against it, the nearest first. Many of these are beside the point, and an action
+with none is not thereby supported. Search for nothing. Rule on each, for **this** patient:
+
+- `stands`: a claim in `support` says that it should be done in such a patient, not only that it exists, is one of
+  several or is accurate; something would go wrong here without it; and nothing limits it here. An answer that asks
+  for nothing to be done (a diagnosis) rests on the case, and stands by it.
+- `optional`: one of these fails. **In doubt, optional.**
+- `wrong`: it should not be done in this patient.
+
+What you know may take a demand away, never hold it up. Write a line for every `id`: an action without one counts as
+optional.
+
 ## What to write
 
-One JSON object per finding into the output path (write it as `<output path>.part`, then rename
-it), then the end line, which is written even when there is no finding:
+One JSON object per ruling (`item`: the `id` on that list; `note`: why, in a few words), then one per finding, into the
+output path (write it as `<output path>.part`, then rename it), then the end line, which is written even when there is
+no finding:
 
 ```
+{"ruling": "optional", "item": "Q4.2", "note": "<why it is not needed in this patient, or what is in doubt>"}
 {"kind": "overstated", "item": "Q1", "block": "Q1 teach", "sentence": "<the sentence as written>", "narrowed": "<the same sentence, saying less> [qc3].", "claims": ["qc3"], "note": "<what the claim holds, and what the sentence adds>"}
 {"kind": "second_answer", "item": "case", "block": "case model", "note": "<the answer, and why it is defensible>"}
 {"end": true, "findings": 2}

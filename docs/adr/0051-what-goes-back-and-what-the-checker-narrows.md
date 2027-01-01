@@ -16,6 +16,7 @@ Decided with the owner on 2026-12-27 (#920, part 2; #925). Amends ADR 0034. How 
 | Such a claim on a dose or its limit, wherever it is cited, a card included: of kind `dose` or `threshold`; a recommendation or a mechanism that states a figure to act on, advises against a treatment, or changes or caps an amount; or one whose page forbids what the claim does not | The author |
 | A sentence beyond its claims in a teaching block, or one there on any other such claim | The checker's narrower sentence, put in by the engine, or it is taken out, each only where that is shown to be safe; else it stays and the examiner corrects it |
 | A card beyond its claims, or on any other such claim | Held back, as before, and no more than that |
+| An action that should not be asked for in that patient (#940, ADR 0053) | The engine: it is made optional, and its teaching is taken out. An item's main decision, or an item left without an action that counts: the author |
 | A stem that gives the answer away, a key too narrow, a key on evidence not signed | Shown to the examiner, as before |
 
 - **A doubt is the author's**: a fault in a block nobody can name, one whose sentence is not there as quoted, and one in a reveal or the Under the hood note, which are no teaching blocks. So is a claim its page does not bear out when it is cited in a line that is no block, key or card, and when it is the second source, cited too, of what an answer or a dose rests on. One that nothing cites changes no word of the round, and starts nothing.
@@ -47,7 +48,7 @@ Decided with the owner on 2026-12-27 (#920, part 2; #925). Amends ADR 0034. How 
 - How a claim is filed now matters more: one of advice filed as a mechanism can let a sentence beside it go. So its words are looked at too (given, treated, avoided, an order, a figure with a unit), and there the lists are only a second guard.
 - A wrong claim that only teaching cites, and that is on no dose or limit, is no longer corrected, so that round gives the claims bank nothing in its place. What its page says is shown to the examiner.
 - More goes back than the two kinds that #920 names. How much more, the record will show; `on_a_dose` in `mending.py` decides it.
-- The concept explanation (#930), and the rulings on a demand and on advice in teaching (#940, #941), take their decisions and their mending from the same module.
+- The concept explanation (#930), and the rulings on a demand (#940, ADR 0053) and on advice in teaching (#941), take their decisions and their mending from the same module.
 
 ## Considered
 

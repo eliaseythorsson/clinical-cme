@@ -9,7 +9,7 @@ import re
 from collections import Counter
 
 from .blueprint import bp_weights, significant_tokens
-from .clock import HELPER_REASONS, USAGE_COUNTS, USAGE_ENGINE
+from .clock import HELPER_REASONS, PREP_DEMANDS, USAGE_COUNTS, USAGE_ENGINE
 from .constants import (
     ART_LABELS,
     ART_MAX,
@@ -416,9 +416,10 @@ def _usage_row(s):
 
 
 def _prepared_medians(costs):
-    """What each reason to start a helper cost a round, why rounds went back and the page text their
-    helpers were given (#921), as medians over the rounds whose record has it. A round's helpers of
-    one reason are summed first, and a round where one of them has no figure is in no median of it."""
+    """What each reason to start a helper cost a round, why rounds went back, what became of what they ask for
+    (#940) and the page text their helpers were given (#921), as medians over the rounds whose record has it. A
+    round's helpers of one reason are summed first, and a round where one of them has no figure is in no median
+    of it."""
     out = {}
     each = [c["by_helper"] for c in costs if c.get("by_helper")]
     reasons = {}
@@ -453,6 +454,12 @@ def _prepared_medians(costs):
         accepted = sum(c.get("accepted", 0) for c in noted)
         if accepted:  # in all, as the kinds are
             out["prepared_sent_back"]["accepted"] = accepted
+    asked = [c["demands"] for c in costs if isinstance(c.get("demands"), dict)]
+    if asked:  # what the checker ruled on, and what became of it (#940)
+        out["prepared_demands"] = {"rounds": len(asked)}
+        out["prepared_demands"].update(
+            {k: median([d.get(k, 0) for d in asked]) for k in PREP_DEMANDS}
+        )
     pages = [c["page_text"] for c in costs if "printed" in (c.get("page_text") or {})]
     if pages:
         out["prepared_page_text"] = {"rounds": len(pages)}

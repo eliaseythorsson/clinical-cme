@@ -53,6 +53,7 @@ from .claims_checks import (
     checks_listed,
     checks_mended,
     checks_new_claims,
+    checks_optional,
     checks_read_differently,
     checks_readings,
     checks_submission,
@@ -727,6 +728,9 @@ def cmd_finish_prepare(args):
         own += [
             e["was"] for s in SEALED_FILES for e in checks_mended(folder, s).values() if "was" in e
         ]
+        # and what was taken out with an action made optional, and why it was (#940)
+        made = [x for s in SEALED_FILES for x in checks_optional(folder, s)]
+        own += [str(t) for x in made for t in (x.get("why"), *(x.get("blocks") or {}).values())]
         lint_once(lint, EVIDENCE_FOR.values(), own)
     # what the author saw at his last check and left alone sends nothing back (#924)
     judged = [] if args.revised else lint_judged(folder, lint)
@@ -765,6 +769,7 @@ def cmd_finish_prepare(args):
         # what the claims check mended or held back without the author, at either check (ADR 0051)
         checks["settled"] if checks is not None else None,
         accepted=None if args.revised else len(judged),
+        demands=(checks or {}).get("demands"),
     )
     cost = prep_cost(folder)
     if cost:  # carried into the usage of the round once it is played (#913)
@@ -900,7 +905,7 @@ def _checks_counts(checks, files, out):
             },
         }
     )
-    if checks["made_optional"]:  # actions of the rubrics whose support fell (#939)
+    if checks["made_optional"]:  # actions of the rubrics that were not to stand (#939, #940)
         out["checks"]["made_optional"] = checks["made_optional"]
     if checks.get("unknown_kinds"):  # #584 review: never a silent drop
         out["checks"]["unknown_kinds"] = checks["unknown_kinds"]
@@ -925,8 +930,9 @@ def _checks_warnings(args, checks):
         )
     if checks["made_optional"]:
         out.append(
-            "%d action(s) of the rubrics made optional, as no claim that was to support them stood its check: "
-            "they cost no mark (references/standards_rubric_claims.md)" % checks["made_optional"]
+            "%d action(s) of the rubrics made optional, as the check did not bear out that they should be done in "
+            "that patient: they cost no mark, and their teaching is out of the kits "
+            "(references/standards_rubric_claims.md)" % checks["made_optional"]
         )
     unknown = checks.get("unknown_kinds") or {}
     if unknown:

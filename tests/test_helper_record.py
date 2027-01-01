@@ -711,6 +711,7 @@ def test_the_record_and_all_that_is_printed_name_nothing_of_the_round(tmp_path):
     names = set(cme.HELPER_ROLES + cme.HELPER_REASONS + cme.SENT_BACK_KINDS)
     names |= set(["minutes", "helpers", "tokens", "by_helper", "sent_back", "settled", "page_text"])
     names |= set(["role", "reason", "reads", "held", "printed", "not_counted"])
+    names |= {"demands", *cme.PREP_DEMANDS}  # what became of what the round asks for (#940)
     assert set(re.findall(r'"([^"]*)"', text)) <= names
     # the conversation is shown no more than before: no record, no count of page text
     for word in ("by_helper", "sent_back", "page_text", "first_writing", "150000"):

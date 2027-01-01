@@ -99,6 +99,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   feedback does not advise it. Each action stands by itself, so that missing one test no longer costs the mark for
   another. The author is shown what your claims bank holds against each action while the round can still be changed,
   and a question whose main decision has no support is not written. Rounds prepared before this are marked as before.
+- **Whoever checks a round also rules on each thing it asks of you** (#940, ADR 0053): whether it should be done in that
+  patient, whether you may leave it, or whether it is wrong there. In doubt, you may leave it. It can only take a
+  demand away. Such an action is made optional at once and no longer taught, and the round is not written again for it. Only
+  when the decision that a question is about does not stand does that question go back to its author, once. Your
+  statistics count, for each round you have played, what it asked for and how much of that was made optional.
 - **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the
   form of those notes (how many, their tags, how long, where, whether with a clock time) and never their words (#705).
   It is for whoever maintains the skill and stays in the round's work folder; nothing in the round is different.

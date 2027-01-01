@@ -213,9 +213,10 @@ def written_twin(tmp_path, measured=AS_DEMAND, rubric=None, **config):
     return w
 
 
-def checked(w, **verdicts):
-    """The checks of `written_twin` without a finding: every claim they read is confirmed, but for `verdicts`."""
-    checks(w.p("next"))
+def checked(w, rulings=None, **verdicts):
+    """The checks of `written_twin` without a finding: every claim they read is confirmed, but for `verdicts`, and
+    each action that `turn` listed stands, but for `rulings` ({its id: another ruling}, #940)."""
+    checks(w.p("next"), rulings=rulings)
     for part in ("questions", "case"):
         with open(w.p("next", "claims_to_check_%s.jsonl" % part), encoding="utf-8") as fh:
             ids = [json.loads(line)["id"] for line in fh if line.strip()]

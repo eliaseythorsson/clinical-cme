@@ -331,7 +331,7 @@ READING_LOAD = (
         COMMAND_FILE_CEILING,
     ),
     # +250 (ADR 0050): the row of the composed briefs
-    ("Lookup: the work folder", ("work_folder.md",), 12750),
+    ("Lookup: the work folder", ("work_folder.md",), 13000),  # +250 (#940): two files of `next/`
     ("Lookup: the round's clock", ("round_clock.md",), 4000),
     ("Lookup: a round's waits by name", ("round_waits.md",), 3750),
     ("Lookup: spacing rules", ("spacing.md",), 17500),
@@ -347,7 +347,8 @@ READING_LOAD = (
     ("Setup, or after a close: a page set up for signing", ("signing_setup.md",), 3800),
     ("Lookup: a session entry", ("state_session.md",), 6250),
     ("Lookup: a round's usage record", ("state_usage.md",), 3750),
-    ("Lookup: what preparing a round cost", ("state_usage_prepared.md",), 4250),
+    # +500 (#940): what the checker ruled on, and what became of it
+    ("Lookup: what preparing a round cost", ("state_usage_prepared.md",), 4750),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),
     (
         "Progress review, check-in only",
@@ -490,15 +491,16 @@ COMPOSED_LOAD = (
         "Author, claims first, the revision for one fault of every kind",
         _author(FULLEST_PLAN, "revise", back=EVERY_FAULT),
         # +2,500 (#943): how an MCQ is designed, for one whose options or data do not hold; +500 (#939): the
-        # rule on what supports an action
-        49500,
+        # rule on what supports an action; +500 (#940): what to do about a main decision that does not stand
+        50000,
     ),
     (
         "Author, claims first, the revision when what came back is not known by item",
         _author(USUAL_PLAN, "revise"),
         74000,  # +500 (#943): how such an MCQ is mended
     ),
-    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 61750),
+    # +250 (#940): the text on a main decision that does not stand is in every whole pass back
+    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 62000),
     ("Author, a usual round", _author(USUAL_PLAN, "all", "author.md"), 83500),
     (
         "Author, the questions alone, while the learner waits",
@@ -514,18 +516,21 @@ COMPOSED_LOAD = (
     (
         "Round checker, claims first (one a round)",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None),
-        30250,  # +1,250 (#943): which wrong options tempt, named blind and then held against the key
+        # +1,250 (#943): which wrong options tempt, named blind and then held against the key; +750 (#940): how
+        # he rules on each thing the round asks for
+        31000,
     ),
     (
         "Round checker with a tag list",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}),
-        39500,  # +1,250 (#943)
+        40000,  # +1,250 (#943), +500 (#940)
     ),
     (
         "Round checker, after the revision (no stem changed)",
         lambda b, d: b.round_check_files(d, {"claims", "item"}, None, True),
         # +500 (#926): which items to check, in place of the part's two files
-        24500,  # +750 (#943): the item check's two kinds of finding on an MCQ
+        # +750 (#943): the item check's two kinds of finding on an MCQ; +1,000 (#940): the rulings
+        25500,
     ),
 )
 

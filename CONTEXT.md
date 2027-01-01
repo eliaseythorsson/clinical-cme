@@ -44,12 +44,16 @@ The claims that say an action should be taken in this kind of patient and situat
 _Avoid_: evidence, backing
 
 **Optional element**:
-A rubric element that can earn credit and can never cost a mark: an action without **support**, or without harm when it is left out, or in doubt. Hit or not done, never partial or missed; not advised, and its credit lifts no item over a missed **main decision** (#939).
+A rubric element that can earn credit and can never cost a mark: an action without **support**, or without harm when it is left out, or in doubt, by its author or by the checker's **ruling**. Hit or not done, never partial or missed; not advised, and its credit lifts no item over a missed **main decision** (#939).
 _Avoid_: bonus, extra, nice to have
 
 **Main decision**:
-What an item is on: the rubric element that opens with `the decision:` or accepts either of two positions, and an MCQ's keyed option. Never optional: without support the item is not written (#939).
+What an item is on: the rubric element that opens with `the decision:` or accepts either of two positions, and an MCQ's keyed option. Never optional: without support the item is not written (#939), and when its **ruling** says that it does not stand the item is **sent back**.
 _Avoid_: key element, core demand
+
+**Ruling**:
+What the checker says of an action that a round asks for, in that patient: it stands, it is optional or it is wrong; in doubt, optional. The engine carries it out. It can only take a **demand** away: none adds one, or makes an optional one count (ADR 0053).
+_Avoid_: verdict (on a claim's page), finding (a fault of a text), mark
 
 **Set aside**:
 Of a demand, taken out of the count by the examiner while marking, because leaving it out would have changed nothing for this patient: no loss of score, no cause, error, gap or point, and nothing in the feedback advises it. A **limiting claim** obliges the examiner to say what would have changed; it does not decide (ADR 0009, amendment of 2026-12-31).
@@ -82,7 +86,7 @@ A wrong option that a competent doctor might still choose, by a reasoning that c
 _Avoid_: plausible distractor; second answer (an option that is also right)
 
 **Sent back** (of a prepared round):
-Returned to its author, once, to be mended: for a fault that bears on an answer, a dose or its limit, or a point of style he has not seen. Every other fault is settled without him or shown to the examiner (ADR 0051). He is told which items came back; the rest stays as it was, and only what he changed is checked again (ADR 0052).
+Returned to its author, once, to be mended: for a fault that bears on an answer, a dose or its limit, or a point of style he has not seen. Every other fault is settled without him or shown to the examiner (ADR 0051); an action that does not stand is made optional without him, an item's **main decision** never (ADR 0053). He is told which items came back; the rest stays as it was, and only what he changed is checked again (ADR 0052).
 _Avoid_: retry (a helper started anew), re-check (the checker's second look, which follows)
 
 **Step**:
@@ -683,7 +687,7 @@ A claim that narrows an action or speaks against it: optional, without evidence,
 _Avoid_: contrary claim, contradiction; contested (that is a claim's own standing)
 
 **Link** (between claims):
-What a won dispute with the **demand** at fault leaves in the bank: that one claim limits another, or an action in a sub-topic. Ids, subject labels, a day and how it was made; never a word of the debate. The limiting claim then comes with the other, and first, wherever that is offered or found, and neither claim changes its standing (ADR 0044, #942). Only a dispute, or a checker's ruling, makes one; the owner takes one back (`bank --unlink`).
+What a won dispute with the **demand** at fault leaves in the bank: that one claim limits another, or an action in a sub-topic. Ids, subject labels, a day and how it was made; never a word of the debate. The limiting claim then comes with the other, and first, wherever that is offered or found, and neither claim changes its standing (ADR 0044, #942). Only a dispute makes one; the format has a place for one from a checker's **ruling**, and none makes it yet. The owner takes one back (`bank --unlink`).
 _Avoid_: relation, contradiction, dispute (that is the debate itself)
 
 **At fault** (of a dispute):

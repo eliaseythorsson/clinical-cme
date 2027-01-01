@@ -77,6 +77,7 @@ from .mending import (
     ENGINE_FINDINGS,
     FLAWED_ITEM,
     ITEM_FINDINGS,
+    SENTENCE_FAULTS,
     SUPPORT,
     WRONG,
     claim_mended_by,
@@ -90,6 +91,7 @@ from .mending import (
     sentence_in,
     sentence_key,
     unmended_by,
+    without_element,
 )
 from .readings import (
     READING_DIFFERS,
@@ -113,7 +115,19 @@ from .round_items import (
     text_digest,
 )
 from .round_text import BANK_RE, key_id, present_blocks
-from .rubric import is_optional
+from .rubric import OPTIONAL, is_optional
+from .rulings import (
+    WRONG_HERE,
+    demand_item,
+    demand_key,
+    demands_ruled,
+    element_asks,
+    is_ruling,
+    main_faults,
+    not_standing,
+    unruled,
+    without_actions,
+)
 from .subjects import subject_list
 from .utilities import CmeError, die, iso, load_json, read_text, save_json
 from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
@@ -135,7 +149,9 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 #   item checker    (item_check.md, part B, no web): every factual sentence of the part against
 #                   the claims it cites, and the solver's review against the key: CHECKS_ITEM, one
 #                   JSON line a finding, {"kind": ITEM_FINDINGS, "item", "block", "sentence",
-#                   "narrowed", "claims", "note"}, closed by {"end": true, "findings": n}.
+#                   "narrowed", "claims", "note"}, closed by {"end": true, "findings": n}. Before them a
+#                   ruling on each thing the round asks for (CHECKS_ASKED; rulings.py, ADR 0053):
+#                   {"ruling": RULINGS, "item": its id on that list, "note"}.
 #   solver          (solver.md): only the text to present (CHECKS_STEMS, which the engine writes
 #                   from the sealed file's present and bank blocks; never a key): CHECKS_SOLVER, one
 #                   JSON line an item, {"item", "answer", "other_answers", "tempting", "unrealistic" (an
@@ -184,6 +200,8 @@ CHECKS_ITEMS = "items_to_check_%s.md"  # the re-check's: the items that changed,
 CHECKS_GIVEN = "items_given_%s.json"  # the engine's: what each item was when it was given to check
 CHECKS_LOG = "claims_log_%s.md"  # the author's (author_claims.md §2): the item checker reads it
 DEMANDS_FILE = "demands.json"  # what the round asks for and what limits it: `keys`, demands.py
+CHECKS_ASKED = "demands_to_check_%s.jsonl"  # the same for the checker to rule on: demands.py
+CHECKS_OPTIONAL = "made_optional_%s.jsonl"  # the actions made optional, at either check
 CHECKS_CUT = (
     "cut_%s.jsonl"  # the teaching sentences narrowed or taken out, at either check (checks_cut)
 )
@@ -215,11 +233,18 @@ LEFT_WHY = {
     "leans": "what follows may lean on it",
     "list": "a heading or a lead-in brings it in",
 }
-# the evidence file's last words on a part, when the engine made actions of its rubrics optional (#939)
+# the evidence file's last words on a part, when the engine made actions of its rubrics optional (#939, #940)
 MADE_OPTIONAL = (
-    "\n## Made optional\n\nNo claim that was to support them stood its check, so they cost no mark and are "
-    "not advised:\n\n%s"
+    "\n## Made optional\n\nAsked for by the author and no longer: each costs no mark and is advised to nobody, and "
+    "its teaching is out of the kit.\n\n%s"
 )
+WRONG_LINE = "wrong for this patient"
+OPTIONAL_HOW = {  # by the ruling, or what stood in its place
+    OPTIONAL: OPTIONAL,
+    WRONG_HERE: WRONG_LINE,
+    None: "optional, as the checker does not say that it stands",
+    "support": "optional, as no claim that was to support it stood its check",
+}
 TOLD_FIELD = (
     "Told by sentence"  # of a claim: the blocks where each sentence on it has a line of its own
 )
@@ -236,6 +261,10 @@ DO_LEFT = "left in, as %s: correct it here from what its claims say; never drop 
 SCORE_FIELD = "Score it"
 DO_SCORE = (
     "as a flawed question (grading.md §2.4): say so, score it generously and record no gap from it"
+)
+DO_CORRECT = (  # of a main decision that does not stand (#940), after the revision
+    "by what its claims support for this patient, the key corrected first (grading.md §2.4): credit an answer that "
+    "goes by them, take no mark for one that leaves this out, and record no gap from it"
 )
 # a kind the item checker wrote that ITEM_FINDINGS does not hold (#584 review): kept, shown to the
 # examiner, never sent back, and counted by its name when it looks like one (else NOT_A_NAME)
@@ -548,7 +577,7 @@ def checks_inputs(folder, sealed, claims=None):
     n = _write_list(folder, sealed, claims)
     with open(checks_file(folder, CHECKS_STEMS, sealed), "w", encoding="utf-8") as fh:
         fh.write(checks_stems(folder, sealed))
-    if not _ended(folder, CHECKS_ITEM, sealed):
+    if "item" in checks_missing(folder, sealed):
         save_json(_items_now(folder, sealed)[0], checks_file(folder, CHECKS_GIVEN, sealed))
     return n
 
@@ -722,7 +751,8 @@ def checks_clear(folder):
     """Remove the claims and the checks' files of an earlier plan's round: the next one names its
     claims by the same ids."""
     kinds = (CHECKS_NEW, CHECKS_LIST, CHECKS_VERDICTS, CHECKS_ITEM, CHECKS_SOLVER, CHECKS_STEMS)
-    for kind in kinds + (CHECKS_LOG, CHECKS_CUT, CHECKS_ITEMS, CHECKS_GIVEN):
+    kinds += (CHECKS_LOG, CHECKS_CUT, CHECKS_ITEMS, CHECKS_GIVEN, CHECKS_ASKED, CHECKS_OPTIONAL)
+    for kind in kinds:
         for sealed in SEALED_FILES:
             for first in (False, True):
                 path = checks_file(folder, kind, sealed, first=first)
@@ -793,7 +823,7 @@ def checks_recheck(folder, sealed):
         n = len(checks_lines(checks_file(folder, CHECKS_LIST, sealed)))
         return {"claims": n, "solver": bool(said.get("stems")), "item": bool(said.get("items"))}
 
-    if begun and checks_missing(folder, sealed, revised=True):
+    if begun and checks_missing(folder, sealed, revised=True, rulings=False):
         return asked()
     now, items = _items_now(folder, sealed)
     changed, stems = (
@@ -810,6 +840,7 @@ def checks_recheck(folder, sealed):
     was = {n: t for n, t in (sent_back(folder).get("files") or {}).items() if isinstance(t, str)}
     known = (items, part_items(was, sealed)[0] if was else {})
     found = [(x, finding_items(x, known)) for x in _checker_lines(folder, sealed)]
+    found = [(x, of) for x, of in found if of or not is_ruling(x)]  # on nothing that is there
     if changed and not all(of for _, of in found):
         changed = list(now["items"])  # a finding nobody can place: it may be settled in any of them
     if unread or not begun:
@@ -820,6 +851,7 @@ def checks_recheck(folder, sealed):
         with open(checks_file(folder, CHECKS_ITEMS, sealed), "w", encoding="utf-8") as fh:
             fh.write(_items_text({kid: items[kid] for kid in changed}))
     stands = [x for x, of in found if not (changed and not of) and not set(of) & set(changed)]
+    _asked_aside(folder, sealed, changed)
     end = [] if changed else [{"end": True, "findings": 0}]  # nothing to check: written for him
     _write_lines(checks_file(folder, CHECKS_ITEM, sealed, first=True), stands)
     _write_lines(checks_file(folder, CHECKS_ITEM, sealed), end)
@@ -836,6 +868,24 @@ def _claims_unread(folder, sealed, begun):
     lists = [_checks_given(folder, sealed, first) or {} for first in (True, False)]
     twice = {a["id"] for a in rows for b in rows if begun and a["id"] == b["id"] and a != b}
     return [c for c in rows if c["id"] not in twice and all(x.get(c["id"]) != c for x in lists)]
+
+
+def checks_again(folder, sealed):
+    """The items of a part that the re-check was given; None while it has not begun."""
+    if not checks_rechecking(folder, sealed):
+        return None
+    return (_items_given(folder, sealed).get("asked") or {}).get("items") or []
+
+
+def _asked_aside(folder, sealed, changed):
+    """Set beside (FIRST) what the checker was given to rule on of the items that are as they were: his rulings on
+    them stand. What those `changed` ask for now, demands.demands_to_check lists anew."""
+    rows, path = checks_asked(folder, sealed), checks_file(folder, CHECKS_ASKED, sealed)
+    if rows is not None:
+        kept = [x for x in rows if demand_item(x["id"]) not in changed]
+        _write_lines(checks_file(folder, CHECKS_ASKED, sealed, first=True), kept)
+    if os.path.isfile(path):
+        os.remove(path)
 
 
 def _items_text(items):
@@ -889,9 +939,10 @@ def _note_mended(folder, sealed, before, after):
     note_engine_change(folder, KIT_FOR[sealed], before, after)
 
 
-def checks_missing(folder, sealed, revised=False):
+def checks_missing(folder, sealed, revised=False, rulings=True):
     """Which of a part's three files are not whole yet: `claims` (a claim to read, as
-    `checks_to_read` finds them, without a verdict), `solver` and `item` (no end line). After the
+    `checks_to_read` finds them, without a verdict), `solver` and `item` (no end line, or no ruling on a main
+    decision as it stands: rulings.unruled; `rulings` False: whether he is at work, whatever he ruled). After the
     one revision (`revised`), the re-check's: `recheck` alone while it has not begun
     (checks_recheck), then `claims` for a claim on the re-check's list without a verdict of it: one
     changed or added after that list was written is read by nobody any more, and is unread. A claim
@@ -913,7 +964,9 @@ def checks_missing(folder, sealed, revised=False):
     ):
         out.append("claims")
     for name, kind in (("solver", CHECKS_SOLVER), ("item", CHECKS_ITEM)):
-        if not _ended(folder, kind, sealed):
+        if not _ended(folder, kind, sealed) or (
+            name == "item" and rulings and unruled(checks_ruled(folder, sealed))
+        ):
             out.append(name)
     return out
 
@@ -1384,6 +1437,11 @@ def checks_compose(
     held_to = _held_to(claims, verdicts, kept or {}, bank)
     held_to.update(dict.fromkeys(clashes, []))
     wrong = {cid: v for cid, v in verdicts.items() if v["verdict"] in WRONG and cid in claims}
+    # the rulings first (#940): a claim that only what is optional now rested on sends nothing back
+    asked = {s: checks_ruled(folder, s) for s in parts}
+    before = {s: checks_optional(folder, s) for s in parts}
+    for s in parts:
+        _make_optional(folder, s, not_standing(asked[s]))
     author = _authors_claims(folder, parts, claims, wrong)
 
     def stands(cid):
@@ -1395,7 +1453,12 @@ def checks_compose(
         sound = checks_status(cid, bank, verdicts, revised)[0] == "confirmed"
         return cid in claims and sound and bool(may.get("teach") or may.get("key"))
 
-    optional = {s: checks_unsupported(folder, s, stands) for s in parts}
+    for s in parts:
+        _make_optional(folder, s, checks_unsupported(folder, s, stands))
+    optional = {s: checks_made_optional(folder, s) for s in parts}
+    ruled = {s: main_faults(asked[s]) for s in parts}
+    for s in () if revised else parts:
+        ruled[s] += _without_actions(folder, s, optional[s], ruled[s])
     out = {
         "claims": dict.fromkeys(("confirmed", "changed", "overstated", "not verified"), 0),
         "bank": 0,
@@ -1412,6 +1475,7 @@ def checks_compose(
         "settled": 0,
         "shown": 0,  # findings and claims not confirmed that the examiner reads beside a block
         "made_optional": sum(map(len, optional.values())),
+        "demands": _demand_fates(folder, parts, asked, before, () if revised else ruled),
     }
     for cid in author:  # one that two parts cite is one
         _count_back(
@@ -1437,9 +1501,10 @@ def checks_compose(
             wrong,
             author,
             parts,
+            ruled[s],
         )
         if optional[s]:
-            part += MADE_OPTIONAL % "".join("- %s\n" % x for x in optional[s])
+            part += MADE_OPTIONAL % "".join(_optional_line(name, x) for name, x in optional[s])
         with open(os.path.join(folder, EVIDENCE_FOR[s]), "w", encoding="utf-8") as fh:
             fh.write(part)
         if keyed is not None:
@@ -1455,22 +1520,144 @@ def _count_back(out, kind, **fault):
     out["faults"].append(dict(fault, kind=kind))
 
 
+# ---- what the round asks for (#939, #940; what a ruling means: rulings.py)
+
+
+def checks_asked(folder, sealed):
+    """What the checker was given of a part to rule on (CHECKS_ASKED), what the first check was given of the items
+    that are as they were (FIRST) before it; None when nobody asked him, as an older engine did not."""
+    paths = [checks_file(folder, CHECKS_ASKED, sealed, first) for first in (True, False)]
+    if not any(map(os.path.isfile, paths)):
+        return None
+    return [x for path in paths for x in checks_lines(path) if finding_text(x, "id")]
+
+
+def checks_ruled(folder, sealed):
+    """What a part asks for and marks by, each with the checker's ruling (rulings.demands_ruled); [] when
+    nobody asked him."""
+    rows, path = checks_asked(folder, sealed), os.path.join(folder, sealed)
+    if rows is None or not os.path.isfile(path):
+        return []
+    lines, before = _checker_lines(folder, sealed), checks_optional(folder, sealed)
+    return demands_ruled(read_text(path), rows, lines, before)
+
+
+def checks_rule_anew(folder, sealed, same):
+    """What the checker was given to rule on is written anew: of his rulings on the older list only those on `same`
+    (the ids that ask for the same by now) are left in his file. A ruling is on the words it was given on."""
+    path, same = checks_file(folder, CHECKS_ITEM, sealed), [demand_key(x) for x in same]
+    rows = checks_lines(path)
+    kept = [x for x in rows if not is_ruling(x) or demand_key(finding_text(x, "item")) in same]
+    if kept != rows:
+        _write_lines(path, kept)
+
+
+def checks_optional(folder, sealed):
+    """What was made optional in a part, at either check (_make_optional): a demand of rulings.demands_ruled
+    each, with `blocks`, the teaching that was taken out with it."""
+    return checks_lines(checks_file(folder, CHECKS_OPTIONAL, sealed))
+
+
+def checks_made_optional(folder, sealed):
+    """[(an element's id, its line of CHECKS_OPTIONAL)] of the actions that the checks made optional, as the part's
+    rubrics stand."""
+    rows, out = checks_optional(folder, sealed), []
+    for kid, elements in parse_rubrics(read_text(os.path.join(folder, sealed)))[0].items():
+        for n, e in enumerate(elements, 1):
+            same = (kid, element_asks(e)[0])
+            mine = [x for x in rows if is_optional(e) and (x.get("item"), x.get("asks")) == same]
+            out += [("%s.%d" % (kid, n), mine[-1])] if mine else []
+    return out
+
+
 def checks_unsupported(folder, sealed, stands):
-    """Make optional, in a part's sealed file, each action whose support did not stand (#939): none of the
-    claims that its rubric names for it `stands`. It costs no mark then, and no second pass: the learner is
-    credited for it, or hears nothing of it. Never an item's main decision, whose support is held as the
-    key's own claims are (checks_key_claims). Returns the elements, [`Q4.2`]."""
-    path, out = os.path.join(folder, sealed), []
-    was = text = read_text(path)
+    """The actions of a part whose support did not stand (#939): none of the claims that its rubric names for it
+    `stands`. Never an item's main decision, whose support is held as the key's own claims are
+    (checks_key_claims)."""
+    text = read_text(os.path.join(folder, sealed))
+    elements, out = parse_rubrics(text)[0], []
     for kid, n, main, ids in support_cited(text):
         if not main and not any(stands(cid) for cid in ids):
-            text = made_optional(text, kid, n)
-            out.append("%s.%d" % (kid, n))
-    if text != was:
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(text)
-        note_engine_change(folder, sealed, was, text)  # his revision is not held to the older line
+            asks, support = element_asks(elements[kid][n - 1])
+            one = {"id": "%s.%d" % (kid, n), "item": kid, "n": n, "asks": asks, "support": support}
+            out.append(dict(one, ruling="support", why=""))
     return out
+
+
+def _make_optional(folder, sealed, down):
+    """Make the actions `down` of a part optional in its sealed file, take the teaching written for them out of its
+    kit, and keep what was done (CHECKS_OPTIONAL). It costs no mark then, and no second pass: the learner is
+    credited for it, or hears nothing of it. The change is the engine's: his author's revision is not held to
+    the older line, and the re-check does not take the item for another."""
+    if not down:
+        return
+    kit, files = KIT_FOR[sealed], {n: os.path.join(folder, n) for n in part_files(sealed)}
+    was = {n: read_text(path) if os.path.isfile(path) else "" for n, path in files.items()}
+    given, items = _items_given(folder, sealed), _items_now(folder, sealed)[0]["items"]
+    now = dict(was)
+    with open(checks_file(folder, CHECKS_OPTIONAL, sealed), "a", encoding="utf-8") as fh:
+        for d in down:
+            now[sealed] = made_optional(now[sealed], d["item"], d["n"])
+            now[kit], taken = without_element(now[kit], d["id"])
+            row = {k: d[k] for k in ("id", "item", "asks", "support", "ruling", "why")}
+            fh.write(json.dumps(dict(row, blocks=taken), ensure_ascii=False) + "\n")
+    for name in [n for n in files if now[n] != was[n]]:
+        with open(files[name], "w", encoding="utf-8") as fh:
+            fh.write(now[name])
+        note_engine_change(folder, name, was[name], now[name])
+    note_lint_mended(folder, kit, was[kit], now[kit])
+    if given:
+        after = _items_now(folder, sealed)[0]["items"]
+        same = [kid for kid in after if given["items"].get(kid) == items.get(kid)]
+        given["items"].update({kid: after[kid] for kid in same})
+        save_json(given, checks_file(folder, CHECKS_GIVEN, sealed))
+
+
+def _without_actions(folder, sealed, optional, ruled):
+    """The findings on the items that are left without an action that counts, once their actions were made
+    `optional`; not one that goes back for its main decision already (`ruled`)."""
+    made = [dict(x, id=name) for name, x in optional]
+    left = without_actions(read_text(os.path.join(folder, sealed)), made)
+    back = {f["item"] for f in ruled if f["kind"] == "main_decision"}
+    said = "made optional, each for its own reason: %s"
+    return [
+        {"kind": "no_action", "item": kid, "block": "%s model" % kid, "note": said % ", ".join(ids)}
+        for kid, ids in left.items()
+        if kid not in back
+    ]
+
+
+def _optional_line(name, x):
+    """The evidence file's line on an action made optional (checks_wrong reads the wrong ones again)."""
+    how, why = OPTIONAL_HOW.get(x.get("ruling"), OPTIONAL_HOW[None]), checks_text(x.get("why"))
+    return "- %s: %s.%s\n" % (name, how, " " + why if why else "")
+
+
+def checks_wrong(text):
+    """{(key id, number of the rubric element): why} of the actions that a part's evidence file calls wrong for the
+    patient (#940)."""
+    found = re.findall(r"^- (\w+)\.(\d+): %s\.(?: (.*))?$" % WRONG_LINE, text or "", re.M)
+    return {(kid, int(n)): why or "the check gives no reason" for kid, n, why in found}
+
+
+def _demand_fates(folder, parts, asked, before, ruled):
+    """What became of what the round asks for, as counts for the usage record (#940); None when nobody was asked.
+    `demands`: what he ruled on, a best answer only where it is the item's main decision, with what was made
+    optional before (`before`) and is on no list any more; `optional`, `wrong`: made so, at either check;
+    `sent_back`: the main decisions for which the round now goes back (`ruled`: none after the revision)."""
+    if all(checks_asked(folder, s) is None for s in parts):
+        return None
+
+    def named(some):  # each once, though its author asked for it again
+        return {(x.get("item"), x.get("asks")): x for s in parts for x in some(s)}
+
+    made = named(lambda s: checks_optional(folder, s))
+    now = [d for s in parts for d in asked[s] if d["n"] or d["main"]]
+    gone = set(named(before.get)) - {(d["item"], d["asks"]) for d in now}
+    wrong = sum(x.get("ruling") == WRONG_HERE for x in made.values())
+    back = [f for s in parts if ruled for f in ruled[s] if f["kind"] == "main_decision"]
+    counts = {"demands": len(now) + len(gone), "optional": len(made) - wrong, "wrong": wrong}
+    return dict(counts, sent_back=len(back))
 
 
 def _authors_claims(folder, parts, claims, wrong):
@@ -1565,11 +1752,14 @@ def _item_lines(folder, sealed, parts=(), claims=None):
         said = {cid: str(((claims or {}).get(cid) or {}).get("statement") or cid) for cid in ids}
         return {" ".join(x.split()) for x in said.values()}
 
-    named = {at(x) for x in _checker_lines(folder, sealed)}
+    def findings(s):
+        return [x for x in _checker_lines(folder, s) if not is_ruling(x)]
+
+    named = {at(x) for x in findings(sealed)}
     for s in [sealed] + [p for p in parts if p != sealed]:
         kit, mended = os.path.join(folder, KIT_FOR[s]), checks_mended(folder, s)
         text = read_text(kit) if os.path.isfile(kit) else ""
-        for x in _checker_lines(folder, s):
+        for x in findings(s):
             out += [x] if s == sealed else []
             block, said = at(x)[0], finding_text(x, "sentence") or ""
             if mended_by(x.get("kind"), block) != BY_ENGINE or is_card(block):
@@ -1715,12 +1905,15 @@ def _compose_part(
     wrong=None,
     author=(),
     parts=(),
+    ruled=(),
 ):
     """One part's evidence file, its kit mended first, its counts added to `out`. `wrong`: the claims
     whose page does not bear them out, {id: verdict line}; `author`: those of them that go back; `parts`:
-    all of the round, whose findings may be on words that this one has too."""
+    all of the round, whose findings may be on words that this one has too; `ruled`: the findings that the
+    rulings on what it asks for are (rulings.main_faults, _without_actions)."""
     author = () if revised else author  # never a second time
     found, left = _item_lines(folder, sealed, parts, claims), []  # before the kit is mended
+    found = [x for x in found if not _moot(folder, sealed, x)]
     stand = {c for c in claims if checks_status(c, bank, verdicts, revised)[0] == "confirmed"}
     stand -= {c for c in stand if (uses.get(c) or {}).get("why") == [CLASH_WHY]}  # two under one id
     known = {c: claims[c] for c in claims if c in stand or c in (wrong or {})}
@@ -1817,11 +2010,13 @@ def _compose_part(
             "",
         ]
     findings = _findings(folder, sealed, found, claims, uses, status, revised, held_to or {})
+    findings += ruled
     stays = {(f["block"].lower(), sentence_key(f["stands"])): f["left"] for f in left}
     contradicted = set()
     for kid, ids in checks_key_claims(read_text(os.path.join(folder, sealed))).items():
         if any(status.get(cid, ("",))[0] == "changed" for cid in ids):
             contradicted.add(kid)
+    contradicted |= {f["item"] for f in ruled if f["kind"] == "main_decision"}
     flagged_cards = set()
     for f in findings:
         kind, block = f["kind"], f.get("block")
@@ -1861,8 +2056,9 @@ def _compose_part(
             lines.append("**Blocks:** %s" % f["block"])
         if f.get("counts"):
             lines.append("**%s:** %s" % (EITHER_FIELD, f["counts"]))
-        if revised and kind in FLAWED_ITEM:
-            lines.append("**%s:** %s" % (SCORE_FIELD, DO_SCORE))
+        if revised and (kind in FLAWED_ITEM or kind == "main_decision"):
+            do = DO_SCORE if kind in FLAWED_ITEM else DO_CORRECT
+            lines.append("**%s:** %s" % (SCORE_FIELD, do))
         lines += more + ["**Note:** %s" % note, ""]
     for f in left:
         if f["cut"][0] in CLAIM_FAULTS:  # the checker's own findings are above
@@ -1927,6 +2123,22 @@ def _compose_part(
         "",
     ]
     return "\n".join(lines)
+
+
+# the kinds that say what is wrong with a block's own text
+BLOCK_FAULTS = SENTENCE_FAULTS + ("id_leak", "undefined_term")
+
+
+def _moot(folder, sealed, x):
+    """Is a finding of the item checker's on a block that left the kit with the action it was written for
+    (_make_optional)? Not where the author has written it anew."""
+    block = " ".join((finding_text(x, "block") or "").split()).lower()
+    gone = {b.lower() for row in checks_optional(folder, sealed) for b in row.get("blocks") or ()}
+    if x.get("kind") not in BLOCK_FAULTS or block not in gone:
+        return False
+    path = os.path.join(folder, KIT_FOR[sealed])
+    blocks = parse_blocks(read_text(path) if os.path.isfile(path) else "", KIT_FOR[sealed])[0]
+    return block not in {b.lower() for b in blocks}
 
 
 def _told_by_sentence(folder, sealed, kit_text, wrong, left):

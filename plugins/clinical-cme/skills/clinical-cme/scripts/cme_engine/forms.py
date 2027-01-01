@@ -10,7 +10,7 @@ import re
 import time
 
 from .asides import Asides, quoted
-from .claims_checks import checks_either
+from .claims_checks import checks_either, checks_wrong
 from .claims_limits import LIMIT_NEAR, demand_asks, demand_names
 from .claims_search import limiting_claims, note_form_search
 from .clock import answer_depth, answer_siblings, part_keys
@@ -117,7 +117,7 @@ def grading_guide(listening, figures=False):
         "What the author wrote of an element is filled in, to keep or change: what it `asks` for, and after "
         "`author:` in `without` what goes wrong when the action is left out. `changes` is always yours. An element "
         "with `optional` is marked hit, or `not done`: it can earn credit, never costs a mark, and is not "
-        "advised.",
+        "advised. One with `wrong` the round's check found wrong for this patient: it earns none.",
         "Each item: `mastery` (a focused question and the case by feedback_live.md section 2; an MCQ "
         "4-5 correct with sound reasoning, 3 correct with flawed reasoning, 1-2 wrong).",
         "`given` is what grading uses and nobody edits: `depth`, how far behind the recommendation the "
@@ -210,18 +210,25 @@ def _either_refused(work, part):
     return checks_either(read_text(path)) if path else {}
 
 
-def _form_element(name, e, cited, names):
+def _wrong_here(work, part):
+    """The actions of the part that the round's checker found wrong for the patient (checks_wrong)."""
+    path = in_work(work, EVIDENCE_FOR[SEALED_FILES[0 if part == "questions" else 1]])
+    return checks_wrong(read_text(path)) if path else {}
+
+
+def _form_element(name, e, cited, names, wrong=None):
     """One element of the grading form: what its author wrote, and blanks for the marks. Of an action written
     with its support (#939) the form holds what it asks for and, after AUTHOR_SAYS, what goes wrong without
     it, for the examiner to keep or change, and not the claims; `names` (None in a rubric of the form before):
     a line beside such actions is reasoning, as its author calls it, unless it names a test or a drug.
-    An optional one has a mark and nothing to answer for. `cited`: written claims first: no claim id is left in
-    what the learner is shown."""
+    An optional one has a mark and nothing to answer for, and `wrong`, why, where the checker found it wrong for the
+    patient. `cited`: written claims first: no claim id is left in what the learner is shown."""
     shown = {k: e[k] for k in ("element", "step", "either", "stage") if k in e}
     if cited:
         shown.update({k: strip_citations(shown[k]) for k in ("element", "step") if k in shown})
     entry = dict({"id": name}, **shown)
     if is_optional(e):
+        entry.update({"wrong": wrong} if wrong else {})
         return dict(entry, optional=True, mark=None, quote="", note="")
     asks, without = None, ""
     if e.get("kind") == ACTION:
@@ -244,9 +251,10 @@ def form_item(
     refused=None,
     cited=False,
     names=None,
+    wrong=None,
 ):
-    """One entry of the grading form for the item of key `kid`. `refused`: _either_refused; `cited`, `names`:
-    _form_element."""
+    """One entry of the grading form for the item of key `kid`. `refused`: _either_refused; `wrong`: _wrong_here;
+    `cited`, `names`: _form_element."""
     one = {n: whose for (k, n), whose in (refused or {}).items() if k == kid}
     rubric = [
         {k: v for k, v in e.items() if k != "either"} if n in one else e
@@ -296,7 +304,7 @@ def form_item(
     if typ in RUBRIC_TYPES:
         written = names if any(e.get("kind") for e in rubric or []) else None
         it["rubric"] = [
-            _form_element("%s.%d" % (kid, n), e, cited, written)
+            _form_element("%s.%d" % (kid, n), e, cited, written, (wrong or {}).get((kid, n)))
             for n, e in enumerate(rubric or [], 1)
         ]
     it["mastery"] = None
@@ -320,7 +328,7 @@ def write_grading_form(work, part, today=None, keys=None):
     if not keys or not keys[0]:
         return None
     headers, rubrics, st = keys
-    refused = _either_refused(work, part)
+    refused, wrong = _either_refused(work, part), _wrong_here(work, part)
     depth, positions = answer_depth(work, part, today, keys)
     siblings = answer_siblings(keys) or {}
     path = os.path.join(work, ROUND_FILE)
@@ -369,6 +377,7 @@ def write_grading_form(work, part, today=None, keys=None):
                     refused,
                     plan.get("claims_first") is True,
                     names,
+                    wrong,
                 )
             )
             added.append(kid)

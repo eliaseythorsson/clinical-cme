@@ -27,8 +27,9 @@ import re
 #
 # An **optional** element earns credit and never costs a mark, whoever made it one: marked `hit`, or NOT_DONE.
 # It is in no count but its own, no point and no step says that it is missing, and it is advised no more than
-# what was set aside. The **main decision** of an item, which opens with `the decision:`, is never optional, and
-# what optional elements earn lifts no item over it.
+# what was set aside. One with `wrong` (why) the round's checker found wrong for this patient (#940): it earns
+# nothing either, and is no step where it was done. The **main decision** of an item, which opens with `the
+# decision:`, is never optional, and what optional elements earn lifts no item over it.
 
 ACTION, REASONING = "action", "reasoning"
 ASKS = (ACTION, REASONING)
@@ -89,6 +90,11 @@ def is_optional(e):
     return isinstance(e, dict) and (e.get("kind") == OPTIONAL or e.get("optional") is True)
 
 
+def _credited(e):
+    """Whether an element is an optional one that the learner did, and that is not wrong for the patient."""
+    return is_optional(e) and e.get("mark") == "hit" and not e.get("wrong")
+
+
 def main_elements(elements):
     """The numbers of the elements that hold an item's main decision: those that open with `the decision:`;
     where none does, those that accept either of two positions (#795), or else the first that is not optional."""
@@ -143,10 +149,8 @@ def elements_counted(rubric):
 
 def elements_shown(rubric):
     """The same of those the learner is shown as his answer's steps: what counts, and the optional ones that
-    he did."""
-    some = [
-        (n, e) for n, e in enumerate(rubric or [], 1) if is_optional(e) and e.get("mark") == "hit"
-    ]
+    he did and is credited for."""
+    some = [(n, e) for n, e in enumerate(rubric or [], 1) if _credited(e)]
     return sorted(elements_counted(rubric) + some, key=lambda x: x[0])
 
 
@@ -160,8 +164,7 @@ def main_missed(it):
 def credit_lifts(it):
     """Whether an item whose main decision was missed has an optional element that the learner did: credit that
     may not lift its score over MAIN_MISSED_MAX."""
-    done = any(is_optional(e) and e.get("mark") == "hit" for e in it.get("rubric") or [])
-    return done and main_missed(it)
+    return any(map(_credited, it.get("rubric") or [])) and main_missed(it)
 
 
 def element_part_aside(e):
@@ -172,8 +175,9 @@ def element_part_aside(e):
 
 def elements_aside(it):
     """What the feedback on an item of the grading form advises nobody to do, in its order: what the examiner
-    set aside, and the optional elements (`optional`, and `done` where the learner did it): [{"id": `Q2.1`,
-    "n", "what": the action, "why", "part": whether it is one of two joined in the element}]."""
+    set aside, and the optional elements (`optional`, `wrong` where it is that for the patient, and `done` where
+    the learner did it): [{"id": `Q2.1`, "n", "what": the action, "why", "part": whether it is one of two
+    joined in the element}]."""
     out = []
     for n, e in enumerate(it.get("rubric") or [], 1):
         if not isinstance(e, dict):
@@ -181,8 +185,9 @@ def elements_aside(it):
         entry = {"id": "%s.%d" % (it.get("key"), n), "n": n, "what": _said_in(e, "element")}
         why, part = element_aside(e), element_part_aside(e)
         if is_optional(e):
-            done = e.get("mark") == "hit"
-            out.append(dict(entry, why=OPTIONAL_WHY, part=False, optional=True, done=done))
+            done, wrong = e.get("mark") == "hit", _said_in(e, "wrong")
+            entry.update(why=wrong or OPTIONAL_WHY, part=False, optional=True, done=done)
+            out.append(dict(entry, wrong=True) if wrong else entry)
         elif part:
             out.append(dict(entry, what=part[0], why=part[1], part=True))
         elif why is not None:
@@ -217,7 +222,7 @@ def demand_counts(items):
     }
     optional = [e for e in every if is_optional(e)]
     if optional:
-        out.update(optional=len(optional), credited=sum(e.get("mark") == "hit" for e in optional))
+        out.update(optional=len(optional), credited=sum(map(_credited, optional)))
     return out
 
 

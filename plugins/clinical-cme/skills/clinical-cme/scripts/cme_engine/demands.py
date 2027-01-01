@@ -1,22 +1,40 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""What a round asks for, as its author sees it before he hands it in: the claims that support each action,
-and what the bank holds against it (issue #939, spec #936)."""
+"""What a round asks for, as its author sees it before he hands it in, and as its checker is given it to rule
+on: the claims that support each action, and what the bank holds against it (issues #939, #940, spec #936)."""
 
 import argparse
 import json
 import os
 import re
 
-from .claims_checks import CHECKS_LOG, DEMANDS_FILE, checks_key_claims, checks_part
+from .claims_checks import (
+    CHECKS_ASKED,
+    CHECKS_LOG,
+    DEMANDS_FILE,
+    checks_again,
+    checks_file,
+    checks_key_claims,
+    checks_lines,
+    checks_part,
+    checks_rule_anew,
+)
 from .claims_limits import demand_asks, demand_joins, demand_names
 from .claims_search import DEMAND_CHARS_MAX, limiting_claims
 from .forms import LIMITS_MAX, limit_entry, limits_said, limits_with_room
 from .keys import demand_problems, parse_key_headers, parse_rubrics
-from .lint import author_check, folder_claim_ids, key_prose, key_says, strip_citations
+from .lint import (
+    author_check,
+    folder_claim_ids,
+    folder_claim_statements,
+    key_prose,
+    key_says,
+    strip_citations,
+)
 from .round_text import present_blocks
-from .rubric import ACTION, opens_with_decision
+from .rubric import ACTION, is_optional, opens_with_decision
+from .rulings import BEST, demands_ruled, element_asks
 from .utilities import read_text, save_json, today_from
 from .work import SEALED_FILES, current_ledger, work_info
 
@@ -67,7 +85,6 @@ CALLED_REASONING = (
     "%s: called reasoning, and named with a test, a drug or a verb of doing: an action that you ask for is "
     "written 'do [qc1]: …'; the reading of a result given in the stem stays as it is"
 )
-BEST = "best answer"  # of a focused question: `Q4 best answer`
 _BEST_RE = re.compile(
     r"^[ \t>#*_`-]*(?:best[ \t]+)?answers?[*_` \t]*[:.\u2013\u2014-][*_` \t]*", re.I | re.M
 )
@@ -118,8 +135,8 @@ def best_answer(prose, names):
 
 
 def round_demands(files, names):
-    """[{"id", "what", "support": its claims, "without"?, "main"?, "item", "part", "sid"}] of what a round
-    written claims first asks for and marks by, in its order."""
+    """[{"id", "what", "support": its claims, "without"?, "optional"? (it has no support, or no harm), "item",
+    "part", "sid"}] of what a round written claims first asks for and marks by, in its order."""
     out = []
     for sealed in SEALED_FILES:
         text = files.get(sealed) or ""
@@ -133,9 +150,10 @@ def round_demands(files, names):
             }
             for n, e in enumerate(rubrics.get(kid) or [], 1):
                 if e.get("kind") == ACTION or e.get("lacks") or e.get("either"):
-                    one = {"id": "%s.%d" % (kid, n), "what": strip_citations(e["element"])}
-                    one["support"] = list(e.get("support") or e.get("either") or ())
+                    asks, support = element_asks(e)
+                    one = {"id": "%s.%d" % (kid, n), "what": asks, "support": support}
                     one.update({"without": e["without"]} if e.get("without") else {})
+                    one.update({"optional": True} if is_optional(e) else {})
                     out.append(dict(one, **at))
             said = strip_citations(key_says(prose.get(kid))).strip()
             if h.get("type") == "mcq" and said:
@@ -185,22 +203,33 @@ def _before(folder):
         return {}
 
 
+def _with_limits(folder, demands, today, room):
+    """(what is said of the search itself, None when the whole bank was asked; [(a demand, its search, the claims
+    that limit it)], all of these within `room` characters). What stands beside an action of its rubric is not
+    said again of a best answer."""
+    got = _searched(folder, demands, today)
+    say = limits_said(got, UNSEARCHED, IN_PART)
+    found = got.get("demands") if not say or say["searched"] else None
+    shown = limits_with_room(found, room) if found else [[] for _ in demands]
+    out, of_item = [], {}
+    for d, one, claims in zip(demands, found or [{}] * len(demands), shown):
+        seen = of_item.setdefault(d["item"], set())
+        if d["id"].endswith(BEST):
+            claims = [c for c in claims if c["id"] not in seen]
+        seen |= {c["id"] for c in claims}
+        out.append((d, one, claims))
+    return say, out
+
+
 def demands_listed(folder, files, names, today=None):
     """Write DEMANDS_FILE and return ({what `keys` prints of it}, [problems]); ({}, []) where a round asks for
     nothing that is written with its support."""
     demands, before = round_demands(files, names), _before(folder)
     if not demands:
         return {}, []
-    got = _searched(folder, demands, today)
-    say = limits_said(got, UNSEARCHED, IN_PART)
-    found = got.get("demands") if not say or say["searched"] else None
-    shown = limits_with_room(found, LIMITS_MAX) if found else [[] for _ in demands]
-    answers, first, rows, of_item = demand_answers(folder), {}, [], {}
-    for d, one, claims in zip(demands, found or [{}] * len(demands), shown):
-        seen = of_item.setdefault(d["item"], set())
-        if d["id"].endswith(BEST):  # what stands beside an action of its rubric is not said again
-            claims = [c for c in claims if c["id"] not in seen]
-        seen |= {c["id"] for c in claims}
+    say, limited = _with_limits(folder, demands, today, LIMITS_MAX)
+    answers, first, rows = demand_answers(folder), {}, []
+    for d, one, claims in limited:
         row = {k: d[k] for k in ("id", "what", "support", "without") if k in d}
         row["limits"] = [limit_entry(c, first.get(c["id"])) for c in claims]
         for c in claims:
@@ -221,6 +250,86 @@ def demands_listed(folder, files, names, today=None):
     out.update({} if say is None else {"say": say["say"]})
     which = "them" if len(left) > 1 else "it"
     return out, [HOLD_AGAINST % (", ".join(left), which, DEMANDS_FILE, left[0])] if left else []
+
+
+# ---- what the checker is given to rule on (#940; what his word does: rulings.py)
+#
+# CHECKS_ASKED, a part's list, written as its check begins, and at the re-check for the items given again: a
+# line for each action that costs a mark, each keyed option and each best answer. No start names it: the brief
+# that is opened only once every solver file is written does (item_check.md, ADR 0034). It is short, since the
+# checker carries it to his end: a claim's words stand once, of a source its publisher and year, and the
+# claims that limit share CHECK_ROOM characters, the nearest first.
+
+CHECK_ROOM = LIMITS_MAX // 2  # as limits_with_room counts them, with the form's longer lines
+
+
+def demands_to_check(folder, sealed, today=None):
+    """Write a part's CHECKS_ASKED, unless it holds all that the part asks for, as it stands: [{"id", "asks",
+    "main"?, "support", "without"?, "limits"?, "author"? (why it stands, by his log)}]. Returns how many. Without a
+    bank to search it says so, and the rest holds."""
+    path = checks_file(folder, CHECKS_ASKED, sealed)
+    text = read_text(os.path.join(folder, sealed))
+    again = checks_again(folder, sealed)
+    demands = [
+        d
+        for d in round_demands({sealed: text}, demand_names())
+        if not d.get("optional") and (again is None or d["item"] in again)
+    ]
+    rows = [
+        {"id": d["id"], "asks": d["what"], "support": [{"id": x} for x in d["support"]]}
+        for d in demands
+    ]
+    given = [x for x in checks_lines(path) if "id" in x]
+
+    def asked(some):
+        return {x["id"]: (x.get("asks"), [s["id"] for s in x.get("support") or []]) for x in some}
+
+    older, now = asked(given), asked(rows)
+    same = [x for x in now if older.get(x) == now[x]]
+    if len(same) == len(now):
+        return len(rows)
+    checks_rule_anew(folder, sealed, same)
+    main = {d["id"] for d in demands_ruled(text, rows, ()) if d["main"]}
+    before, statements = _before(folder), folder_claim_statements(folder) or {}
+    say, limited = _with_limits(folder, demands, today, CHECK_ROOM)
+    first, lines = {}, [] if say is None else [{"note": say["say"]}]
+
+    def says(cid, words, name):
+        """A claim's words once; after that where they stand."""
+        if cid in first:
+            return "the one beside %s" % first[cid]
+        first[cid] = name
+        return words
+
+    for d, _, claims in limited:
+        name, was = d["id"], before.get(d["id"]) or {}
+        line = {"id": name, "asks": d["what"], **({"main": True} if name in main else {})}
+        line["support"] = [
+            {"id": x, "says": says(x, statements.get(x) or "no claims file holds it", name)}
+            for x in d["support"]
+        ]
+        line.update({"without": d["without"]} if d.get("without") else {})
+        line["limits"] = [
+            {"id": c["id"], "says": says(c["id"], c["statement"], name), **_limit_where(c)}
+            for c in claims
+        ]
+        if was.get("stands") and was.get("what") == d["what"]:
+            line["author"] = "stands: " + was["stands"]
+        lines.append({k: v for k, v in line.items() if v or k == "support"})
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines))
+    return len(rows)
+
+
+def _limit_where(c):
+    """Of a claim that limits, in few words: how near the case it stands, and whose it is."""
+    src = c.get("source") if isinstance(c.get("source"), dict) else {}
+    whose = [str(x) for x in (src.get("body") or src.get("title"), src.get("year")) if x]
+    whose += ["tier %s" % c["tier"]] if c.get("tier") else []
+    near = (c.get("limits") or {}).get("near")
+    linked = (c.get("linked") or {}).get("by")
+    out = {"near": near, "linked": linked and "by a %s" % linked, "from": ", ".join(whose)}
+    return {k: v for k, v in out.items() if v}
 
 
 def form_of_demands(files, known, names):

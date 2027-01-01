@@ -81,11 +81,17 @@ ITEM_FINDINGS = {
 # those on a question as a whole: found again after the revision, the examiner scores it as a flawed one
 # (grading.md §2.4)
 FLAWED_ITEM = ("weak_options", "unreal_datum")
-# what only the engine finds, never the checker's to write: an `either` in a rubric (#795) whose two
-# claims do not allow it, or with one side left out
-ENGINE_FINDINGS = {"either": (True, "the two positions of a key do not stand")}
+# what only the engine finds, never the checker's to write as a finding: an `either` in a rubric (#795) whose two
+# claims do not allow it, or with one side left out; and what follows from his rulings (#940, rulings.py)
+ENGINE_FINDINGS = {
+    "either": (True, "the two positions of a key do not stand"),
+    "main_decision": (True, "the main decision does not stand for this patient"),
+    "no_action": (True, "no action that counts is left in it"),
+    "best_answer": (False, "the best answer asks for more than stands for this patient"),
+}
 # the kinds that can send a round back (SENTENCE_FAULTS among them: not from a teaching block or a card)
 ITEM_SEND_BACK = tuple(k for k, (back, _) in ITEM_FINDINGS.items() if back)
+ENGINE_SEND_BACK = tuple(kind for kind, what in ENGINE_FINDINGS.items() if what[0])
 
 
 def teaches(block):
@@ -649,6 +655,22 @@ def hangs_on(body, sentence, claims=None, beside=""):
         if not _stands_without(units, n, claims):
             return "leans"
     return None
+
+
+def without_element(text, name):
+    """A kit without the blocks written for one element of a rubric (`Q4.2`), which asks for nothing that counts
+    any more (#940), and those blocks: (text, {block id: what it said}). No draft would have called for them."""
+    taken = {}
+
+    def gone(m):
+        n, kind = int(m.group(2)) if m.group(2) else None, m.group(3).lower()
+        bid = block_id(key_id(m.group(1)), n, kind)
+        if bid.split(" ")[0] != name:
+            return m.group(0)
+        taken[bid] = m.group(4)
+        return ""
+
+    return re.sub(BLOCK_RE.pattern + r"[ \t]*\n?", gone, text, flags=BLOCK_RE.flags), taken
 
 
 def take_out(body, sentence, claims=None, beside=""):

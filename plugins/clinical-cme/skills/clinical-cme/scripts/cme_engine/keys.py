@@ -667,13 +667,13 @@ def without_support(text):
 
 def made_optional(text, kid, number):
     """A sealed file with element `number` of `kid`'s rubric made an optional one, its place and its step
-    kept; the same text when there is no such action, or it is the item's main decision, which is never
-    optional."""
+    kept; the same text when there is no such action (one that accepts either of two positions is one), or it is
+    the item's main decision, which is never optional."""
     elements = parse_rubrics(text)[0].get(kid) or []
     if not 1 <= number <= len(elements) or number in main_elements(elements):
         return text
     e = elements[number - 1]
-    if e.get("kind") != ACTION:
+    if e.get("kind") != ACTION and not e.get("either"):
         return text
 
     def block(m):

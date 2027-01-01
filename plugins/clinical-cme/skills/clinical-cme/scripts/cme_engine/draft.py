@@ -604,13 +604,16 @@ CONTRADICTED_LINE = (
 # line is
 NOT_ADVISED_LINE = (
     "<!-- check: not to advise: the actions below were set aside, as leaving them out would have changed "
-    "nothing for that patient, or are optional, as no source asks for them there. No part of this message "
-    "asks for one there, now, before discharge or at follow-up, or counts it as missed -->"
+    "nothing for that patient, or are optional, as no source asks for them there, or wrong there. No part of "
+    "this message asks for one there, now, before discharge or at follow-up, or counts it as missed -->"
 )
 ASIDE_LINE = "<!-- check: set aside: %s -->"
 OPTIONAL_LINE = "<!-- check: optional: %s -->"
 OPTIONAL_DONE = "done: credit it, and ask nobody for it"
 OPTIONAL_LEFT = "not done: costs nothing"
+# one that the round's checker found wrong for this patient (#940): an optional one that earns nothing
+WRONG_HERE_LINE = "<!-- check: wrong for this patient: %s -->"
+WRONG_DONE = "done: no credit, and say in a line why not here"
 ASIDE_UNKNOWN = "; no prepared text could be searched for it: read each block of the item for it"
 ASIDE_BLOCK_START = "<!-- check: this text names something in what was set aside"
 ASIDE_BLOCK_LINE = ASIDE_BLOCK_START + (
@@ -712,10 +715,15 @@ def _not_advised(asides):
     out = [NOT_ADVISED_LINE] if asides else []
     for a in asides:
         why = a["why"] or "nothing would have changed"
-        if a.get("optional"):
-            why = OPTIONAL_DONE if a["done"] else OPTIONAL_LEFT
+        line = ASIDE_LINE
+        if a.get("wrong"):
+            line, why = (
+                WRONG_HERE_LINE,
+                "%s; %s" % (why, WRONG_DONE if a["done"] else OPTIONAL_LEFT),
+            )
+        elif a.get("optional"):
+            line, why = OPTIONAL_LINE, OPTIONAL_DONE if a["done"] else OPTIONAL_LEFT
         said = "%s: %s (%s)%s" % (a["id"], a["what"], why, "" if a["known"] else ASIDE_UNKNOWN)
-        line = OPTIONAL_LINE if a.get("optional") else ASIDE_LINE
         out.append(line % re.sub(r"-{2,}>?", "\u2013", said))
     return out
 
@@ -878,6 +886,9 @@ def _draft_counts(work, out, lines, used, flags):
     optional = sum(1 for line in lines if line.startswith(OPTIONAL_LINE.split("%")[0]))
     if optional:
         out["optional"] = optional  # actions that never counted, and are not advised (#939)
+    wrong = sum(1 for line in lines if line.startswith(WRONG_HERE_LINE.split("%")[0]))
+    if wrong:
+        out["wrong"] = wrong  # actions found wrong for the patient at the preparation (#940)
     repeats = sum(1 for line in lines if line.startswith("<!-- repeat:"))
     if repeats:
         out["repeats"] = repeats  # blocks that say again what an earlier one says

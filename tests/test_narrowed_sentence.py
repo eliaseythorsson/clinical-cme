@@ -15,7 +15,7 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
-from test_claims_checks import MENDED, claim, drafted, jsonl, mended, read, write
+from test_claims_checks import MENDED, claim, drafted, jsonl, mended, read, ruled, write
 from test_guideline_tags import lines
 from test_judged_style import last_check
 from test_round_cost import unpacked
@@ -73,9 +73,12 @@ def finding(kind, block, sentence=None, narrowed=None, item=None, **more):
     return dict(out, note="made up: what the claim holds", **more)
 
 
-def checker(w, verdicts=None, findings=(), says="the page says widgets are tuned once a month"):
+def checker(
+    w, verdicts=None, findings=(), says="the page says widgets are tuned once a month", rulings=None
+):
     """The round's one checker writes its files: a verdict on each claim listed for it (confirmed
-    unless `verdicts` says otherwise), the blind solve, and its findings, each in its item's part."""
+    unless `verdicts` says otherwise), the blind solve, a ruling on each action listed for it (`rulings`: as
+    `ruled` takes them), and its findings, each in its item's part."""
     folder = w.p("next")
     for part, items in (("questions", ("Q1", "Q2")), ("case", ("case",))):
         rows = []
@@ -93,7 +96,7 @@ def checker(w, verdicts=None, findings=(), says="the page says widgets are tuned
         write(
             folder,
             "item_check_%s.jsonl" % part,
-            jsonl(mine + [{"end": True, "findings": len(mine)}]),
+            jsonl(ruled(folder, part, rulings) + mine + [{"end": True, "findings": len(mine)}]),
         )
 
 

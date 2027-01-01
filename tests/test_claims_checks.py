@@ -80,9 +80,22 @@ def cited_round(folder):
             os.remove(os.path.join(folder, name))
 
 
-def checks(folder, verdicts=None, findings=None, solver=None):
+def ruled(folder, part, said=None):
+    """The checker's rulings on what he was given of a part to rule on (#940), as his brief asks: each stands, but
+    for `said`, {its id: another ruling, the whole line, or None: he leaves it out}. None where no list is."""
+    out = []
+    for row in cme.checks_lines(os.path.join(folder, "demands_to_check_%s.jsonl" % part)):
+        ruling = (said or {}).get(row.get("id"), "stands")
+        if "id" in row and ruling is not None:
+            line = {"ruling": ruling, "item": row["id"], "note": "made up: why it is so"}
+            out.append(ruling if isinstance(ruling, dict) else line)
+    return out
+
+
+def checks(folder, verdicts=None, findings=None, solver=None, rulings=None):
     """The three helpers' files, as their briefs ask: every claim confirmed, no finding, the
-    solver answering each item; `verdicts`, `findings` and `solver` (per part) change that."""
+    solver answering each item; `verdicts`, `findings` and `solver` (per part) change that, and `rulings`
+    (`ruled`) what is said of the actions, where `turn` has listed them."""
     verdicts = dict(
         {"qc1": "confirmed", "qc2": "confirmed", "cc1": "confirmed"}, **(verdicts or {})
     )
@@ -109,7 +122,7 @@ def checks(folder, verdicts=None, findings=None, solver=None):
         write(
             folder,
             "item_check_%s.jsonl" % part,
-            jsonl(found + [{"end": True, "findings": len(found)}]),
+            jsonl(ruled(folder, part, rulings) + found + [{"end": True, "findings": len(found)}]),
         )
 
 
@@ -137,11 +150,11 @@ def mended(folder, *items):
         write(folder, name, text)
 
 
-def rechecked(folder, findings=None, verdicts=None, solver=None):
+def rechecked(folder, findings=None, verdicts=None, solver=None, rulings=None):
     """After the author's revision (`mended`): the re-check begun for every part (issue #423), and its
     helpers' files written as their briefs ask: a verdict for each claim to read again (confirmed
     unless `verdicts` says otherwise), the solver's file when the stems changed, the item check
-    with `findings` (per part). Returns {part: what checks_recheck said runs again}."""
+    with `findings` (per part) and `rulings` (`ruled`). Returns {part: what checks_recheck said runs again}."""
     findings, verdicts, solver = findings or {}, verdicts or {}, solver or {}
     ran = {}
     if not any(cme.checks_rechecking(folder, s) for s in cme.SEALED_FILES):
@@ -151,6 +164,8 @@ def rechecked(folder, findings=None, verdicts=None, solver=None):
             continue
         part = cme.checks_part(sealed)
         ran[part] = cme.checks_recheck(folder, sealed)
+        if cme.checks_asked(folder, sealed) is not None:  # `turn` listed what the round asks for
+            cme.demands_to_check(folder, sealed)
         listed = cme.checks_lines(os.path.join(folder, "claims_to_check_%s.jsonl" % part))
         rows = [{"id": c["id"], "verdict": verdicts.get(c["id"], "confirmed")} for c in listed]
         for r in rows:
@@ -168,7 +183,7 @@ def rechecked(folder, findings=None, verdicts=None, solver=None):
         write(
             folder,
             "item_check_%s.jsonl" % part,
-            jsonl(found + [{"end": True, "findings": len(found)}]),
+            jsonl(ruled(folder, part, rulings) + found + [{"end": True, "findings": len(found)}]),
         )
     return ran
 
