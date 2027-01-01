@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from examples import cme
+from examples import cme, concept_checked
 from test_finish_prepare import Next
 from test_guideline_tags import Learner
 from test_turn_prepare import turn
@@ -91,6 +91,17 @@ def keys(nxt, ok):
     return json.loads(r.stdout)
 
 
+def decided(w):
+    """The rubric of each item says which line is its main decision, as `keys` asks of a round written claims
+    first (#939)."""
+    for part, line in (("questions", "the decision"), ("case", "the leading diagnosis")):
+        name = os.path.join("next", "sealed_%s.md" % part)
+        with open(w.p(name), encoding="utf-8") as fh:
+            text = fh.read()
+        assert "<!-- rubric: " not in text or "- SEALED element: %s\n" % line in text
+        w.write(name, text.replace("- SEALED element: %s\n" % line, "- the decision: SEALED\n"))
+
+
 def claims_file(nxt, ids=("qc1",)):
     nxt.write(
         os.path.join("next", "claims_questions.jsonl"),
@@ -125,6 +136,9 @@ def test_keys_lints_a_round_written_claims_first(on):
         with open(path, encoding="utf-8") as fh:
             on.write(os.path.join("next", kit), cite(fh.read()))
     claims_file(on)
+    left = keys(on, ok=False)["problems"]
+    assert left and all("no rubric element opens with 'the decision:'" in p for p in left)
+    decided(on)
     out = keys(on, ok=True)
     assert out["ok"] is True and out["problems"] == []
     # finish-prepare runs the same check, and the round is stashed, its evidence written from the
@@ -137,6 +151,7 @@ def test_keys_lints_a_round_written_claims_first(on):
         )
         for name in ("solver_%s.jsonl", "item_check_%s.jsonl"):
             on.write(os.path.join("next", name % part), '{"end": true}\n')
+    concept_checked(on.p("next"))
     _, done = on.finish()
     assert done["stashed"] is True
 

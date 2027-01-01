@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""Whether two readings of a dose, threshold or figure in its source agree (issue #840)."""
+"""Whether two readings of a dose, threshold or figure in its source agree (issue #840); and what figures and
+limits a teaching sentence or a claim states (ADR 0051)."""
 
 import hashlib
 import json
@@ -1264,3 +1265,94 @@ def _adds(statement, sentence):
         if any(re.fullmatch(_PEOPLE, x) and new([x]) for x in words):
             return True
     return False
+
+
+# ---------------------------------------------------------------- what a teaching sentence states (ADR 0051)
+#
+# mending.py narrows a sentence of the teaching, or takes it out, and says which wrong claim is its author's to
+# mend. What it asks of the words of a text is here: its figures, and whether it limits a treatment.
+
+_CLAUSE_ONCE = re.compile(  # `once stable`, `once the infection is controlled`: no number of times
+    r"\bonce\b(?=\s+(?:stable\b|(?:[\w-]+\s+){1,5}(?:is|are|has|have|was|were)\b))", re.I
+)
+_SPANS = re.compile(  # a length of time, or a number above twenty in words
+    r"\b(?:\w*(?:hour|day|night|week|month|year)s?|minutes?|seconds|decades?|%s)\b" % _TENS, re.I
+)
+
+_IS_GIVEN = re.compile(  # `2 g is given every 12 hours`: how often is the figure's
+    r"\s+(?:is|are|was|were)\s+(?:given|taken|used)(?=\s+(?:every|once|twice|daily|weekly|\w+\s+times)\b)",
+    re.I,
+)
+
+
+def text_figures(text):
+    """[(figure, as it is written, the text before it, the text after it)]: each figure of a text whole, as two
+    are compared, with its sign, its unit and how often; then its amounts and times in words, which are
+    strings and have no text beside them. Not a number of a name (`HbA1c`)."""
+    s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _KNOWN_NAME.sub(" ", _one_spelling(text)))
+    s = _in_digits(_IS_GIVEN.sub("", _SENTENCE_ONLY.sub(" ", _CLAUSE_ONCE.sub(" ", s))))
+    out = [(c, c, None, None) for c in _signs_of_number(s)]
+    for m in _FIGURE_SAID.finditer(s):
+        out.append((_figure(m), m.group(0).strip(), s[: m.start()], s[m.end() :]))
+    rest = _FIGURE_SAID.sub(" ", s)  # without the `daily` that a figure has with it
+    for rx in (_FIGURE_WORDS, _PARTS, _SPANS, _OTHER_AMOUNT):
+        for m in rx.finditer(rest):
+            said = " ".join(m.group(0).lower().split())
+            often = _often(said)
+            word = re.sub(r"\Ahal[fv]\w*", "half", _base(said))
+            out.append((" ".join(map(str, often)) if often else word, said, None, None))
+    return out
+
+
+def text_doses(text):
+    """The figures of a text that may be a dose, a limit or a time: with a unit, a sign (`above 4`) or how often, or
+    an amount in words; not a count, a ratio or a share (`12 of 100`, `20%`)."""
+    return [
+        f
+        for f, *_ in text_figures(text)
+        if isinstance(f, str) or f[3] or ((f[1] or f[2]) and "%" not in f[2])
+    ]
+
+
+_FORBIDS = re.compile(
+    r"\b(?:contra-?indicat\w*|avoid(?:s|ed|ing)?|withh[eo]ld\w*|discontinued?|unsafe|(?:is|are|be)\s+(?:\w+ly\s+)?stopped"
+    r"|(?:must|should|shall)\s+(?:not|never)|not\s+(?:be\s+)?(?:recommended|advised)|(?:recommend|advis)\w*\s+against)\b",
+    re.I,
+)
+_LESS = (
+    r"(?:halv|reduc|lower|cut|decreas|doubl|increas|rais|adjust|titrat|taper|limit|stop|paus|delay)"
+)
+_LIMITS = re.compile(
+    r"\b(?:cautio\w+|interacts?\s+with|reserved\s+for|max(?:imum|imal)?|do\s+not"
+    r"|(?:need|get|take|give)s?\s+(?:half|less|fewer))\b"
+    # `halve it`, `is halved`; `frost halves the dose`
+    r"|(?:\A|[,;:]|\b(?:and|then|or|so|is|are|be|must|should)\b)\W*(?:\w+ly\s+)?%s(?:e|ed|t|ped)?\b"
+    r"|\b%s\w*\s+(?:the|its|their)\s+(?:[\w-]+\s+)?dos(?:e|age)\b" % (_LESS, _LESS),
+    re.I,
+)
+_ONLY_IF = re.compile(r"\b(?:only|unless|except\w*|until)\b", re.I)
+_TREATS = re.compile(
+    r"\b(?:%s|gives|uses|continu\w+|treat(?:s|ed|ing)?|allowed|suitable|safe)\b" % _GIVE, re.I
+)
+
+
+def text_forbids(text):
+    """Whether what a checker says of a page speaks of a treatment not to be given: in his own prose, so not
+    `the page does not give it`, which is no advice."""
+    return bool(_FORBIDS.search(str(text or "")))
+
+
+def text_treats(text):
+    """Whether a text speaks of giving a treatment, or of not giving it."""
+    return bool(_TREATS.search(str(text or ""))) or text_forbids(text)
+
+
+def text_limits(text):
+    """Whether a claim's statement limits a treatment: it advises against it, changes or caps an amount, or says
+    only when. By closed lists of words, for who mends a wrong one (mending.on_a_dose): what they miss is
+    shown to the examiner."""
+    s = _no_edition(text)
+    if text_forbids(s) or any(rx.search(s) for rx in (_LIMITS, _OTHER_AMOUNT) + _NEVER):
+        return True
+    capped = any(isinstance(f, tuple) and f[1] and (f[2] or f[3]) for f in text_doses(s))
+    return capped or bool(_ONLY_IF.search(s) and _TREATS.search(s))

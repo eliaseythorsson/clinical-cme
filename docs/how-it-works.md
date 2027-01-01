@@ -40,11 +40,17 @@ reasoning) and a **full case**. In order:
 3. **The final feedback**: the case step by step as marked, a numbered point for each rule the
    answer got wrong (each explained once, [ADR 0040](adr/0040-one-home-per-point.md)), a round
    summary (a few lines to remember, mastery 0–5 per topic, a coding line), reading pointers and,
-   optionally, podcast episodes for the points missed and a short note on the mechanism behind one
-   decision ([ADR 0017](adr/0017-flashcards-and-under-the-hood.md)).
+   optionally, podcast episodes for the points missed. It arrives in pieces as it is
+   written, the case step by step first (without a case, item by item) and the reflection prompt last;
+   the log holds them joined.
 4. **A one-minute reflection**: comfort with each topic (1–5), how the learner thinks they did,
    what felt solid and what felt shaky
    ([`grading.md` §3](../plugins/clinical-cme/skills/clinical-cme/references/grading.md)).
+
+A round prepared ahead also leaves an explanation in the Library of the learner's page (**Under the
+hood**, [ADR 0017](adr/0017-flashcards-and-under-the-hood.md)): 500 to 1,000 words on how something
+behind its items works. It is written and checked with the round and stays sealed until the final
+feedback is saved; it is never in the chat.
 
 Each answer may carry a confidence (sure, unsure, guess). Feedback teaches the missing point itself
 ([`feedback_guide.md`](../plugins/clinical-cme/skills/clinical-cme/references/feedback_guide.md)),

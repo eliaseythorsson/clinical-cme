@@ -75,6 +75,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     usage: full or economy (issue #93, ADR 0015)
 #   readings.py
 #     two readings of a figure (#840)
+#     what a teaching sentence states (ADR 0051)
 #   bank_place.py
 #     the learner's own claims bank: its place (ADR 0044)
 #   claims_links.py
@@ -109,10 +110,10 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the work folder
 #   round_text.py
 #     round text: present, part A, extras, page upgrade
-#   keys.py
-#     structured keys
 #   rubric.py
 #     what an element asks for, and whether it counts
+#   keys.py
+#     structured keys
 #   tables.py
 #     the command and file tables
 #   store.py
@@ -142,7 +143,15 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     reviews feed back (#106, ADR 0017)
 #     changed sources (#108, ADR 0017) -> tag-checks
 #   lint.py
-#     the lint of a written round -> keys
+#     the lint of a written round
+#   mending.py
+#     who mends a fault (ADR 0051)
+#     a sentence narrowed or taken out
+#   rulings.py
+#     what the checker rules on (issue #940)
+#   round_items.py
+#     what belongs to an item (#926)
+#     what a revision leaves as it was
 #   feedback_text.py
 #     the feedback as sent: parts, repeats, points
 #   listen.py
@@ -176,12 +185,20 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the words of a demand
 #     the claims that limit a demand
 #     other text that names what a demand asks for
+#     whether a text tells its reader to do something
 #   claims_search.py
 #     a search's words
 #     the claims found
 #     what a round gets -> claims-search
+#   advice.py
+#     what is listed of a kit
 #   claims_checks.py
 #     the three checks (issue #404)
+#   asides.py
+#     what was set aside, in the round's other texts
+#   concept.py
+#     how it reaches the learner (#930)
+#     which concepts the learner has had (#931)
 #   claims_used.py
 #     what a round took from the whole bank (issue #803)
 #   claims_wanted.py
@@ -189,6 +206,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   clock.py
 #     the round's clock (issue #47) -> sent
 #     a round's usage (issue #669) -> usage-note
+#   send_back.py
+#     what came back (#926)
 #   plan.py
 #     the plan of a round (issue #85: in three parts)
 #   prepared.py
@@ -205,12 +224,12 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     init, blueprint export, validate -> init, blueprint-export, validate
 #   backfill.py
 #     cards from past rounds (#110) -> backfill, finish-backfill
-#   asides.py
-#     what was set aside, in the round's other texts
 #   forms.py
 #     the grading and reflection forms
 #     the learner's record (issue #715)
 #     the claims that limit an element (issue #938)
+#   demands.py
+#     what a round asks for (issue #939) -> keys
 #   draft.py
 #     the draft: prepared text by the marks -> draft
 #   testing.py

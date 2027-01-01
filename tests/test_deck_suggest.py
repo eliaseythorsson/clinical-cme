@@ -392,7 +392,7 @@ def test_finish_prepare_with_the_deck_sends_the_rewrite_and_the_answer_at_once(t
     assert led["suggest_done"] == {HEME: "Add the max dose", NEURO: "Say it is for adults"}
     assert rid in led["sessions"]
     # the stash keeps neither: the save of that round has nothing to send or answer again
-    inner = cme.unpack(rnd.read_json("publish", "data", "prepared.json")["payload"])
+    inner = cme.unpack(rnd.read_json("publish", "data", "prepared.json")["packed"])
     assert "cards_rewrite" not in inner["plan"] and inner["plan"]["cards_rewrite_sent"] == rid
     kit = inner["files"]["kit_questions.md"]
     assert "card: rewrite" not in kit and "suggestion" not in kit
@@ -408,7 +408,7 @@ def test_finish_prepare_without_the_deck_leaves_the_rewrites_to_the_save(tmp_pat
     rewrite = card("rewrite", HEME, update="yes")
     _, out = prepared_with(rnd, rewrite, [HEME])
     assert out["stashed"] is True and "deck" not in out
-    inner = cme.unpack(rnd.read_json("publish", "data", "prepared.json")["payload"])
+    inner = cme.unpack(rnd.read_json("publish", "data", "prepared.json")["packed"])
     assert [e["fact"] for e in inner["plan"]["cards_rewrite"]] == [HEME]
     assert "card: rewrite" in inner["files"]["kit_questions.md"]
     assert ledger(rnd)["deck"]["suggested"][HEME]["text"] == "Add it"

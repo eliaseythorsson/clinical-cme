@@ -56,6 +56,6 @@ names no item of its kit, lacks its item's topic among its tags, lacks or misnam
 plan's `card_facts` without `update: yes`; and a rewrite whose fact key the plan does not list,
 that is not marked `update: yes` (a card split from a listed statement is the exception: it is a
 new card, and `update: yes` on it is the problem), or (a changed source) that does not cite the tag in force.
-They name the file, the key and the card's number, never its text.
+They name the file, the key and the card's number, never its text.<!--if apart-->
 `finish-prepare` then counts the checker's verdicts and sends the checker back once for a card
-without one; `save` releases only the `verified`.
+without one; `save` releases only the `verified`.<!--end-->

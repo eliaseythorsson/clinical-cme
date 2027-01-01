@@ -9,9 +9,9 @@ SKILL.md) cite it by number ("rule 5") and do not restate it.
 Who reads what: the **author** all of it, with the parts a checker needs kept in their own
 files so that it reads them alone: rule 2 (`standards_region.md`), rule 8 (`standards_kits.md`,
 its Listening section in `standards_listening.md`), rule 12 (`standards_positions.md`), rules 13
-and 15 (`standards_cards.md`) and rule 16 (`standards_evidence.md`); and rule 14
-(`standards_basis.md`). Of these the author reads the Listening section, rules 12, 14 and 16
-only when the plan turns them on (`author.md` §1). The
+and 15 (`standards_cards.md`) and rule 16 (`standards_evidence.md`); and rules 14
+(`standards_basis.md`) and 17 (`standards_concept.md`). Of these the author reads the Listening section,
+rules 12, 14, 16 and 17 only when the plan turns them on (`author.md` §1). The
 **checker** reads the files of rules 2, 8, 12, 13, 15 and 16; the **examiner** none of it
 before grading, and all of it when it writes items itself. What binds the feedback is in
 `feedback_guide.md`: rules 5.3, 10 and 11 are written there, and the author reads them there for
@@ -36,6 +36,7 @@ it at any time.
 | 14 | Basis questions |
 | 15 | No pure-recall MCQs |
 | 16 | Topic cards: the author writes from the card, the checker confirms its rows |
+| 17 | The Under the hood explanation |
 
 Numbers are never reused or renumbered: a new rule gets the next number, a withdrawn one
 keeps its number with the word "withdrawn". How the lint works: last section (`standards_lint.md`);
@@ -73,6 +74,7 @@ Written in `standards_region.md`, so that a checker reads it without the rest of
 items are written, keyed, checked and graded against the guidelines of the learner's region, in
 the edition for their specialty.<!--end-->
 
+<!--if !mend|unit-->
 ## Rule 3. Units and drug names
 
 1. Laboratory units follow the plan's `lab_units` (SI by default: mmol/L, µmol/L, g/L,
@@ -85,8 +87,9 @@ the edition for their specialty.<!--end-->
 4. D-dimer in FEU, never DDU; no key turns on converting assay units (a lab's convention).
 5. **Four or more blood results** in a present or bank block: a table, `| Test | Result |
    Reference |` (or `Before`), a row a test, in panel order, never by relevance. Nothing marks a
-   result as abnormal.
+   result as abnormal.<!--end-->
 
+<!--if !mend|not_clinical-->
 ## Rule 4. Pitch
 
 Items are pitched to the learner as they describe themselves, in two paragraphs of their own
@@ -117,8 +120,9 @@ with the `specialty`, before writing or grading.
    (`journey_label`, `aim_tags`) are for display on the learner's page. They are not in the
    plan and are never used to write, key or grade an item. A paragraph that is empty means
    the learner has not said: pitch to a clinician practising independently in the plan's
-   `specialty`.
+   `specialty`.<!--end-->
 
+<!--if !mend|abbreviation-->
 ## Rule 5. Abbreviations
 
 1. Every abbreviation is spelled out once per session, where the presented text first uses
@@ -142,20 +146,22 @@ with the `specialty`, before writing or grading.
    blood tests), and the names of the major guideline societies. Drug classes beyond the
    commonest (DOAC, SGLT2i, ARNI) and anything specialised are spelled out. Words written with
    lower-case letters (eGFR, HbA1c, SpO₂, NT-proBNP's "pro") are not caught by the lint and
-   need no entry.
+   need no entry.<!--end-->
 
 <!--if examiner-->3. Each feedback message opens with a one-line glossary of the abbreviations it uses, the
    listed ones excepted: the line that starts "Abbreviations:" is written in
    `feedback_guide.md` §6.1. Presented items get no glossary: there the rule is 5.1,
    in the text itself.<!--end-->
 
+<!--if !mend|time_anchor-->
 ## Rule 6. One time anchor per case
 
 Every timing in a case, its results bank included, counts from a single anchor: either a
 named event (admission as day 0: "day 3", "6 hours after admission", "two days before
 admission") or now ("3 hours ago", "since this morning"). The two are never mixed. A short
-question's vignette follows the same rule on its own.
+question's vignette follows the same rule on its own.<!--end-->
 
+<!--if !mend-->
 ## Rule 7. Crux tests are requested, not given
 
 When the decisive test is one that clinicians often fail to order, its result is not in the
@@ -165,29 +171,32 @@ either tests that step (a focused question with aspect `testing`) or does not tu
 result. The exception is an `interpretation` question, where the result to interpret is the
 question (`question_design.md` §11.1).
 
-1. **What counts as a crux test.** A test is the crux of an item when all three hold:
+1. **What counts as a crux test.** A test is the crux of an item when all four hold:
    - its result settles the diagnosis or the decision: with it in hand, the alternatives no
      longer have to be weighed;
    - it is outside the routine set for the setting (`case_design.md` §3), so somebody has to
      think of it;
    - thinking of it is the step that goes wrong in practice: the test is known for being
-     forgotten, ordered late or ordered only once the diagnosis has been suggested.
+     forgotten, ordered late or ordered only once the diagnosis has been suggested;
+   - a source supports that its result changes what is done **in this situation** (with
+     `claims_first` a claim does, the test's support in the rubric): not once the diagnosis is
+     evident without it.
 
    A routine result that happens to be decisive (a potassium, an ECG) is not a crux test: it
-   is given with the rest. A specialised test that is not the crux falls under the rarity
+   is given with the rest. A result that fails the fourth is given with the rest or left out, and is never
+   on the "Add if not ordered" line. A specialised test that is not the crux falls under the rarity
    budget alone (`case_design.md` §4).
 2. **How to decide.** Read the draft with the result deleted. If the item is now harder
    mainly because the learner has to think of the test, it is a crux test and the result
    stays out. If the learner would order it as a matter of course and the difficulty lies in
    what to do with it, it is not.
 3. **The example this rule comes from** (round S0037). A short question on a drowsy patient
-   taking valproate gave the plasma ammonia in the stem. The ammonia was correctly drawn and
-   correctly reported, and it gave the diagnosis away: in practice the forgotten step is
-   asking for it. Written to this rule, the stem stops before the test and asks what to
-   request and why (aspect `testing`), or the patient becomes a case and the ammonia waits
-   in the results bank.
+   taking valproate gave the plasma ammonia in the stem, and so the diagnosis away: the
+   forgotten step is asking for it. Written to this rule, the stem stops before the test and asks
+   what to request and why (aspect `testing`), or the patient becomes a case and the ammonia
+   waits in the results bank.
 4. **In the feedback**: `feedback_guide.md` §6.2. The rubric has an element for asking for
-   the crux test, so that the step is graded.
+   the crux test, so that the step is graded.<!--end-->
 
 <!--if apart-->
 ## Rule 8. What a kit contains
@@ -198,7 +207,7 @@ in prepared blocks, checked with the round.<!--end-->
 
 ## Rule 9. Key headers
 
-Every item's key starts with a small header in exactly this form. The state engine reads it
+<!--if !mend|not_clinical-->Every item's key starts with a small header in exactly this form. The state engine reads it
 and fills the round record from it, so the examiner adds only the grading; a missing or
 misspelt field stops the round from being saved.
 
@@ -267,7 +276,7 @@ presentation: confusion after a marathon
 diagnosis: exercise-associated hyponatraemia
 twist: looked hypovolaemic
 <!-- /key -->
-```
+```<!--end-->
 
 **The rubric block.** A focused question and the case carry their rubric beside the key header,
 in the same sealed file and outside the text to present, one expected element per line; the
@@ -278,8 +287,10 @@ write each as one line that can be marked against an answer (what makes a good e
 `question_design.md` §11.3 for a focused question; for the case, the decisions of each stage).
 After ` :: ` each element carries its **step**: the line the learner reads for it, an action in
 at most 20 words that states nothing its element does not (its reason only where not obvious).
-Read down, the steps are the model answer; the element is never shown.
+Read down, the steps are the model answer; the element is never shown.<!--if claims-->
+With `claims_first` each line asks for one thing and names its support: `standards_rubric_claims.md`.<!--end-->
 
+<!--if !claims-->
 ```
 <!-- rubric: Q4 -->
 - the decision: hold warfarin and give oral vitamin K :: Hold warfarin, give oral vitamin K
@@ -295,6 +306,7 @@ Stage 2
 - hypertonic saline bolus for severe symptoms, with the correction limit
 <!-- /rubric -->
 ```
+<!--end-->
 
 4. A rubric block starts `<!-- rubric: Q4 -->` (the key's own id) and ends `<!-- /rubric -->`;
    one per focused question and one for the case, each with at least one element. A missing,
@@ -345,10 +357,17 @@ is not written; the fact becomes a card and the MCQ tests a decision or an inter
 Written in `standards_evidence.md`, so that a checker reads it without the rest of the rulebook:
 with the learner's own library, the author writes from a row of a topic card that governs the
 decision and cites it by id; the checker reads each cited row by its id and settles the claim from
-it alone only when it is confirmed and says what the claim says.<!--end-->
+it alone only when it is confirmed and says what the claim says.
 
+## Rule 17. The Under the hood explanation
+
+Written in `standards_concept.md`, which the author reads only when the plan's `under_the_hood` is true:
+one explanation of 500 to 1,000 words in a round prepared ahead, of how something behind its items
+works, in a file of its own that the learner gets in the Library after the round.<!--end-->
+
+<!--if apart-->
 ## The lint
 
 How `cme.py` lints a round against these rules (what blocks, what is a judgement call, what the
 heuristics look at): `standards_lint.md`. The author reads it when `keys` prints a problem or a
-finding to review.
+finding to review.<!--end-->

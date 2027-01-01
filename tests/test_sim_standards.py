@@ -282,3 +282,22 @@ def test_the_cards_check_holds_the_round_to_its_cards_per_round():
     ]
     rewrite = dict(three[0], item=cme.REWRITE_ITEM)
     assert simulate.card_caps_problems(rnd, cme, three[:2] + [rewrite], []) == []
+
+
+def test_an_optional_element_counts_as_marked_when_it_is_hit_or_not_done():
+    """#939: `not done` is its mark, and costs nothing; partial and missed are none."""
+
+    class Played:
+        doc, a = {"prepared_feedback": {}}, {}
+
+    def unmarked(mark, **element):
+        Played.items = [{"rubric": [dict(element, mark=mark, quote="")]}]
+        out = simulate.check_prepared(Played)
+        return out["unmarked"], out["unquoted"]
+
+    assert unmarked("not done", optional=True) == (0, 0) and unmarked("hit", optional=True) == (
+        0,
+        1,
+    )
+    assert unmarked("missed", optional=True) == (1, 0) and unmarked("not done") == (1, 0)
+    assert unmarked("missed") == (0, 0) and unmarked(None) == (1, 0)

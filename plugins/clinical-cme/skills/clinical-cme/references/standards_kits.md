@@ -3,10 +3,10 @@
 <!--if apart-->A rule of the rulebook (`standards.md`), kept in its own file because the checkers read it too.<!--end-->
 
 A kit holds the feedback's text that does not depend on the answers, written as **finished text
-for the learner** when the round is prepared, and checked with it (ADR 0009). It is sealed with
+for the learner** when the round is prepared, and checked with it (ADR 0009).<!--if apart|!claims--> It is sealed with
 the items and reaches the learner only through the examiner, once the answers are in: the
 examiner marks the answers first, then `cme.py draft` takes the blocks the marks call for, and
-the examiner adapts them (`grading.md` §2). Each part sits under a Markdown heading that
+the examiner adapts them (`grading.md` §2).<!--end--> Each part sits under a Markdown heading that
 starts with the name given here; the lint looks for the headings and the blocks.
 
 **Prepared blocks.** Each piece of finished text is one block, between
@@ -53,8 +53,7 @@ How they are written:
    so the checker can name the blocks a correction touches. The examiner sees those flags in the
    draft.
 4. **Within the item**: blocks sit in their item's section (`## Q1` in `kit_questions.md`; the
-   case's sections below), and a block names no other item and nothing of the case. The one
-   exception is the Under the hood note (below), which sits in the kit of the round's last part.
+   case's sections below), and a block names no other item and nothing of the case.
 
 `kit_questions.md`: one section per question, headed with its key id (`## Q1`, `## Q2`, …),
 holding that question's blocks.
@@ -77,10 +76,7 @@ not a block. Up to two for the round, in the form of `feedback_guide.md` §2 E (
 section, why it fits, a reading time) with the document's link and the key id of the topic it
 serves, each marked `(verify)` until the checker has confirmed that the section exists.
 
-<!--if apart-->**Under the hood** (`## Under the hood`, only when the plan asks for the note; the block
-`<id> hood`): `standards_kits_hood.md`.
-
-**Listening** (`## Listening`, the last section of both kits; left out only when the plan
+<!--if apart-->**Listening** (`## Listening`, the last section of both kits; left out only when the plan
 has `listening` false): the keywords by which the round's podcast episodes are found once
 it is graded. What the section holds and the form of a topic line:
 `standards_listening.md`.

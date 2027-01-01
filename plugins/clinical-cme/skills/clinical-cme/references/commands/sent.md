@@ -3,4 +3,4 @@
 
 `sent --work W --part questions|questions_feedback|case|stage2|feedback|close [--at T]`
 
-Not part of a normal round. Notes when a message went out, where the engine cannot tell (`round_clock.md` §6.2): no file was written as sent, or it was written late. Its stamp carries `by: sent` (said to be out, not only printed), which `turn` reads, whoever ran it.
+Not part of a normal round. Notes when a message went out, where the engine cannot tell (`round_clock.md` §6.2): no file was written as sent, or it was written late. Its stamp carries `by: sent` (said to be out, not only printed), which `turn` reads, whoever ran it. Refused for a feedback that is going out in pieces: `turn` times each.

@@ -32,16 +32,36 @@ The fixed lines at the top of a key that the state engine reads (topic, stem sum
 _Avoid_: metadata, front matter
 
 **Rubric**:
-The expected elements of a focused question's or the case's answer, one line each, marked hit, partial or missed; written in a **rubric block** beside the key header.
+The expected elements of a focused question's or the case's answer, one line each, marked hit, partial or missed (an **optional element**: hit or not done); written in a **rubric block** beside the key header.
 _Avoid_: checklist, marking scheme
 
 **Demand**:
 An action a round asks of the learner: a test, a treatment, a referral, a place of care, a follow-up. It stands in a rubric element, an MCQ's keyed option, a card or a teaching sentence (#936).
 _Avoid_: requirement, expectation
 
+**Support**:
+The claims that say an action should be taken in this kind of patient and situation, named in the rubric line that asks for it (`do [qc1]: …`, rule 9). A claim that lists a test among several does not support that test alone; nor does one on its accuracy or on other patients; nor does it count as support that nothing was found against it (#939).
+_Avoid_: evidence, backing
+
+**Optional element**:
+A rubric element that can earn credit and can never cost a mark: an action without **support** or whose support could not be confirmed, or without harm when it is left out, or in doubt, by its author or by the checker's **ruling**. Hit or not done, never partial or missed; not advised, and its credit lifts no item over a missed **main decision** (#939).
+_Avoid_: bonus, extra, nice to have
+
+**Main decision**:
+What an item is on: the rubric element that opens with `the decision:` or accepts either of two positions, and an MCQ's keyed option. Never optional: without support the item is not written; on management, testing, disposition or prevention it is an action (#939). When its **ruling** says that it does not stand the item is **sent back**.
+_Avoid_: key element, core demand
+
+**Ruling**:
+What the checker says of an action that a round asks for, or advises in a teaching sentence or a card, in that patient: it stands, it is optional or it is wrong; in doubt, optional. The engine carries it out. It can only take a **demand** away: none adds one, or makes an optional one count (ADR 0053).
+_Avoid_: verdict (on a claim's page), finding (a fault of a text), mark
+
 **Set aside**:
 Of a demand, taken out of the count by the examiner while marking, because leaving it out would have changed nothing for this patient: no loss of score, no cause, error, gap or point, and nothing in the feedback advises it. A **limiting claim** obliges the examiner to say what would have changed; it does not decide (ADR 0009, amendment of 2026-12-31).
 _Avoid_: excused, waived, not applicable
+
+**Advice**:
+A prepared teaching sentence or a card that tells the learner to do more than its item asks for. It takes a **ruling** as a **demand** does; what does not stand is narrowed, taken out or left to the examiner, and a card is held back (ADR 0053).
+_Avoid_: recommendation (a guideline's), instruction, tip
 
 **Results bank**:
 The prepared results of tests the learner may order in Stage 1 of a case.
@@ -56,6 +76,22 @@ _Avoid_: feedback notes
 **Prepared block**:
 One piece of finished feedback text in a kit, written and source-checked at preparation (a reveal, the answer, distractors, the differential, deeper evidence, or the teaching for one rubric element marked down). The examiner may use, rewrite or drop it (ADR 0009, ADR 0034).
 _Avoid_: template, canned feedback, snippet
+
+**Teaching block**:
+A prepared block that explains and decides no answer: the `teach` blocks that the feedback on an element is written from, and the decisive point, the differential and the deeper evidence. Not a model answer, the reasons against the other options or a reveal (ADR 0034, ADR 0051). The Under the hood explanation is none either, though the engine mends its sentences by the same rules.
+_Avoid_: teaching point (a numbered part of the message)
+
+**Narrowed sentence**:
+A sentence of a teaching block that said more than its claims, given again by the checker word for word but for its praise or certainty, or a weaker verb where it states a fact, and put in by the engine. One that cannot be narrowed is taken out where its claims show that to be safe, else left in for the examiner to correct (ADR 0051).
+_Avoid_: corrected sentence (it never says something else), rewritten sentence (the author's)
+
+**Tempting option** (of an MCQ):
+A wrong option that a competent doctor might still choose, by a reasoning that can be named. Each MCQ needs two; the blind solver names them before he knows the key (ADR 0051).
+_Avoid_: plausible distractor; second answer (an option that is also right)
+
+**Sent back** (of a prepared round):
+Returned to its author, once, to be mended: for a fault that bears on an answer, a dose or its limit, or a point of style he has not seen. Every other fault is settled without him or shown to the examiner (ADR 0051); an action that does not stand is made optional without him, an item's **main decision** never (ADR 0053). He is told which items came back; the rest stays as it was, and only what he changed is checked again (ADR 0052).
+_Avoid_: retry (a helper started anew), re-check (the checker's second look, which follows)
 
 **Step**:
 The line the learner reads for one rubric element in the feedback: an action in at most 20 words, written by the author beside the element (rule 9). Read down, an item's steps are its model answer; the element itself is what the examiner marks against and is never shown (ADR 0040).
@@ -75,6 +111,10 @@ The examiner marks every rubric element (tied to the learner's words) and every 
 **Draft**:
 The feedback message as the state engine assembles it from the marked grading form and the prepared blocks, with the parts only the answer can prompt left to write live.
 _Avoid_: template
+
+**Piece**:
+A part of a feedback message sent as soon as it is written, while the rest is written (`turn --sent --piece`): an item of the questions' feedback, or the stretch from one `piece` line of the final draft to the next, which the examiner gives by its name (`--piece Q2`). The pieces joined are the message; the log holds no other.
+_Avoid_: chunk, partial feedback
 
 **Live part**:
 What the examiner writes once the answers are in: the opening in the learner's words, verdicts, calibration, transfer, the sibling and record lines, the round summary, credit or corrections outside the key, the glossary line, and the reading and listening picks.
@@ -154,7 +194,7 @@ The ledger's settings with the usage preset filling each one the learner did not
 _Avoid_: overrides
 
 **Extras**:
-The on/off additions to a round: flashcards, podcast picks, the Under the hood note and basis questions; decided by the usage preset unless the learner set them.
+The on/off additions to a round: flashcards, podcast picks, the Under the hood explanation and basis questions; decided by the usage preset unless the learner set them.
 _Avoid_: add-ons, features, options (a plan option is a one-off)
 
 **Log**:
@@ -288,12 +328,16 @@ One of at most two further-reading items in the final feedback: a document, the 
 _Avoid_: reference, reading list
 
 **Library**:
-The page's list of past reading pointers, listening picks and figure links ("Reading, listening & figures").
+The page's list of past reading pointers, listening picks, figure links and Under the hood explanations ("Reading, listening & figures").
 _Avoid_: library for the learner's guidelines (that is the **evidence library**)
 
-**Under the hood note**:
-One short note per round on the knowledge behind a decision tested (how a test measures, how a dose was derived), ending with *How this changes what you do* (ADR 0017). Never becomes cards.
-_Avoid_: deeper block, mechanism card, background
+**Under the hood explanation**:
+One text of 500 to 1,000 words in a round prepared ahead on how something behind its items works (how a laboratory measures an ion, how a breakpoint is set), whether or not it changes a decision (ADR 0017, rule 17). Checked with the round, sealed with the item it belongs to, and in the Library once the round is saved; never in the chat and never a card. Until #930 a round had an **Under the hood note** instead, at most 150 words in the final feedback; those kept still show.
+_Avoid_: deeper block, mechanism card, background, lesson
+
+**Concept** (of an explanation):
+What an Under the hood explanation explains, under its usual name and its other names; not the explanation's title. None comes back within four calendar months of the day it was last given (rule 17, `data/concepts.json`).
+_Avoid_: topic (a blueprint topic), title
 
 **Basis question**:
 An unannounced item in about one round in five asking the basis of a decision inside a clinical setting; replaces a focused question, never adds one (rule 14). A round whose author found none to fit **owes** one to the next round that can have one.
@@ -651,7 +695,7 @@ A claim that narrows an action or speaks against it: optional, without evidence,
 _Avoid_: contrary claim, contradiction; contested (that is a claim's own standing)
 
 **Link** (between claims):
-What a won dispute with the **demand** at fault leaves in the bank: that one claim limits another, or an action in a sub-topic. Ids, subject labels, a day and how it was made; never a word of the debate. The limiting claim then comes with the other, and first, wherever that is offered or found, and neither claim changes its standing (ADR 0044, #942). Only a dispute, or a checker's ruling, makes one; the owner takes one back (`bank --unlink`).
+What a won dispute with the **demand** at fault leaves in the bank: that one claim limits another, or an action in a sub-topic. Ids, subject labels, a day and how it was made; never a word of the debate. The limiting claim then comes with the other, and first, wherever that is offered or found, and neither claim changes its standing (ADR 0044, #942). Only a dispute makes one; the format has a place for one from a checker's **ruling**, and none makes it yet. The owner takes one back (`bank --unlink`).
 _Avoid_: relation, contradiction, dispute (that is the debate itself)
 
 **At fault** (of a dispute):

@@ -10,7 +10,14 @@ import re
 from .claims_cues import AFTER, BEFORE, CUE_TURNED, cues_of, plain_text
 from .claims_links import links_newest
 from .library_format import fold_text, fts_split, fts_words
-from .subjects import SEARCH_STOP, folded_words, sayable, subject_names
+from .subjects import (
+    SEARCH_STOP,
+    SubjectIndex,
+    folded_words,
+    sayable,
+    subject_list,
+    subject_names,
+)
 
 # ---------------------------------------------------------------- the words of a demand
 #
@@ -613,6 +620,96 @@ def demand_parts(text, names):
         part.last, part.aside = i - 1, outside is not None
         put(part, w.stem)
     return parts
+
+
+# ---- whether a line asks for something, and whether for two things (#939)
+#
+# For the author of a rubric, who is told that a line called reasoning names something to order or to give
+# (`demand_asks`), and that one line asks for two things (`demand_joins`). Both are rules on words and can err, so
+# the first is only a warning, and the second stops no round. A line joins two actions where a second verb of
+# doing follows an `and` with an object of its own (`hold warfarin and give vitamin K`; not `taper it`), or where
+# two things are named in one list (`ferritin and transferrin saturation`); not what one thing holds (`aspirin
+# and clopidogrel` after `with`, the chest and the abdomen of a CT), and not either of two (`or`).
+
+_JOINED_RE = re.compile(
+    r"\s*(,(?!\s*(?:and|then|plus)\b)|[;+&]|,?\s*\b(?:and|plus|then)\b(?:\s+then\b)?)\s*", re.I
+)
+_HOLDS = (
+    r"with|without|between|including|containing|cover|covers|covering|such\s+as|that|which|who|about|against"
+    r"|using|by|both|as|to|because|if|when|once|until|after|before|during|within|unless|from"
+)
+_HOLDS_RE = re.compile(r":|\b(?:%s)\b" % _HOLDS, re.I)
+_HOLDS_LOOSELY_RE = re.compile(
+    r"\b(?:of|for|in|at|on)\b", re.I
+)  # `a CT of the abdomen and a lipase`
+# what opens a part of a line that goes with the one before it
+_GOES_WITH_RE = re.compile(
+    r"(?:%s|of|for|in|at|on|or|nor|not|but|rather|\d\S*|others?|any\s+other|all\s+other|its|their"
+    r"|the\s+(?:rest|others?))\b" % _HOLDS,
+    re.I,
+)
+_ALSO_RE = re.compile(r"(?:then|also|at\s+once|now|first|next|immediately|early|promptly)\s+", re.I)
+_DOES_RE = re.compile(r"([a-z-]+)\s+(it|them|this|that|these|those|so|again)?\b", re.I)
+_DONE_RE = re.compile(
+    r"\b(?:requested|ordered|given|started|stopped|withheld|repeated|measured|sent|taken|performed"
+    r"|arranged|booked|prescribed|administered|referred|admitted|discharged)\b",
+    re.I,
+)
+# verbs of doing that say nothing of a test or a drug, for this alone
+_DOES_TOO = _set_of(
+    "call tell explain inform contact keep lay recheck isolate notify discuss advise teach educate warn"
+    " document observe watch raise restrict correct resume restart titrate adjust warm cool feed reassess"
+    " review examine search book drain target reverse lower fit apply"
+)
+
+
+def demand_names():
+    """LimitNames of the list that ships, for reading one line after another."""
+    return LimitNames(SubjectIndex(subject_list()))
+
+
+def _does(text):
+    """(whether a text opens with a verb of doing, whether its object is what was named before it)."""
+    m = _DOES_RE.match(_ALSO_RE.sub("", text, count=1))
+    word = m.group(1).lower() if m else ""
+    known = _verb(word) or word in _DOES_TOO or word in _TEST_VERBS
+    return bool(known), bool(m and m.group(2))
+
+
+def _things(text, names):
+    """The parts of a text that name something to order, to give or to do; not what a patient has."""
+    parts = [p for p in demand_parts(text, names) if (p.labels or p.under) and not p.condition]
+    return [p for p in parts if not p.labels or not set(p.labels) <= LIMIT_WIDE]
+
+
+def demand_asks(text, names, named=True):
+    """Whether a line opens with a verb of doing or, with `named`, names a test, a drug or a procedure, or
+    says that something is ordered or given (`torvin in the first bloods` is found by neither: a made-up name)."""
+    text = _ROLE_RE.sub("", text)
+    return _does(text)[0] or named and (bool(_DONE_RE.search(text)) or bool(_things(text, names)))
+
+
+def demand_joins(text, names):
+    """Whether a line asks for two things."""
+    text = _BRACKETS_RE.sub(" ", _ROLE_RE.sub("", text))
+    first, *rest = _JOINED_RE.split(text)
+    named, held = bool(_things(first, names)), bool(_HOLDS_RE.search(first))
+    loosely = bool(_HOLDS_LOOSELY_RE.search(first))
+    for how, part in zip(rest[::2], rest[1::2]):
+        part = part.strip()
+        does, same = _does(part)
+        if does and not same:
+            return True
+        if same or not part or _GOES_WITH_RE.match(part):
+            held = held or not same
+            continue
+        again = bool(_things(part, names))
+        apart = not loosely or re.match(r"an?\s", part, re.I)
+        if named and again and how != "," and not held and apart:
+            return True
+        named, held = named or again, held or bool(_HOLDS_RE.search(part))
+        loosely = loosely or bool(_HOLDS_LOOSELY_RE.search(part))
+    return False
 
 
 # ---------------------------------------------------------------- the claims that limit a demand
@@ -1529,12 +1626,16 @@ _TELLS_TO_DO = _set_of(
     " obtaining checking monitoring giving starting adding"
 )
 _TO_DO_RE = re.compile(
-    r"\b(?:should|must|needs?\s+to|has\s+to|ought\s+to)\b"
+    r"\b(?:should|must|(?<!the )(?<!a )(?<!no )needs?(?!\s+(?:for|of)\b)|ha(?:s|ve)\s+to)\b"
+    r"|\b(?:ought\s+to|requires?|warrants?|look\s+for)\b"
+    r"|\b(?:recommends?|advises?|advocates?)\b|\bguidelines?\s+(?:suggest|call\s+for|favou?r|endorse|prefer)s?\b"
     r"|\b(?:is|are|be)\s+(?:\w+ly\s+)?(?:recommended|indicated|needed|required|warranted|advised|repeated"
     r"|ordered|requested|checked|obtained|given|started|done|performed|included"
     r"|measured(?!\s+(?:in|by|with|as|from)\b))\b"
-    r"|\b(?:first|next|best|preferred|recommended|initial)\s+(?:\w+\s+){0,2}?(?:test|step|investigation"
-    r"|treatment|drug|choice|action|measure)\b|\btest\s+of\s+choice\b|\bpart\s+of\s+(?:the|every|any)\b",
+    r"|\b(?:first|next|best|preferred|recommended|initial|standard)[\s-]+(?:[\w-]+\s+){0,2}?(?:tests?|steps?"
+    r"|investigations?|treatments?|therapy|therapies|drugs?|agents?|options?|choice|action|measure|imaging|scan"
+    r"|examination|approach|management|modality)\b|\bfirst-line\b|\bof\s+choice\b"
+    r"|\bpart\s+of\s+(?:the|every|any)\b",
     re.I,
 )
 _TOLD_CLAUSE_RE = re.compile(r"[.;:]\s+|,\s+(?=(?:and|or|then|but)\b)")
@@ -1643,3 +1744,148 @@ class DemandNames:
         mine = stems(text)
         shared = [len(mine & stems(x)) for x in counted if self.found(asked, x)]
         return max(shared) - len(mine & stems(aside)) if shared else None
+
+
+# ---------------------------------------------------------------- whether a text tells its reader to do something
+#
+# A sentence of the teaching or a card, for the list that the round's checker rules on (#941, advice.py). By closed
+# lists of words, from one comma to the next, and **rather one too many**: one that is listed for nothing costs a line.
+# It gives advice when a part of it
+#
+#   orders           a verb of doing stands in front, or after an `and`: `Repeat it before discharge`
+#   says it is done  `should`, `is given`, `is stopped`, `the first test`, `part of the work-up`
+#   plans            names something with the patient's going home or his next visit: `a level before discharge
+#                    shows that it falls`
+#   is in a plan     under a lead-in that announces one (`Plan:`), or in a model answer, which says what to do:
+#                    there a test, a drug or a step that is named is enough (demand_asks)
+#
+# and never by a part that says no (_ASKS_NOT_RE). To stop a drug is something to
+# do, though the bank's claims are read by it as a limit (_STOPS_RE). A threshold, a mechanism or a dose has none of
+# these. `acts_of` tells what is asked for beyond a first time: to repeat it, to stop it. So
+# `repeat torvin` is more than `measure torvin`, and `dranol is given twice a day` no more than `start dranol`.
+
+_ORDER_VERBS = (
+    "order|measure|repeat|request|obtain|perform|do|check|recheck|screen|monitor|follow|give|start|begin|restart"
+    "|resume|prescribe|arrange|refer|admit|insert|continue|add|treat|offer|send|take|transfuse|use|try|consider|stop"
+    "|hold|withhold|withdraw|discontinue|switch|change|replace|reduce|increase|raise|halve|double|titrate|taper|correct"
+    "|transfer|discharge|intubate|ask|keep|choose|involve|examine|look|exclude|confirm|assess|vaccinate|restrict"
+    "|infuse|inject|get|weigh|ensure|remember|include|prefer|seek|secure|establish|initiate|administer|evaluate|identify|apply"
+    "|maintain|adjust|combine|substitute|delay|postpone|immuni[sz]e|counsel|encourage|deliver|make\\s+sure"
+)
+# these are names as often (`Rest comes first`, `Lower doses`): an order only with what follows one
+_ORDER_NAMES = (
+    "test|scan|image|plan|book|place|rest|drain|load|draw|lower|wait|aim|review|call|rule"
+)
+_ORDERS_RE = re.compile(
+    r"(?:\A\W*|[.;:,(]\s+|\b(?:and|then|so|or)\s+)(?:(?:and|or|then|so|but|also|first|next|always|now)\s+)*"
+    r"(?:(?:%s)\s+(?!(?:of|in|is|are|was|were|has|have|had|can|may|means?|results?|accuracy|values?|times?)\b)"
+    r"|(?:%s)\s+(?=(?:the|an?|his|her|their|him|them|it|for|with|to|at|out|until|every|each|both|all)\b))"
+    % (_ORDER_VERBS, _ORDER_NAMES),
+    re.I,
+)
+_IS_DONE = r"\b(?:is|are|be)\s+(?:(?:then|also|still|best|first|now|often|\w+ly)\s+)?(?:%s)\b"
+_IS_DONE_RE = re.compile(  # beside _TO_DO_RE; not `is raised`, `is reduced`, which may be a finding
+    _IS_DONE
+    % "continued|switched|titrated|added|used|treated|monitored|followed|referred|admitted|discharged|transfused"
+    "|scanned|screened|tested|drained|removed|replaced|taken|sent|called|asked|shown|told|taught"
+    "|managed|combined|investigated|suggested|recommended|restarted|initiated|administered|offered|considered|preferred"
+    "|placed|performed|done|given|evaluated|assessed|examined|excised|corrected|restricted|chosen|reasonable|justified"
+    + r"|\b(?:calls?\s+for|cornerstone|mainstay|gold\s+standard|(?:we|guidelines?)\s+use)\b"
+    r"|\bwork-?\s?up\b[^.;,]*\bincludes?\b|\bsuggested\s+(?:\w+\s+)?treatment\b",
+    re.I,
+)
+# a part with one of these asks for nothing: `it is not needed here`. Another word of a limit does not take the advice
+# away: `torvin should be given only to those with a rash` tells to give it
+_ASKS_NOT_RE = re.compile(
+    r"\b(?:not|no|nor|never|neither|cannot|avoid(?:ed|ing)?|without|against|contra-?indicated|unnecessary|needless"
+    r"|optional|rarely|seldom|little|nothing|unlikely)\b|n't\b",
+    re.I,
+)
+# a no in its condition is none to the advice: `is given if there is no rash`
+_ON_CONDITION_RE = re.compile(r"\b(?:if|when|where|who|whose|unless|until|even)\b.*", re.I)
+# and these say no and mean yes
+_NO_MEANS_YES_RE = re.compile(
+    r"\b(?:do\s+not|don't|never|must\s+not|should\s+not)\s+(?:forget|omit|miss|skip|delay|withhold)\b"
+    r"|\b(?:never|no\s+(?:one|patient)|do\s+not|don't)\b[^.;]*\b(?:without|until|before)\b",
+    re.I,
+)
+_STOPS_RE = re.compile(
+    r"(?:\A\W*|\b(?:and|then|so|or)\s+)(?:stop|hold|withhold|withdraw|discontinue|taper|pause)\s+(?!(?:of|in)\b)|"
+    + _IS_DONE % "stopped|held|withheld|withdrawn|discontinued|tapered|paused",
+    re.I,
+)
+_GOING_HOME_RE = re.compile(
+    r"\b(?:before|at|on|after|until)\s+(?:the\s+|his\s+|her\s+|their\s+)?(?:discharge|follow-?\s?up|next\s+visit)\b"
+    r"|\bbefore\s+(?:he|she|they|the\s+patient)\s+(?:goes|go|leaves?)\b",
+    re.I,
+)
+_PLAN_RE = re.compile(
+    r"\b(?:plan|work-?\s?up|management|treatment|follow-?\s?up|discharge|orders?|next\s+steps?|to\s+do|do)\W*\Z",
+    re.I,
+)
+_ACTS = {  # what is asked for beyond a first time
+    "again": "repeat(?:ed)?|again|re-?check(?:ed)?|re-?measured?|serial|another|second(?!-)|monitor(?:ed|ing)?"
+    "|follow-?\\s?up",
+    "going home": _GOING_HOME_RE.pattern,
+    "stop": "stop(?:ped)?|hold|held|withhold|withheld|withdrawn?|discontinued?|taper(?:ed)?|paused?|omit(?:ted)?",
+    "change": "switch(?:ed)?|changed?|replaced?|increased?|raised?|reduced?|lower(?:ed)?|halved?|doubled?|add(?:ed)?",
+}
+_ACTS = {act: re.compile(r"\b(?:%s)\b" % rx, re.I) for act, rx in _ACTS.items()}
+
+
+# the parts of a fact key that make its card one on whether or when a thing is done. Those of CARD_WHEN may as well be
+# on when something happens (`torvin/timing`: it peaks on day three): of advice the card's own words decide then
+CARD_WHEN = frozenset(("timing", "when", "interval", "frequency"))
+CARD_DOES = frozenset(
+    (
+        *("indication", "indications", "timing", "when", "repeat", "interval", "frequency"),
+        *("monitoring", "follow-up", "first-line", "first-test", "choice", "test-of-choice"),
+        *("workup", "work-up"),
+    )
+)
+
+
+# advice for others than the patient of the item, or for a later turn of his illness: `right when the rash is absent`.
+# It neither stands nor falls with what his item asks for
+_FOR_OTHERS_RE = re.compile(
+    r"\b(?:right|correct|used|given|needed|indicated|kept)\s+(?:only\s+)?(?:when|if|for|in)\b|\b(?:if|unless|should\s+he)\b"
+    r"|\b(?:in|for)\s+(?:those|patients?|people|someone|anyone)\s+(?:who|with|without|on)\b",
+    re.I,
+)
+# what such a sentence of a model answer states is a fact, though it names a test or a drug
+_STATES_RE = re.compile(
+    r"\b(?:peaks?|rises?|falls?|lasts?|means?|reflects?|causes?|inhibits?|blocks?|binds?|lowers?|raises?|reaches"
+    r"|has|have|is\s+(?:raised|low|high|normal|positive|negative|a|an)|are\s+(?:raised|low|high|normal))\b",
+    re.I,
+)
+
+
+def for_others(text):
+    """Whether what a text advises is for other patients than its item's, or for when something else happens."""
+    return bool(_FOR_OTHERS_RE.search(text))
+
+
+def acts_of(text):
+    """What a text asks for beyond doing a thing once: some of _ACTS."""
+    return {act for act, rx in _ACTS.items() if rx.search(text)}
+
+
+def text_advises(text, names, plan=False):
+    """Whether a text tells its reader to do something (the comment above). `plan`: it stands in a model answer, or
+    what brings it in announces a plan (`announces_plan`). `names`: LimitNames (demand_names)."""
+    for said in re.split(r"[.;:,]\s+", text):
+        if _STOPS_RE.search(said) or _NO_MEANS_YES_RE.search(said):
+            return True
+        if not _ASKS_NOT_RE.search(_ON_CONDITION_RE.sub("", said)) and (
+            any(rx.search(said) for rx in (_ORDERS_RE, _TO_DO_RE, _IS_DONE_RE, _GOING_HOME_RE))
+            or plan
+            and not _STATES_RE.search(said)
+            and demand_asks(said, names)
+        ):
+            return True
+    return False
+
+
+def announces_plan(text):
+    """Whether a heading or a lead-in says that what follows is to be done: `Plan:`, `The work-up:`."""
+    return bool(_PLAN_RE.search(re.sub(r"[*_#:]+", " ", text or "").strip()))

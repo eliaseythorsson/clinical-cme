@@ -21,7 +21,7 @@ order, the ledger last) and `publish`, the path of the manifest `W/publish.json`
 | `answer --work W --part questions\|case\|final\|notes\|reflection [--file F \| --text T]` |
 | `draft --work W --part questions\|case\|all [--item K]` |
 | `sent --work W --part questions\|questions_feedback\|case\|stage2\|feedback\|close [--at T]` |
-| `turn --work W [--label answer\|notes\|reflection\|end-round\|dispute\|set-score\|topic-stop\|card-request \| --sent [--piece \| --printed] [--as-sent] \| --prepare [--no-evidence] [--replace]] [--store DIR [--version V] [--prefs J] [--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] [--helper-tokens ID=N[,MS]]` |
+| `turn --work W [--label answer\|notes\|reflection\|end-round\|dispute\|set-score\|topic-stop\|card-request \| --sent [--piece [NAME] [--sure [N]] \| --reply N \| --printed] [--as-sent] \| --prepare [--no-evidence] [--replace]] [--store DIR [--version V] [--prefs J] [--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] [--helper-tokens ID=N[,MS]]` |
 | `request-card --work W` |
 | `save --work W [--deck J]` |
 | `close --work W [--reflection J] [--session ID] [--deck J]` |
@@ -68,8 +68,8 @@ Maintenance tools, outside the protocol; they take their own files and folders:
 | `validate STATE` (or `validate --work W`) |
 <!-- /command-table -->
 
-The maintainer's tools (these tables, converting a Markdown blueprint, the central guideline
-checks) are `maintain.py` at the root of the plugin's repo, which does not ship.
+The maintainer's tools (these tables among others) are `maintain.py` at the root of the plugin's
+repo, which does not ship.
 
 Put `--today YYYY-MM-DD` (the learner's local date, `state_layout.md` §1) before `open`, `start` or
 `init`: it dates the job, and later commands read it from `work.json`. No command writes over a file

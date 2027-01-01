@@ -48,7 +48,7 @@ for that figure alone.
 
 ## 2. Prepared text and live text
 
-What is prepared ahead and what only the answer can prompt, written live: `feedback_guide.md` §7.
+<!--if apart-->What is prepared ahead and what only the answer can prompt, written live: `feedback_guide.md` §7.<!--end-->
 
 ### 2.1 Marks before text
 
@@ -69,6 +69,11 @@ the checked evidence:
   Nothing sets it aside: no loss of score, no cause, error, gap or point. A claim in `limits`
   decides nothing by itself, and no claim is no support: an action this patient needed is marked
   down as strictly as ever. Of two joined actions mark the one needed; the other goes in `aside`.
+  What its author wrote is filled in, after `author:` what goes wrong without the action: keep it or
+  change it. Whether it would have gone wrong here is yours to say.
+- **An `optional` element** is hit or `not done`: no confirmed source asks for it in this patient. Credit it
+  when done (one `wrong` here: say why not instead); it is never a miss, and lifts no item over a missed main
+  decision (2 at most).
 - An answer that follows one of the learner's position notes (`given.positions`; rule 12 of
   `standards.md`, `disputes.md` §2) is not a miss on that point: mark it hit, with no gap and no error.
 
@@ -96,16 +101,15 @@ the reveal blocks; per item the **answer step by step as marked** (✓ ◐ ✗, 
 point's number), then its numbered points with the blocks their marks call for (none for an
 element answered well; `missed` also for an MCQ right but unsure or guessed;
 `deeper` only for an item answered well, `evidence_depth.md`); the kit's reading, listening and
-figure notes; the Under the hood block, last before the reflection prompt (§2 E3 there);
-`[live: …]` where only you can write; a `<!-- check: … -->` line above a block that states a
-claim the evidence file does not confirm, or when a key was contradicted; and a
+figure notes;
+`[live: …]` where only you can write; a `<!-- check: … -->` line where a claim is not confirmed,
+a key was contradicted, or a sentence narrowed, taken out or left in doubt; and a
 `<!-- repeat: … -->` line above a block whose claims an earlier block carries.
 
 With a case to follow, mark the questions one at a time in the feedback's order: `turn` drafts
 each (`--item`) and its piece goes out before you mark the next; the last closes the part.
 
-Blocks sit between `<!-- block: Q4.2 missed -->` and `<!-- /block -->`. Read the draft, not the kit.
-What was set aside is listed at its top.
+Read the draft, not the kit. What was set aside or is optional is listed at its top.
 
 ### 2.3 What you write live, and what you may change
 
@@ -113,7 +117,7 @@ Live, in every message: the parts `feedback_guide.md` §7 lists. What the answer
 there, around the blocks.
 
 A finished block is sent as it stands unless it fails one of four tests: a `check` line flags it
-(correct it), the key was corrected (§1, §2.4: rewrite what teaches the old key), the cause of
+(do what it says), the key was corrected (§1, §2.4: rewrite what teaches the old key), the cause of
 the miss (`feedback_live.md` §4) needs it cut, or it says again what an earlier part of this
 message says (a `repeat` line, or your own reading): keep what is new, or drop it. Where the answer already showed what it says, drop it whole. A teaching block is written from, as
 its line says. Send the message without the comment lines and with no `[live: …]` left, and
@@ -127,13 +131,13 @@ answered the same from the vignette alone, and whether the checked evidence supp
 the key is wrong, dated, or narrower than current guidance, grade against the guidance, say so
 in the feedback in one line ("the intended answer was X; current guidance also supports Y"),
 credit the learner, and rewrite the blocks that teach the old key. If an item turns out to be
-flawed (two defensible best answers, a stem that gives the answer away, a missing datum), say
+flawed (two defensible best answers, too few tempting options, an answer given away, a datum missing or unrealistic), say
 so, score it generously, and do not record a gap from it. Never defend a key because it is the
 key, and never a block because it was prepared.
 
 ## 3. Reflection prompt (append to the feedback)
 
-Use this wording, adapted to the round's topics:
+Use this wording under this title, adapted to the round's topics:
 
 > **Quick reflection** (about a minute; it shapes when and how these topics return)
 > 1. **Comfort** with each area, 1–5 (1 = would need to look it all up, 5 = could teach it):
@@ -153,7 +157,7 @@ per topic, for example: "Noted — the reversal question you raised is on the li
 ## 4. The log needs the feedback verbatim
 
 Part A of the log copies both feedback messages as sent (`session_log.md` §2): give each to
-`turn --sent` right after sending it; it writes part 1 to `feedback_questions.md` (up to "The
-case follows.", never the case) and part 2 to `feedback.md` in the work folder, where `cme.py
-save` finds them. Keep tables and headings
+`turn --sent` right after sending it<!--if apart-->; it writes part 1 to `feedback_questions.md` (up to "The
+case follows.", never the case) and part 2 to `feedback.md` in the work folder (pieces joined), where
+`cme.py save` finds them<!--end-->. Keep tables and headings
 in plain Markdown so the copy renders well on the page.

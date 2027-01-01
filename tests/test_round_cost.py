@@ -17,7 +17,7 @@ from test_usage_record import entry, played
 
 def unpacked(w):
     with open(w.p("publish", "data", "prepared.json"), encoding="utf-8") as fh:
-        return cme.unpack(json.load(fh)["payload"])
+        return cme.unpack(json.load(fh)["packed"])
 
 
 # ---- what a preparation cost

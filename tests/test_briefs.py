@@ -55,8 +55,10 @@ KNOWN = set(
         "solve",
         "tags",
         "folder",
+        "mend",
+        "again",
     ]
-)
+) | set(maintain.cme.SENT_BACK_KINDS)  # a mend's: the rules a kind of fault calls for (#926)
 USUAL, FULLEST = maintain.USUAL_PLAN, maintain.FULLEST_PLAN
 
 
@@ -80,6 +82,14 @@ def author(tmp_path, plan, parts="all", brief="author_claims.md", library=False)
         old.unlink()
     assert BRIEFS.author_brief_file(str(tmp_path), parts, brief)
     return "\n".join(p.read_text(encoding="utf-8") for p in sorted(tmp_path.glob("brief_*")))
+
+
+def mending(tmp_path, faults):
+    """The brief for mending a round that came back for `faults` (maintain.py), on a folder of its own."""
+    folder = tmp_path / "mend"
+    folder.mkdir()
+    maintain._came_back(str(folder), faults)
+    return author(folder, USUAL, "revise")
 
 
 def held(text):
@@ -124,12 +134,15 @@ def test_every_marked_part_reaches_the_reader_it_is_for(tmp_path):
                 folder = tmp_path / ("a%d%s%s" % (n, parts, brief[:-3]))
                 folder.mkdir()
                 texts.append(author(folder, plan, parts, brief, library=True))
+    texts.append(mending(tmp_path, maintain.EVERY_FAULT))
     c = tmp_path / "c"
     c.mkdir()
     for scope in ("full", "keys"):
         BRIEFS.evidence_check_file(str(c), "sealed_case.md", None, scope)
         texts += [p.read_text(encoding="utf-8") for p in c.glob("brief_*")]
-    BRIEFS.round_check_files(str(c), {"solve", "claims", "item"}, {"list": "x"})
+    BRIEFS.round_check_files(str(c), {"solve", "claims", "item"}, {"list": "x"}, True)
+    texts += [p.read_text(encoding="utf-8") for p in c.glob("brief_*")]
+    BRIEFS.round_check_files(str(c), {"claims", "item"}, None, again=True)
     flags = dict(maintain.EXAMINER_FLAGS, spotify=True)
     BRIEFS.examiner_file(str(c), flags, maintain.ROUND_SHAPE, True)
     texts += [p.read_text(encoding="utf-8") for p in c.glob("brief_*")]
@@ -165,7 +178,7 @@ def test_the_author_gets_each_optional_rule_only_when_the_plan_turns_it_on(tmp_p
     for off, name in (
         ({"listening": False}, "standards_listening.md"),
         ({"figures": {"on": False}}, "standards_kits_figures.md"),
-        ({"under_the_hood": False}, "standards_kits_hood.md"),
+        ({"under_the_hood": False}, "standards_concept.md"),
         ({"cards_per_round": 0, "card_caps": {}}, "standards_cards_writing.md"),
     ):
         assert name in held(usual)
@@ -181,6 +194,14 @@ def test_the_claims_first_author_is_not_told_the_default_authors_rules(tmp_path)
     assert "what a part-answer usually lacks" in default
     assert "what a part-answer usually lacks" not in claims and "teaching block" in claims
     assert "standards_kits_claims.md" not in held(default)
+    # the explanation rests on claims its checker reads: a round without them has none (rule 17)
+    assert "standards_concept.md" not in held(default) and "sealed_concept.md" not in default
+    # what supports an action, for whoever may write or mend a rubric (#939)
+    rule, older = "standards_rubric_claims.md", "serum and urine osmolality"
+    assert rule not in held(default) and older in default and older not in claims
+    for parts in ("all", "revise", "headers"):
+        assert rule in held(author(tmp_path, USUAL, parts))
+    assert rule in BRIEFS.mend_files({"cards": False})
 
 
 def test_the_questions_written_while_the_learner_waits_bring_no_kit_rules(tmp_path):
@@ -203,6 +224,27 @@ def test_a_pass_back_brings_no_design_file_and_says_where_they_are(tmp_path):
     assert "author_revise.md" in held(back) and "case_design.md" not in held(back)
     assert "read `case_design.md` first" in flat(back)
     assert "`Parts: headers`" in back and "`Parts: all`" not in back
+
+
+def test_a_round_that_came_back_item_by_item_brings_only_what_its_faults_call_for(tmp_path):
+    """#926: how to mend, how a claim is read and written, and the rules of those faults; the items first."""
+    text = mending(tmp_path, maintain.USUAL_FAULTS)
+    assert text.index("# What came back") < text.index("<!-- author_revise.md -->")
+    assert {"author_claims.md", "figure_form.md", "standards_region.md"} <= held(text)
+    for name in ("standards_kits.md", "standards_cards.md", "feedback_guide.md", "case_design.md"):
+        assert name not in held(text) and "`%s`" % name in text  # left out, and named
+    assert "`Parts: headers`:" not in text and "## Rule 1. Blinding" in text
+    assert len(text) < len(author(tmp_path, USUAL, "revise")) / 2.9
+
+
+def test_a_kind_of_fault_nobody_counted_keeps_its_rules(tmp_path):
+    folder = tmp_path / "n"
+    folder.mkdir()
+    maintain._came_back(str(folder), maintain.USUAL_FAULTS)
+    doc = json.loads((folder / "send_back.json").read_text(encoding="utf-8"))
+    del doc["kinds"]["undefined_term"]
+    (folder / "send_back.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert "### 6.3 Text for the learner" in author(folder, USUAL, "revise")
 
 
 def test_a_command_in_a_brief_points_at_the_engine(tmp_path):
@@ -246,6 +288,14 @@ def test_the_blind_solve_has_a_brief_of_its_own(tmp_path):
         % (tmp_path / "brief_checker_after.md")
         in helper["brief"]
     )
+
+
+def test_the_checker_is_told_of_the_explanation_only_where_it_is_a_part(tmp_path):
+    for part, there in (("case", False), ("concept", True)):
+        parts = [{"part": part, "steps": ["item (folder e) -> f"]}]
+        TURN.round_checker(parts, {"checker": None}, folder=str(tmp_path))
+        text = (tmp_path / "brief_checker.md").read_text(encoding="utf-8")
+        assert ("The part `concept`" in text) is there and ("sealed_concept.md" in text) is there
 
 
 def test_a_recheck_without_a_solve_is_one_brief(tmp_path):

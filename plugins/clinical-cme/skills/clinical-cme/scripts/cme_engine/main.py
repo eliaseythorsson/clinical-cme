@@ -14,6 +14,7 @@ import shutil
 import sys
 
 from . import (
+    advice,
     asides,
     backfill,
     bank_merge,
@@ -39,7 +40,9 @@ from . import (
     claims_used,
     claims_wanted,
     clock,
+    concept,
     constants,
+    demands,
     draft,
     evidence,
     feedback_text,
@@ -54,6 +57,7 @@ from . import (
     lint,
     listen,
     logs,
+    mending,
     misconceptions,
     network,
     old_gaps,
@@ -64,9 +68,12 @@ from . import (
     readings,
     record,
     round_commands,
+    round_items,
     round_text,
     rubric,
+    rulings,
     scheduling,
+    send_back,
     settings,
     signatures,
     spacing,
@@ -90,12 +97,12 @@ from .claims_search import cmd_claims_search, own_repositories
 from .claims_signing import claims_signing_status
 from .claims_wanted import cmd_claims_wanted
 from .clock import SENT_PARTS, cmd_sent, cmd_usage_note, read_times
+from .demands import cmd_keys
 from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
 from .guidelines import round_tag_results
 from .init import cmd_blueprint_export, cmd_init, cmd_validate
 from .layout import DECK_HOMES, STATE_PATH, deck_home
-from .lint import cmd_keys
 from .listen import cmd_listen_match
 from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc, cmd_review_files
 from .network import cmd_network
@@ -476,8 +483,8 @@ MODULES = (
     page,
     work,
     round_text,
-    keys,
     rubric,
+    keys,
     tables,
     store,
     websites,
@@ -488,6 +495,9 @@ MODULES = (
     card_readings,
     cards,
     lint,
+    mending,
+    rulings,
+    round_items,
     feedback_text,
     listen,
     evidence,
@@ -501,10 +511,14 @@ MODULES = (
     claims_index,
     claims_limits,
     claims_search,
+    advice,
     claims_checks,
+    asides,
+    concept,
     claims_used,
     claims_wanted,
     clock,
+    send_back,
     plan,
     prepared,
     claims_disputes,
@@ -513,8 +527,8 @@ MODULES = (
     settings,
     init,
     backfill,
-    asides,
     forms,
+    demands,
     draft,
     testing,
     round_commands,
@@ -637,7 +651,11 @@ def build_parser():
     s = command("turn", cmd_turn)
     s.add_argument("--label", choices=TURN_LABELS)
     s.add_argument("--sent", action="store_true")
-    s.add_argument("--piece", action="store_true")  # with --sent: one item's feedback ahead (#667)
+    # with --sent: one item's feedback ahead (#667); of the final feedback, which pieces (#928)
+    s.add_argument("--piece", nargs="?", const=True, default=False)
+    # the examiner's word, no text: a piece has nothing left to send, or text N in doubt is that piece
+    s.add_argument("--sure", nargs="?", const=True, default=False, type=int)
+    s.add_argument("--reply", type=int)  # with --sent: text N in doubt was a reply to the learner
     # with --sent: the message is `present`'s text, filed without being typed again (#714)
     s.add_argument("--printed", action="store_true")
     # with --label or --sent: from the app's own copy, nothing typed (#705)

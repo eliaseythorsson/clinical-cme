@@ -44,8 +44,6 @@ from .cards import (
 )
 from .claims import DISPUTES_JOB, claims_round, claims_secret
 from .claims_checks import (
-    ENGINE_FINDINGS,
-    ITEM_SEND_BACK,
     checks_bank_claims,
     checks_bank_points,
     checks_cited,
@@ -53,7 +51,9 @@ from .claims_checks import (
     checks_compose,
     checks_forms,
     checks_listed,
+    checks_mended,
     checks_new_claims,
+    checks_optional,
     checks_read_differently,
     checks_readings,
     checks_submission,
@@ -72,10 +72,18 @@ from .claims_format import (
     read_bank_file,
     read_readings_file,
 )
-from .claims_search import claims_found_ok
+from .claims_search import claims_found_ok, item_blueprints
 from .claims_signing import IN_USE_JOB, signs_claims
 from .claims_used import SIDE_KEY, claims_used, live_claims, side_searches
 from .clock import note_sent_back, prep_cost, read_times, stamp
+from .concept import (
+    CONCEPT_KEY,
+    concept_given,
+    concept_ready,
+    concept_take,
+    concepts_for_author,
+    concepts_to_keep,
+)
 from .constants import (
     CLAIMS_SEARCHES_FILE,
     CLAIMS_SUBMISSION_FILE,
@@ -98,14 +106,19 @@ from .guidelines import (
     round_tag_results,
     tag_not_read,
 )
-from .keys import check_key_headers
+from .keys import check_key_headers, optional_by_lack
 from .layout import PREPARED_PATH, claims_path, readings_path
 from .lint import (
     CLAIMS_DOUBT_FILE,
     CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
+    concept_expected,
+    concept_files,
+    concept_problems,
     folder_claim_statements,
+    lint_judged,
     lint_lines,
+    lint_once,
     lint_round,
     lint_summary,
     repeated_claims_problem,
@@ -115,7 +128,9 @@ from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .readings import forms_before, kept_readings, note_figure_forms
 from .record import dispute_fault, dispute_won
+from .round_items import clear_sent_back, hold, lift_hold
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
+from .send_back import write_sent_back
 from .signatures import signing_again, signing_settled
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
@@ -129,6 +144,7 @@ from .usage import (
     helpers_on,
     signed_only,
     speed_settings,
+    under_the_hood_this_round,
 )
 from .utilities import (
     CmeError,
@@ -146,6 +162,9 @@ from .utilities import (
 )
 from .websites import listed_entry, plugin_sites
 from .work import (
+    CHECKED_FILES,
+    CONCEPT_FILE,
+    CONCEPT_READY,
     ENGINE_FILES,
     EVIDENCE_FOR,
     KIT_FOR,
@@ -177,6 +196,23 @@ def pack(obj):
 
 def unpack(text):
     return json.loads(zlib.decompress(base64.b64decode(text)).decode("utf-8"))
+
+
+# An engine before #936 would read a round of this one wrong: an optional action (`do [optional]: …`) is to it an
+# element like any other, and costs a mark. It reads no version, but it takes a round without a `payload` for none:
+# it says that there is no prepared round, writes the next one live and leaves the file alone until its own save
+# or preparation replaces it, as it would any round that no longer fits the ledger. So the round stands under
+# PACKED, and `payload` is there and empty: by that name the older engine still knows the file for what it is, and
+# carries its `claims` on. This engine reads both forms.
+PREPARED_V, PACKED = 3, "packed"
+
+
+def prepared_payload(doc):
+    """The packed round of a prepared document, in this form or the one before; None for any other, an empty one, or
+    one of a later form, which this engine would read wrong in its turn."""
+    if not isinstance(doc, dict) or (isinstance(doc.get("v"), int) and doc["v"] > PREPARED_V):
+        return None
+    return doc.get(PACKED) or doc.get("payload") or None
 
 
 def cmd_prepare(args):
@@ -240,6 +276,9 @@ def cmd_prepare(args):
             }
     if claims_first(st):  # written claims first (spec #394): the brief and the lint follow it
         plan["claims_first"] = True
+    plan["under_the_hood"] = under_the_hood_this_round(st)  # its explanation, rule 17
+    if plan["under_the_hood"]:  # what was explained before, and what was missed (#931)
+        plan["concepts"] = concepts_for_author(work, info, st, plan, today, folder)
     plan["prepared"] = {"gen": content_gen(st), "made": iso(today), "session_id": st.get("next_id")}
     save_json(plan, out)
     if tags is not None:
@@ -320,20 +359,27 @@ def plan_for_prepared(st, plan_path):
     return plan
 
 
-def prepared_doc(st, plan, files, has, claims=None, own=None):
+def prepared_doc(st, plan, files, has, claims=None, own=None, concept=None):
     """The prepared round as it is kept in the store (data/prepared.json), packed. `claims`: the
     round's claims and readings written out (_write_claims_out's carry), packed beside it, for the
     learner's store and a later preparation of the same round id. `own`: this preparation's own
     claims and readings by part (_write_claims_out's), packed inside the round itself, so that
-    they go where its sealed files go and with nothing of another preparation (issue #498)."""
+    they go where its sealed files go and with nothing of another preparation (issue #498). `concept`: its
+    Under the hood explanation (concept_ready), packed beside them: no file of the round, so `has` is silent."""
+    # the author's list of concepts stays behind: the round has no use for it
+    plan = {k: v for k, v in plan.items() if k != "concepts"}
+    inner = {"plan": plan, "files": files, **({"claims": own} if own else {})}
+    if concept:
+        inner[CONCEPT_KEY] = concept
     doc = {
-        "v": 2,
+        "v": PREPARED_V,
         "gen": content_gen(st),
         "made": (plan.get("prepared") or {}).get("made"),
         "session_id": st.get("next_id"),
         "counts": plan.get("counts") or {},
         "has": has,
-        "payload": pack(dict({"plan": plan, "files": files}, **({"claims": own} if own else {}))),
+        "payload": "",
+        PACKED: pack(inner),
     }
     if claims:
         doc["claims"] = pack(claims)
@@ -658,6 +704,8 @@ def cmd_finish_prepare(args):
     mixed and a contradicted key to the author (`"revise": true`); a part with more than a third
     of its claims not verified, or a claim given up without another route tried, to its checker
     (`"recheck": [files]`). With --revised whatever is still found is accepted and listed under `warnings`.
+    A judgement call of the lint that the author's last `keys` showed on the same text is accepted
+    at once and sends nothing back (#924).
     Prints counts, file names and the names of keys, fields and kit sections only; what the lint
     found is written to <work>/next/lint.md, which only the author reads."""
     work, info = job(args)
@@ -682,6 +730,8 @@ def cmd_finish_prepare(args):
             "Nothing was stashed. Remove it, run the searches again (`claims-search --work %s "
             "--item N --find …`), then this command" % (CLAIMS_FOUND_FILE, folder, work)
         )
+    # what the revision changed outside the items that came back is as it was checked (#926)
+    put_back = hold(folder) if args.revised else 0
     # claims first (issue #404): the evidence files are written here, from the three checks' files
     keyed = {}
     checks = (
@@ -696,6 +746,7 @@ def cmd_finish_prepare(args):
             forms=forms_before(st, st.get("next_id")),
             kept=kept_readings(st),
             keyed=keyed,
+            blueprints=item_blueprints(st),
         )
         if plan.get("claims_first") is True and not args.no_evidence
         else None
@@ -704,16 +755,35 @@ def cmd_finish_prepare(args):
     _, key_problems = check_key_headers(
         [os.path.join(folder, n) for n in SEALED_FILES if n in files], plan
     )
+    explained = dict((checks or {}).get("explanation") or {})
+    known = folder_claim_statements(folder)
+    if args.revised and not _concept_holds(folder, files, plan, known, explained):
+        explained["kept"] = False  # the round is never stopped for it again: it goes without
     lint = lint_round(
-        files,
+        dict(files, **concept_files(folder)),
         plan,
         kits_required=True,
         candidates=not args.no_evidence,
-        claims=folder_claim_statements(folder),
+        claims=known,
         revised=args.revised,
+        spared=None
+        if args.revised and explained.get("kept") is False
+        else explained.get("broken", ()),
     )
-    _stop_on_incomplete(folder, key_problems, lint)
+    _stop_on_incomplete(folder, key_problems, lint, args.revised)
     lint["notes"] += repeated_claims_problem(folder, plan)  # never a stop: read again (#756)
+    lint["notes"] += optional_by_lack(files.get(n) for n in SEALED_FILES)
+    if checks is not None:
+        own = [text for name, text in files.items() if name not in EVIDENCE_FOR.values()]
+        own += [
+            e["was"] for s in SEALED_FILES for e in checks_mended(folder, s).values() if "was" in e
+        ]
+        # and what was taken out with an action made optional, and why it was (#940)
+        made = [x for s in SEALED_FILES for x in checks_optional(folder, s)]
+        own += [str(t) for x in made for t in (x.get("why"), *(x.get("blocks") or {}).values())]
+        lint_once(lint, EVIDENCE_FOR.values(), own)
+    # what the author saw at his last check and left alone sends nothing back (#924)
+    judged = [] if args.revised else lint_judged(folder, lint)
     out = {"ok": True}
     if args.no_evidence:
         # no checker was run (no helpers): the evidence is checked at the session, after the answers
@@ -739,15 +809,17 @@ def cmd_finish_prepare(args):
     # the engine whose lint the kits passed: `save` holds a round's cards to the form of the
     # engine that prepared them (kits_in_statement_form, ADR 0039)
     plan["prepared"] = dict(plan.get("prepared") or {}, engine=SKILL_VERSION)
-    results, tagged = _tag_check_counts(folder, plan, out)
+    results, tagged, moved_tags = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out, signed_only(st))
     recheck = _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks)
     note_sent_back(
         folder,
         _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded, checks),
-        # sentences the engine took out after the re-check (#423): nobody was asked again
-        checks["cut"] if checks is not None and args.revised else None,
+        # what the claims check mended or held back without the author, at either check (ADR 0051)
+        checks["settled"] if checks is not None else None,
+        accepted=None if args.revised else len(judged),
+        demands=(checks or {}).get("demands"),
     )
     cost = prep_cost(folder)
     if cost:  # carried into the usage of the round once it is played (#913)
@@ -757,6 +829,15 @@ def cmd_finish_prepare(args):
         warnings = warnings + _checks_warnings(args, checks)
     if (tagged or {}).get("named_twice"):
         warnings = warnings + [named_twice_line(tagged["named_twice"])]
+    warnings = warnings + [
+        "accepted as the author left it: %s" % line for line in lint_lines({"review": judged})
+    ]
+    if checks is not None and out["revise"]:  # which items, for the author alone (#926)
+        write_sent_back(folder, plan, checks, lint["review"], LINT_KINDS, moved_tags)
+    elif not args.revised:
+        clear_sent_back(folder)
+    if put_back:
+        warnings = warnings + [PUT_BACK % put_back]
     if warnings:
         out["warnings"] = warnings
     if out["revise"] or recheck:
@@ -769,7 +850,28 @@ def cmd_finish_prepare(args):
         )
         print(json.dumps(out, ensure_ascii=False))
         return
-    _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed)
+    concept = concept_ready(folder) if explained.get("kept") else None
+    if concept_expected(plan):  # that there is one, and nothing of it (rule 17)
+        out["under_the_hood"] = bool(concept)
+        if not concept:
+            out.setdefault("warnings", []).append(NO_CONCEPT % CONCEPT_WHY[checks is not None])
+    _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed, concept)
+
+
+NO_CONCEPT = "the round goes without its Under the hood explanation: %s"
+CONCEPT_WHY = {
+    False: "no checker has read it",
+    True: "what its check found was not settled in the one revision",
+}
+
+
+def _concept_holds(folder, files, plan, known, explained):
+    """After the one revision: is there an explanation that the lint finds nothing wrong with?"""
+    if not explained.get("kept"):
+        return False
+    texts = dict(files, **concept_files(folder))
+    found = concept_problems(texts, plan, known, spared=explained["broken"])
+    return not any(p.startswith(CONCEPT_FILE) for p in found)
 
 
 # ---- cmd_finish_prepare's steps
@@ -780,12 +882,19 @@ def cmd_finish_prepare(args):
 STOP_HEADERS = "the key headers are not complete"
 STOP_KITS = "the kits are not complete"
 STOP_EVIDENCE = "the evidence check is not complete"
+PUT_BACK = (
+    "%d item(s), claim(s) or file(s) were changed in the revision where nothing came back: put back as they "
+    "were"
+)
 
 
-def _stop_on_incomplete(folder, key_problems, lint):
-    """Stop, with nothing stashed, on key headers or kits that are not complete."""
+def _stop_on_incomplete(folder, key_problems, lint, revised=False):
+    """Stop, with nothing stashed, on key headers or kits that are not complete. After the revision the author
+    may then have to change any item, and each that he changes is checked again (round_items.py)."""
     if not (key_problems or lint["blocking"]):
         return
+    if revised:
+        lift_hold(folder)
     note_sent_back(folder, {"key_header": len(key_problems), "kit": len(lint["blocking"])})
     stops = []
     if key_problems:
@@ -862,10 +971,13 @@ def _checks_counts(checks, files, out):
                 "bank_claims": checks["bank_claims"],
                 "findings": checks["findings"],
                 "keys_not_signed": checks["keys_not_signed"],
+                "narrowed": checks["narrowed"],
                 "cut": checks["cut"],
             },
         }
     )
+    if checks["made_optional"]:  # actions of the rubrics that were not to stand (#939, #940)
+        out["checks"]["made_optional"] = checks["made_optional"]
     if checks.get("unknown_kinds"):  # #584 review: never a silent drop
         out["checks"]["unknown_kinds"] = checks["unknown_kinds"]
     return total, {}
@@ -881,10 +993,17 @@ def _checks_warnings(args, checks):
             "marked for the examiner as expert opinion, not yet signed; their cards are not "
             "released" % checks["keys_not_signed"]
         )
-    if checks["cut"]:
+    if checks["narrowed"] or checks["cut"]:
         out.append(
-            "accepted after one revision: %d teaching sentence(s) still beyond their claims at "
-            "the re-check, taken out of the kits" % checks["cut"]
+            "settled without the author: %d teaching sentence(s) narrowed to their claims, %d "
+            "teaching sentence(s) taken out of the kits; the draft tells the examiner which, to read "
+            "each block again" % (checks["narrowed"], checks["cut"])
+        )
+    if checks["made_optional"]:
+        out.append(
+            "%d action(s) of the rubrics made optional, as the check did not bear out that they should be done in "
+            "that patient: they cost no mark, and their teaching is out of the kits "
+            "(references/standards_rubric_claims.md)" % checks["made_optional"]
         )
     unknown = checks.get("unknown_kinds") or {}
     if unknown:
@@ -893,9 +1012,7 @@ def _checks_warnings(args, checks):
             "the examiner, never sent back; item_check.md lists the kinds"
             % (sum(unknown.values()), ", ".join(sorted(unknown)))
         )
-    shown = sum(n for k, n in checks["findings"].items() if k != "teach_only_key")
-    shown += checks["claims"]["changed"] + checks["claims"]["overstated"]
-    shown += checks["claims"]["not verified"]
+    shown = checks["shown"]
     if shown and (args.revised or not checks["send_back"]):
         out.append(
             "%s%d finding(s) of the claims check, the item check and the solver: shown to the "
@@ -913,12 +1030,18 @@ def _checks_warnings(args, checks):
 def _tag_check_counts(folder, plan, out):
     """The guideline tags checked with the round (issue #90): counted now, filed when the round is
     stashed; a review sweep (review_checks_<n>.md) is never waited for: `tag-checks --results`
-    files it afterwards. Returns (the results by tag, their counts or None), the counts also in
-    `out`."""
+    files it afterwards. Returns (the results by tag, their counts or None, the items' tags no longer in
+    force: {tag: its result, None when named twice}), the counts also in `out`."""
     asked = plan.get("tag_checks") or {}
-    results, tagged = {}, None
+    results, tagged, moved = {}, None, {}
     if asked.get("lists"):
         results, bad, missing, twice = read_tag_results_twice(round_tag_results(folder, asked))
+        # an item's tag named twice is not known to be current: back once, as a change (#629)
+        moved = {
+            t: results.get(t)
+            for t in asked.get("items") or []
+            if t in twice or (results.get(t) or {}).get("status") in ("changed", "superseded")
+        }
         filed = [downgrade_not_read(r)[0] for r in results.values()]  # as they are filed (#639)
         tagged = {
             "asked": asked.get("count") or 0,
@@ -927,12 +1050,7 @@ def _tag_check_counts(folder, plan, out):
             "by_status": {s: sum(1 for r in filed if r["status"] == s) for s in GUIDELINE_STATUSES},
             # `current` lines filed `uncertain`: no page read (#579), as `tag-checks --results`
             "not_read": sorted(t for t, r in results.items() if tag_not_read(r)),
-            # an item's tag named twice is not known to be current: back once, as a change (#629)
-            "items_changed": sum(
-                1
-                for t in asked.get("items") or []
-                if t in twice or (results.get(t) or {}).get("status") in ("changed", "superseded")
-            ),
+            "items_changed": len(moved),
         }
         if twice:  # not filed, so due again at the next preparation (#629)
             tagged["named_twice"] = twice
@@ -945,7 +1063,7 @@ def _tag_check_counts(folder, plan, out):
                 )
             )
         out["tag_checks"] = tagged
-    return results, tagged
+    return results, tagged, moved
 
 
 def _card_checks(files, plan, out, signed_only=False):
@@ -969,8 +1087,8 @@ def _card_checks(files, plan, out, signed_only=False):
 def _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks=None):
     """What goes back once, with the lint's summary (its details written to lint.md): to the
     author (`out["revise"]`), and to the checkers (the evidence files whose checker runs again,
-    returned and, when checkers ran, in `out["recheck"]`). Claims first (`checks`): a claim changed
-    or overstated on its page, or a finding that sends back goes to the author once; nothing goes back to a checker."""
+    returned and, when checkers ran, in `out["recheck"]`). Claims first (`checks`): what mending.py
+    says is the author's goes to him once; nothing goes back to a checker."""
     recard = [name for name, counts in carded.items() if cards_need_recheck(counts)]
     # the figures under the Figures sections' finding lines are the checker's (ADR 0016): one retry, then
     # whatever is still found is a warning; the finding lines themselves (the author's) only warn
@@ -999,7 +1117,14 @@ def _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks=N
     return recheck
 
 
-LINT_KINDS = {3: "unit", 5: "abbreviation", 6: "time_anchor", 13: "known_fact"}
+# by rule, or by its check where a rule has two
+LINT_KINDS = {
+    3: "unit",
+    5: "abbreviation",
+    6: "time_anchor",
+    13: "known_fact",
+    "judgement": "judgement_card",
+}
 
 
 def _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded, checks):
@@ -1013,19 +1138,15 @@ def _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded
 
     if out["revise"]:
         for r in lint["review"]:
-            kind = LINT_KINDS.get(r["rule"])  # rule 8 never sends back
-            add("judgement_card" if r.get("check") == "judgement" else kind, bool(kind))
+            add(
+                LINT_KINDS.get(r.get("check") or r["rule"]), r["rule"] in LINT_KINDS
+            )  # never rule 8
         add("guideline_tag", (tagged or {}).get("items_changed"))
         if checks is None:  # claims first, a key is contradicted by a changed claim, counted below
             add("key_contradicted", total)
         else:
-            add("claim_changed", len(checks["back"]["changed"]))
-            add("claim_overstated", len(checks["back"]["overstated"]))
-            add("claim_clash", checks["claim_clash"])
-            add("claim_unread", checks["claim_unread"])
-            for kind, n in checks["findings"].items():
-                if kind in ITEM_SEND_BACK or kind in ENGINE_FINDINGS:
-                    add(kind, n)
+            for kind, n in checks["back"].items():
+                add(kind, n)
     for name in recheck:
         if name in flagged:
             add("claim_not_verified", claims_to_recheck(checked[name]))
@@ -1080,9 +1201,8 @@ def _send_back_steps(out, recheck, flagged, claims_first=False):
     """What to do before the command is run again with --revised."""
     if claims_first:  # issue #404: the evidence files hold the three checks' findings
         return [
-            "start the author once more with Parts `revise` on this folder (it reads the evidence "
-            "files written from the claims check, the item check and the solver, the tag results "
-            "and lint.md there) and wait for it"
+            "start the author once more with Parts `revise` on this folder (it reads there which items "
+            "came back and for what, send_back.md, and mends those alone) and wait for it"
         ]
     steps = []
     if recheck:
@@ -1101,9 +1221,9 @@ def _send_back_steps(out, recheck, flagged, claims_first=False):
     return steps
 
 
-def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed):
+def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed, concept):
     """File the tag results with the round and stash it as data/prepared.json, through the
-    publish set."""
+    publish set. `concept`: its Under the hood explanation (concept_ready), or None."""
     doc = None
     if results:
         doc, how = load_guidelines(work, info, st)
@@ -1184,13 +1304,16 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             )
         # nothing is submitted here (issue #498): the round is sealed until it is answered, so its
         # own claims travel inside it and `save` writes the submission (round_submission)
-        publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has, carry, own))
+        packed = prepared_doc(st, plan, files, has, carry, own, concept)
+        publish_json(work, PREPARED_PATH, packed)
         out.update({"gen": content_gen(st), "has": has, "stashed": True})
         return out
 
     # the guideline records filed with the round: a write that cannot alter it (the claims
     # secret, made now, likewise)
     moved = deck_suspensions(st) != listed  # a deleted card too, which the counts leave out
+    # the concepts given since, into the store's file of them (#931)
+    had = concepts_to_keep(work, info, st, today_from(args)) if concept_expected(plan) else []
     taken = take_network(work, info, st, today_from(args), "prepare")  # the fetches (#670)
     commit(
         work,
@@ -1209,8 +1332,10 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         and not twice
         and not noted
         and not banked
+        and not had
         else NEUTRAL,
         guidelines=doc,
+        files=had,
         then=stashed,
     )
 
@@ -1319,7 +1444,7 @@ def _write_claims_out(work, info, st, today, keyed=None):
     out["readings"] = read
     own = {"v": 1, "parts": {}}
     bank = checks_bank_claims(folder)
-    for sealed in SEALED_FILES:
+    for sealed in CHECKED_FILES:
         part = {
             "claims": [c for c in claims if c["id"] in of_claims.get(sealed, ())],
             "readings": [r for r in readings if r["claim"] in of_readings.get(sealed, ())],
@@ -1421,12 +1546,13 @@ def round_claims(work):
 
 
 def drop_round_claims(work):
-    """A round begins: nothing of an earlier round's claims or submission stays in the folder."""
+    """A round begins: nothing of an earlier round's claims, submission or explanation stays in the folder."""
     for name in (
         ROUND_CLAIMS_FILE,
         CLAIMS_SUBMISSION_FILE,
         LIVE_FINDINGS_FILE,
         CLAIMS_SEARCHES_FILE,
+        CONCEPT_READY,
     ):
         path = os.path.join(work, name)
         if os.path.isfile(path):
@@ -1465,9 +1591,11 @@ def round_submission(work, st, rnd, created, warnings=None):
     if not parts:
         return None
     graded = _graded_parts(rnd)
+    if concept_given(work, st, rnd):  # the explanation's claims go with it
+        graded.add(CONCEPT_FILE)
     claims, readings, words = [], [], {}
     left_out = {"parts": 0, "claims": 0, "readings": 0}
-    for sealed in SEALED_FILES:  # a part not in the record keeps its lines sealed
+    for sealed in CHECKED_FILES:  # a part not in the record keeps its lines sealed
         part = parts.get(sealed) if sealed in graded else None
         if part is not None and not isinstance(part, dict):
             left_out["parts"] += 1
@@ -1778,8 +1906,7 @@ def prepared_fits(path, st, today):
         return False
     made = parse_date(doc.get("made")) if isinstance(doc, dict) else None
     return bool(
-        isinstance(doc, dict)
-        and doc.get("payload")
+        prepared_payload(doc)
         and doc.get("gen") == content_gen(st)
         and doc.get("session_id") == st.get("next_id")
         and doc.get("counts") == plan_counts(st)
@@ -1805,7 +1932,7 @@ def take_prepared(args, st, today, path, work, plan_path):
             doc = json.load(fh)
     except (ValueError, OSError):
         return no("unreadable")
-    if not isinstance(doc, dict) or not doc.get("payload"):
+    if not prepared_payload(doc):
         return no("no prepared round")
     if plan_options_given(args):
         return no("one-off options were given for this round")
@@ -1817,7 +1944,7 @@ def take_prepared(args, st, today, path, work, plan_path):
     if not made or (today - made).days > PREPARED_MAX_AGE_DAYS or made > today:
         return no("too old")
     try:
-        inner = unpack(doc["payload"])
+        inner = unpack(prepared_payload(doc))
         plan = inner["plan"]
         files = inner.get("files") or {"sealed_questions.md": inner["sealed"]}
     except Exception:
@@ -1847,12 +1974,13 @@ def take_prepared(args, st, today, path, work, plan_path):
     plan.update(show_coding=st["config"]["show_coding"], **speed_settings(st))
     plan["prepared"] = dict(plan.get("prepared") or {}, used=True)
     plan["prepared"].pop("claims", None)
+    key = hashlib.sha256(prepared_payload(doc).encode("utf-8")).hexdigest()
+    concept_take(work, plan, inner.get(CONCEPT_KEY), key)
     own = inner.get("claims")
     if isinstance(own, dict) and own.get("v") == 1 and isinstance(own.get("parts"), dict):
         # the round's own claims come with it (issue #498), tied to this plan by the key of the
         # prepared round they were packed in; nothing of them is printed, and nobody opens the
         # file before `save` writes the submission from it
-        key = hashlib.sha256(doc["payload"].encode("utf-8")).hexdigest()
         plan["prepared"]["claims"] = key
         save_json(dict(own, key=key), os.path.join(work, ROUND_CLAIMS_FILE))
     save_json(plan, plan_path)

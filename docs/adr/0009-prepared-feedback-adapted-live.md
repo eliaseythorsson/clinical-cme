@@ -108,3 +108,27 @@ patient (#936 describes a round where marks were lost for a test that nothing ca
   Under the hood note that the examiner changed is left out of the page's list, since the page would show the
   prepared text. Blocks, steps, reading notes and gaps are only pointed out: they are
   found by name, and another use of the same thing may be right.
+
+## Amendment (2027-01-01, #936, #939)
+
+Of a round written claims first the author says in the rubric what supports each action for this patient and
+what goes wrong without it (rule 9, `standards_rubric_claims.md`); what lacks either is optional. Rule 1
+takes from that what was written:
+
+- Of an action the form opens with what it asks for and, after `author:`, with what goes wrong when it is left
+  out, for the examiner to keep or to change. Of any other line he is asked when he marks it down: filled in as
+  reasoning by a rule on words, one action in six would have cost a mark with no word on what it had changed. The
+  claims are not shown there. **Whether leaving it out would have
+  changed something for this patient is never filled in**, whatever the bank holds: that would make the statement
+  a thing to pass over in every new round, and about one demand in four that a claim limits is found by no
+  search, so that nothing found says nothing.
+- An **optional** element is marked hit or `not done`. Not done, it is no miss and has no line among the steps;
+  done, it has one. Either way it stands on the list of what not to advise, a block that names it gets a check
+  line, and a card that tells the learner to do it is held back, as for what was set aside. It counts in no
+  score, and the draft says so where the main decision was missed.
+- A rubric written before this has none of it and is read as before, line by line: the form of an action
+  (`do [qc1]: …`) is one that no older rubric holds.
+- An action whose support does not stand at the checks is made optional by the engine, without a second
+  pass, and is said to have support that could not be confirmed, not to have none. A claim that the bank holds in
+  force and whose page was only out of reach stands. An item's main decision is never made optional: its support
+  is held as the key's own claims are.

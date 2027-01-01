@@ -171,22 +171,19 @@ def basis_ledger(**config):
     return st
 
 
-def test_under_the_hood_off_plans_no_note():
-    st = basis_ledger(under_the_hood=False)
-    seeds = range(40)
-    plans = [cme.plan_round(copy.deepcopy(st), {"seed": s}, BASIS_DAY) for s in seeds]
-    assert all(p["under_the_hood"] is False for p in plans)
-    on = [cme.plan_round(copy.deepcopy(basis_ledger()), {"seed": s}, BASIS_DAY) for s in seeds]
-    assert any(p["under_the_hood"] is True for p in on)
-    # a basis question drawn with the notes off: no note even if the author skips it
-    drawn = next(p for p in plans if p["basis_question"])
-    assert drawn["basis_question"]["note_if_skipped"] is False
-    assert "even if you skip" in drawn["basis_question"]["how"]
+def test_under_the_hood_off_prepares_no_explanation():
+    """`prepare` puts the answer in the plan (test_concept_explanation.py)."""
+    assert cme.under_the_hood_this_round(basis_ledger(claims_first=True)) is True
+    assert cme.under_the_hood_this_round(basis_ledger(claims_first=True, usage="economy")) is True
+    off = basis_ledger(claims_first=True, under_the_hood=False)
+    assert cme.under_the_hood_this_round(off) is False
+    # a round prepared while there were notes (#930): a basis question drawn with the notes off had none
+    # even if the author skipped it
     skip = "## Basis question\n- none: no item turns on a mechanism\n"
-    assert cme.under_the_hood_expected(drawn, skip) is False
-    with_notes = next(p for p in on if p["basis_question"])
-    assert "note_if_skipped" not in with_notes["basis_question"]
-    assert cme.under_the_hood_expected(with_notes, skip) is True
+    older = {"under_the_hood": False, "basis_question": {"why": "chance"}}
+    assert cme.under_the_hood_expected(older, skip) is True
+    older["basis_question"]["note_if_skipped"] = False
+    assert cme.under_the_hood_expected(older, skip) is False
 
 
 def test_basis_questions_off_draws_none_and_what_is_owed_waits():
@@ -198,7 +195,7 @@ def test_basis_questions_off_draws_none_and_what_is_owed_waits():
     owing = with_sessions(st, CHANCE_SKIPPED)
     assert cme.basis_owed(owing) == 1
     plan = cme.plan_round(copy.deepcopy(owing), {"seed": 1}, BASIS_DAY)
-    assert plan["basis_question"] is None and plan["under_the_hood"] is True
+    assert plan["basis_question"] is None
     assert not any(it.get("basis_candidate") for it in plan["items"])
     owing["config"]["basis_questions"] = True  # back on: the make-up comes first
     assert cme.plan_round(owing, {"seed": 1}, BASIS_DAY)["basis_question"]["why"] == "make_up"

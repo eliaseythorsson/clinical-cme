@@ -41,6 +41,8 @@ def readings_path(sid):
 
 GUIDELINES_PATH = "data/guidelines.json"
 GUIDELINES_KIND = "guideline_checks"
+CONCEPTS_PATH = "data/concepts.json"  # what the rounds have explained, one row a round (concept.py)
+CONCEPTS_KIND = "concepts_given"
 STORE_DIRS = ("data/sessions/", "data/reviews/", "data/testing/")
 BLUEPRINT_PATH = "data/blueprint.json"  # the blueprint as the page shows it; no job reads it
 # the page's own folders in a page or folder store: never searched for a store document

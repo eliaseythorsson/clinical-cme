@@ -1,10 +1,8 @@
 # The grading form
 
 What the examiner fills in after grading (`round.json`, §2) and the round record `save` writes.
-The reflection form and applying a round again are in `reflection_form.md` (§3, §3.1). Read
-when the form `cme.py` printed is unclear. Section numbers are those of the old single
-`state_schema.md` (now an index of these files), kept so that pointers stay stable; a § without a
-file name is a section of this file.
+The reflection form and applying a round again are in `reflection_form.md` (§3, §3.1). A § without
+a file name is a section of this file.
 
 ## 2. The grading form (`round.json`) and the round record
 
@@ -22,7 +20,8 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
   {"key": "Q2", "type": "focused", "topic": "HEME-04", "label": "Anticoagulation reversal", "aspect": "management",
    "given": {"depth": {"level": 2, "name": "studies", "in_a_row": 1}},
    "rubric": [{"id": "Q2.1", "element": "the decision: …", "step": "…", "limits": [{"id": "…", "on": "…", "near": "…", "claim": "…", "source_line": "…"}],
-               "mark": null, "quote": "", "note": "", "cause": null, "asks": null, "changes": null, "without": "", "aside": ""}],
+               "mark": null, "quote": "", "note": "", "cause": null, "asks": null, "changes": null, "without": "", "aside": ""},
+              {"id": "Q2.2", "element": "…", "step": "…", "optional": true, "mark": null, "quote": "", "note": ""}],
    "mastery": null, "confidence": null,
    "coding": {"art": {"DG": null, "PR": null, "DDX": null, "TEST": null, "META": null, "MGMT": null}, "errors": []}}],
  "gaps": [], "resolved": [], "key_learning": [], "grade_changes": [], "errata": [], "reading": [], "listening": [],
@@ -38,11 +37,12 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
 - The rubric is the author's rubric block (`standards.md` rule 9), one element per line, `id`
   numbered down the block as the kit's prepared blocks are (rule 8), each to be marked `hit`,
   `partial` or `missed` with the learner's words in `quote` and a miss's `cause` (as a wrong
-  MCQ's, `coding_cause.md`), **before** the draft (`grading.md` §2.1): `draft` refuses while a
+  MCQ's, `coding_cause.md`), an `optional` one (perhaps `wrong` here) `hit` or `not done`, **before** the draft (`grading.md` §2.1):
+  `draft` refuses while a
   mark, a cause, what a mark down has to say (`asks`, `changes`) or an MCQ's `correct` is blank, and
   `answer` prints, under `form`, the `draft` part to give it. A key without a block (a round written before rubric
   blocks) gets an empty list and `answer` names it under `rubric_missing`: mark the rubric the
-  key or the kit holds, as before.
+  key or the kit holds.
 - `save` stops, recording nothing, while a `mastery`, an MCQ's `correct` or the drill's
   `result` is still blank. A blank `confidence` means the learner gave none; ART and IDEA
   scores left blank are dropped (a focused question scores only the domains it tested; the

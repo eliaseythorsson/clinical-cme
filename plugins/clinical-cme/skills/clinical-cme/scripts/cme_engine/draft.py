@@ -14,7 +14,7 @@ from .claims_checks import CHECKS_HEADER, EXPERT_MARK, checks_experts, checks_fl
 from .clock import answer_blocks, read_times, stamp, stamp_time
 from .constants import CAUSES
 from .forms import FORM_GIVEN
-from .keys import RUBRIC_MARKS, RUBRIC_STEP_MAX_WORDS, key_headers
+from .keys import RUBRIC_STEP_MAX_WORDS, key_headers
 from .lint import (
     ABBREVIATION_RE,
     BLOCK_DEEPER,
@@ -38,10 +38,16 @@ from .lint import (
 from .prepared import EVIDENCE_BLOCK_RE, STATUS_RE, contradicted_keys
 from .round_text import key_id
 from .rubric import (
+    MAIN_MISSED_MAX,
+    UNCONFIRMED_WHY,
+    credit_lifts,
     element_costs,
+    element_marked,
     element_part_aside,
     elements_aside,
     elements_counted,
+    elements_shown,
+    is_optional,
     unsaid,
 )
 from .utilities import CmeError, die, load_json, read_text
@@ -85,7 +91,38 @@ DRAFT_PARTS = ("questions", "case", "all")
 MARK_SIGNS = {"hit": "\u2713", "partial": "\u25d0", "missed": "\u2717"}
 BLOCKS_LINE_RE = re.compile(r"^[ \t>*_`-]*Blocks[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
 BLOCK_REF_RE = re.compile(r"\b(Q[1-9][0-9]?|case)(?:\.(\d+))?[ \t]+([a-z]+)\b", re.I)
-LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat)\b|\[live:", re.I)
+LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat|piece)\b|\[live:", re.I)
+
+# The final message in pieces (#928, #929): its draft is written whole, with every mark and cause in, so its
+# words, its order and its `repeat` lines are those of one message. A `piece` line only says where it
+# is cut to be sent as it is written (`turn --sent --piece`); the log's copy is the pieces joined.
+PIECE_RE = re.compile(r"^<!-- piece: (.+) -->\n", re.M)
+PIECE_CASE = "case-steps"  # the names `--piece` takes; a question's is its key id
+PIECE_POINTS = "case-points"
+PIECE_CLOSING = "closing"
+
+
+def piece_line(name):
+    return "<!-- piece: %s -->" % name
+
+
+def final_pieces(work):
+    """[(name, its text)] of the final draft as it is cut (PIECE_RE), in order; [] when none is
+    written or it goes out as one message. What stands above the first line (the glossary line)
+    goes with the first."""
+    path = in_work(work, DRAFT_FILES["final"])
+    cut = PIECE_RE.split(read_text(path)) if path else [""]
+    return list(zip(cut[1::2], cut[2::2]))
+
+
+def case_points(work):
+    """{the number a step of the case sends to: the elements its point is about} as the final draft
+    numbers them now."""
+    points = dict(final_pieces(work)).get(PIECE_POINTS) or ""
+    return {
+        n: re.findall(r"case\.\d+", said)
+        for n, said in re.findall(r"^\[live: point (\S+) of case \(([^)]*)\)", points, re.M)
+    }
 
 
 def live(what):
@@ -228,10 +265,11 @@ def answer_steps(typ, rubric, points, named=None):
     """The answer step by step, as the learner sees it every time (issue #749): each element's
     mark and its step, a miss with the number of the point that teaches it (`points`: {element
     number: point number}), a slip with its one line. The element itself, and the learner's words
-    that earned the mark, stay in the grading form. One set aside has no line (#938), and a step that
-    names what was (`named`: {element number: that}) is written anew without it."""
+    that earned the mark, stay in the grading form. One set aside has no line (#938), nor an optional one that
+    the learner did not do (#939), and a step that names what was set aside (`named`: {element number: that}) is
+    written anew without it."""
     lines, stage = [STEPS_TITLE.get(typ, STEPS_TITLE["focused"])], None
-    for n, e in elements_counted(rubric):
+    for n, e in elements_shown(rubric):
         if e.get("stage") and e["stage"] != stage:
             stage = e["stage"]
             lines.append("Stage %d" % stage)
@@ -266,6 +304,12 @@ VERDICT_LIVE = (
     "what was right in one sentence, and what cost marks, named by its point's number and not "
     "explained; only where the answer calls for it, credit for anything defensible outside the "
     "key, and where the evidence differs from the key, the corrected key"
+)
+
+# credit for what no source asks for (#939) does not make up for the decision the item is on
+CREDIT_LIVE = (
+    "the main decision was missed: what the learner did beyond it is credited in words, and lifts the score "
+    "over %d by nothing" % MAIN_MISSED_MAX
 )
 
 # claims first (issue #452): a teaching block in place of finished text for every mark; the
@@ -430,6 +474,7 @@ def draft_item(it, blocks, flags, used, claims_first=False, cites=None, carried=
         groups = teaching_points(it, cites if claims_first else None)
         points = {n: i for i, g in enumerate(groups, 1) for n in g}
         out.append(live(VERDICT_LIVE))
+        out += [live(CREDIT_LIVE)] if credit_lifts(it) else []
         answer = EXPERT_LINE_RE.sub("", blocks.get(block_id(kid, None, "model")) or "")
         if len(answer.split()) > MODEL_ANSWER_WORDS:
             out.append(live(MODEL_LONG_LIVE % ("final diagnosis" if typ == "case" else "decision")))
@@ -441,6 +486,8 @@ def draft_item(it, blocks, flags, used, claims_first=False, cites=None, carried=
             out.append(live(ALL_ASIDE_LIVE % kid))
         if not rubric:
             out.append(live("no rubric block in the key: mark the elements the key holds"))
+        if typ == "case":
+            out.append(piece_line(PIECE_POINTS))
         if typ == "focused":
             put("decisive")
         if groups:
@@ -517,8 +564,8 @@ def draft_figure_notes(work, aside=()):
 
 
 def hood_block_of(work, has_case, plan, answered, blocks=None):
-    """The id of the round's Under the hood block, from the kit of its last part (rule 8), or None
-    when there is none (skipped, the plan asks for none, or a round prepared before the note).
+    """The id of the Under the hood note of a round prepared before the explanations (#930), from the kit of its
+    last part, or None when there is none: no round written since has one, and its explanation is in no draft.
     Only the final message carries it, so it is never read before the round's last answers are
     in; and only for an item the learner answered (`answered`, key ids of the grading form): a
     round stopped before its case gives nothing away of the case set aside."""
@@ -553,24 +600,31 @@ CONTRADICTED_LINE = (
     "recall, rule 15, counts here too: its key stands): read its Notes, grade against the "
     "guidance, and correct a contradicted key and its blocks -->"
 )
-# what the examiner set aside while marking (#938): the list that opens the draft, one comment line
-# each, and the line above a block that still names it; never sent, as no comment line is
+# what the examiner set aside while marking (#938) and what is optional (#939): the list that opens the
+# draft, one comment line each, and the line above a block that still names it; never sent, as no comment
+# line is
 NOT_ADVISED_LINE = (
     "<!-- check: not to advise: the actions below were set aside, as leaving them out would have changed "
-    "nothing for that patient. No part of this message asks for one there, now, before discharge or at "
-    "follow-up, or counts it as missed -->"
+    "nothing for that patient, or are optional, as no confirmed source asks for them there, or wrong there. No part "
+    "of this message asks for one there, now, before discharge or at follow-up, or counts it as missed -->"
 )
 ASIDE_LINE = "<!-- check: set aside: %s -->"
+OPTIONAL_LINE = "<!-- check: optional: %s -->"
+OPTIONAL_DONE = "done: credit it, and ask nobody for it"
+OPTIONAL_LEFT = "not done: costs nothing"
+# one that the round's checker found wrong for this patient (#940): an optional one that earns nothing
+WRONG_HERE_LINE = "<!-- check: wrong for this patient: %s -->"
+WRONG_DONE = "done: no credit, and say in a line why not here"
 ASIDE_UNKNOWN = "; no prepared text could be searched for it: read each block of the item for it"
 ASIDE_BLOCK_START = "<!-- check: this text names something in what was set aside"
 ASIDE_BLOCK_LINE = ASIDE_BLOCK_START + (
-    " (%s). Take out what asks for that, now or later, or leave the text out; another use of the same "
-    "thing stays -->"
+    " or is optional (%s). Take out what asks for that, now or later, or leave the text out; another use of "
+    "the same thing stays -->"
 )
 STEPS_NAMED = "steps_named"  # in the draft's own copy of an item: {element: what its step names}
 STEP_WITHOUT_LIVE = (
-    "this step as an action, in at most %d words, without what was set aside (%s), if it asks for "
-    'that; another use of the same thing stays: "%s"'
+    "this step as an action, in at most %d words, without what was set aside or is optional (%s), if it asks "
+    'for that; another use of the same thing stays: "%s"'
 )
 ALL_ASIDE_LIVE = (
     "every element of %s was set aside, so it asked for nothing that counts: say so in one line, "
@@ -623,9 +677,11 @@ def _draft_context(work, part):
 
 
 def _name_asides(work, rnd, items, blocks, flags):
-    """What the examiner set aside in the round so far (#938), as Asides. Where the prepared text of the
-    same item still names it, a block gets a `check` line in `flags`, as one of a corrected key does, and
-    a step of `items` is to be written anew (its STEPS_NAMED). Another item's text is on another patient."""
+    """What the examiner set aside in the round so far (#938), and what is optional (#939), as Asides. Where
+    the prepared text of the same item still names it, a block gets a `check` line in `flags`, as one of a
+    corrected key does, and a step of `items` is to be written anew (its STEPS_NAMED): not for an optional
+    action, which was a line of its own when the steps were written. Another item's text is on another
+    patient."""
     graded = _draft_items(work, rnd, "all")
     try:
         st = current_ledger(work, work_info(work))[0]
@@ -645,6 +701,7 @@ def _name_asides(work, rnd, items, blocks, flags):
         for n, e in elements_counted(it.get("rubric")):
             part = element_part_aside(e)
             named = asides.named(it["key"], e.get("step") or e.get("element"))
+            named = [a for a in named if not a.get("optional")]
             if part or named:
                 steps[n] = '"%s"' % part[0] if part else quoted(named)
         for mine in items:
@@ -654,20 +711,21 @@ def _name_asides(work, rnd, items, blocks, flags):
 
 
 def _not_advised(asides):
-    """The list for the examiner that opens a draft: what was set aside, not to be advised (#938)."""
-    if not asides:
-        return []
-    clean = [
-        "%s: %s (%s)%s"
-        % (
-            a["id"],
-            a["what"],
-            a["why"] or "nothing would have changed",
-            "" if a["known"] else ASIDE_UNKNOWN,
-        )
-        for a in asides
-    ]
-    return [NOT_ADVISED_LINE] + [ASIDE_LINE % re.sub(r"-{2,}>?", "\u2013", x) for x in clean]
+    """The list for the examiner that opens a draft: what was set aside (#938) and what is optional (#939),
+    not to be advised."""
+    out = [NOT_ADVISED_LINE] if asides else []
+    for a in asides:
+        why = a["why"] or "nothing would have changed"
+        line = ASIDE_LINE
+        if a.get("wrong"):
+            line = WRONG_HERE_LINE
+            why = "%s; %s" % (why, WRONG_DONE if a["done"] else OPTIONAL_LEFT)
+        elif a.get("optional"):
+            fell = "; its support could not be confirmed" if a["why"] == UNCONFIRMED_WHY else ""
+            line, why = OPTIONAL_LINE, (OPTIONAL_DONE if a["done"] else OPTIONAL_LEFT) + fell
+        said = "%s: %s (%s)%s" % (a["id"], a["what"], why, "" if a["known"] else ASIDE_UNKNOWN)
+        out.append(line % re.sub(r"-{2,}>?", "\u2013", said))
+    return out
 
 
 def write_draft(work, part, at=None):
@@ -708,6 +766,7 @@ def write_draft(work, part, at=None):
     if not final:
         lines.append(CLOSING_LINE)
     else:
+        lines.append(piece_line(PIECE_CLOSING))
         lines += _draft_closing(
             work,
             rnd,
@@ -722,12 +781,17 @@ def write_draft(work, part, at=None):
             carried,
             asides=c["asides"],
         )
+    pieces = sum(1 for line in lines if PIECE_RE.match(line + "\n"))
+    if not final or pieces < 2:  # one message: nothing of an ended round but its closing parts
+        lines, pieces = [line for line in lines if not PIECE_RE.match(line + "\n")], 0
     lines.insert(glossary, _glossary_line(blocks, used))
     with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
     stamp(work, "draft:" + DRAFT_MESSAGE[name], at, once=True)
     out = _draft_counts(work, {"file": name, "part": part, "final": final}, lines, used, flags)
     out["sent_as"] = DRAFT_SENT[name]
+    if pieces:
+        out["pieces"] = pieces  # sent as they are written, cut at the draft's `piece` lines (#928)
     if set_aside:
         out["case_set_aside"] = True
         out["questions_left"] = [it["key"] for it in left]  # their feedback goes in this message
@@ -819,6 +883,12 @@ def _draft_counts(work, out, lines, used, flags):
     aside = sum(1 for line in lines if line.startswith(ASIDE_LINE.split("%")[0]))
     if aside:
         out["set_aside"] = aside  # actions that count no more and are not advised (#938)
+    optional = sum(1 for line in lines if line.startswith(OPTIONAL_LINE.split("%")[0]))
+    if optional:
+        out["optional"] = optional  # actions that never counted, and are not advised (#939)
+    wrong = sum(1 for line in lines if line.startswith(WRONG_HERE_LINE.split("%")[0]))
+    if wrong:
+        out["wrong"] = wrong  # actions found wrong for the patient at the preparation (#940)
     repeats = sum(1 for line in lines if line.startswith("<!-- repeat:"))
     if repeats:
         out["repeats"] = repeats  # blocks that say again what an earlier one says
@@ -882,7 +952,8 @@ def _draft_items(work, rnd, part):
 def _require_marks(items):
     """Marks before text: stop while an MCQ or a rubric element is not marked, or a miss (an
     element marked partial or missed, a wrong MCQ) has no cause (issue #716); or an element marked
-    down does not say what it asks for and what leaving it out would have changed (#938)."""
+    down does not say what it asks for and what leaving it out would have changed (#938); an optional one is hit or
+    not done (#939)."""
     unmarked, uncaused, unshown = [], [], []
     for it in items:
         if it.get("type") == "mcq" and it.get("correct") is None:
@@ -890,9 +961,7 @@ def _require_marks(items):
         if it.get("type") == "mcq" and it.get("correct") is False and it.get("cause") not in CAUSES:
             uncaused.append(it["key"])
         left = sum(
-            1
-            for e in it.get("rubric") or []
-            if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS
+            1 for e in it.get("rubric") or [] if not is_optional(e) and not element_marked(e)
         )
         if left:
             unmarked.append("%s: %d rubric element(s)" % (it["key"], left))
@@ -1004,6 +1073,10 @@ def block_cites(work, final, set_aside):
     return cites
 
 
+def _piece_of(it):
+    return PIECE_CASE if it.get("type") == "case" else it["key"]
+
+
 def _feedback_order(items, part, plan, rnd):
     """The items in the feedback's order (feedback_live.md §2): MCQs, focused questions, the case
     (first with `case_first`), each kind in the round's order."""
@@ -1061,9 +1134,14 @@ def _draft_feedback(
 ):
     """The items' feedback: the reveals first, for every item of the part (`reveals`: not when an
     earlier piece held them), then each item in the feedback's order, with the figures' notes
-    beside it. Returns its lines."""
-    lines = _draft_reveals(items_shown, blocks, used) if reveals else []
-    for it in _feedback_order(items_shown, part, plan, rnd):
+    beside it; a `piece` line where each may be cut (#928), the reveals with the first. Returns
+    its lines."""
+    order = _feedback_order(items_shown, part, plan, rnd)
+    lines = [piece_line(_piece_of(it)) for it in order[:1]]
+    lines += _draft_reveals(items_shown, blocks, used) if reveals else []
+    for it in order:
+        if it is not order[0]:
+            lines.append(piece_line(_piece_of(it)))
         invited = any(INVITED in line for line in lines)  # one invitation a message (#719)
         lines += _draft_item_lines(
             work, rnd, plan, it, blocks, flags, used, invited, cites, carried
@@ -1081,6 +1159,10 @@ SUMMARY_LIVE = (
 )
 
 
+# what the examiner does with the note of an older round: no reference speaks of it any more
+HOOD_LINE = "<!-- draft: an older round's Under the hood note: send it here, under its heading, as it stands -->"
+
+
 def _draft_closing(
     work,
     rnd,
@@ -1096,7 +1178,7 @@ def _draft_closing(
     asides=None,
 ):
     """The closing parts of the final feedback: the case set aside, the round summary, reading,
-    listening, the Under the hood note and the reflection prompt. Returns their lines."""
+    listening, an older round's Under the hood note and the reflection prompt. Returns their lines."""
     lines = []
     if set_aside:
         lines.append(
@@ -1129,7 +1211,8 @@ def _draft_closing(
             )
         )
     hood = hood_block_of(work, has_case, plan, answered, blocks)
-    if hood:  # last before the reflection prompt (feedback_live.md §2 E3)
+    if hood:  # last before the reflection prompt
+        lines.append(HOOD_LINE)
         lines.extend(flag_line(f) for f in flags.get(hood, []))
         repeat = repeat_line(hood, cites, {} if carried is None else carried)
         if repeat:  # the mechanism a point already explained (issue #749)
@@ -1169,15 +1252,15 @@ def round_ended(work):
     return any(e.get("what") == "end_round" for e in read_times(work)["stamps"])
 
 
-def pieces_sent(times):
+def pieces_sent(times, message="questions_feedback"):
     """How many pieces of the questions' feedback have gone out while the one that holds the case
-    has not (`turn --sent --piece`: the stamp is `open`); None when it did not go out in pieces, or
-    is complete."""
+    has not (`turn --sent --piece`: the stamp is `open`), or with `message` "feedback" of the final
+    one while its last has not; None when it did not go out in pieces, or is complete."""
     return next(
         (
             e.get("pieces") or 0
             for e in times["stamps"]
-            if e.get("what") == "sent:questions_feedback" and e.get("open")
+            if e.get("what") == "sent:" + message and e.get("open")
         ),
         None,
     )

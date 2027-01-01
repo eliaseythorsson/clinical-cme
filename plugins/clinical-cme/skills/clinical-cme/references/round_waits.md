@@ -18,7 +18,7 @@ which defines `waiting`; #922). Nothing in a round depends on them: they are onl
 | `opening` | the start | the first message is out (a round written now: its writing too) |
 | `questions_feedback` | the answers to the short questions | their feedback is out, or its first piece |
 | `stage2` | the answers to Stage 1 (case first: to the short questions, which come between) | Stage 2 is out |
-| `feedback` | the last answers | the final feedback is out |
+| `feedback` | the last answers | the final feedback is out, or its first piece |
 | `split_answer` | the first message of an answer sent in several | its last. The learner's own time, not the app's |
 | `unnamed` | | the rest: the short questions after Stage 1 (case first), and any wait whose start or end has no stamp |
 

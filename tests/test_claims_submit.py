@@ -27,8 +27,7 @@ from test_claims_out import given, verdicts, wid
 from test_claims_reread import bank_claim
 from test_finish_prepare import DAY, Next
 from test_turn import ANSWERS as TURN_ANSWERS
-from test_turn import FEEDBACK as TURN_FEEDBACK
-from test_turn import Turns, at, fill, prepared_store
+from test_turn import Turns, at, fill, final_feedback, prepared_store
 from test_turn_case import learner as case_learner
 from test_turn_case import prepared as prepared_case
 from test_turn_labels import STOP, advance, finish
@@ -188,7 +187,7 @@ def test_the_prepared_round_carries_its_own_claims_packed_with_it(tmp_path):
     nxt, _ = prepared(tmp_path)
     doc = nxt.read_json("publish", "data", "prepared.json")
     assert "ALPHA" not in json.dumps(doc)  # packed, as the round is
-    own = cme.unpack(doc["payload"])["claims"]
+    own = cme.unpack(doc["packed"])["claims"]
     assert set(own) == {"v", "parts"} and set(own["parts"]) == set(cme.SEALED_FILES)
     q, c = (own["parts"][s] for s in cme.SEALED_FILES)
     assert [len(q["claims"]), len(q["readings"])] == [2, 2]
@@ -224,7 +223,7 @@ def test_start_brings_the_rounds_claims_with_the_round_and_prints_nothing_of_the
     held = nxt.read_json(cme.ROUND_CLAIMS_FILE)
     assert set(held) == {"v", "key", "parts"}
     assert nxt.read_json("plan.json")["prepared"]["claims"] == held["key"]
-    stored = nxt.read_json("store", "data", "prepared.json")["payload"]
+    stored = nxt.read_json("store", "data", "prepared.json")["packed"]
     assert held["key"] == hashlib.sha256(stored.encode("ascii")).hexdigest()
     assert not os.path.exists(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
 
@@ -422,7 +421,7 @@ def test_a_part_with_claims_and_no_readings_and_one_with_readings_and_no_claims_
     verdicts(folder, cme.checks_part(reads), [{"id": BANK_Q, "verdict": "confirmed"}])
     _, out = nxt.finish()
     assert out["stashed"] is True, out
-    own = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["payload"])["claims"]
+    own = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["packed"])["claims"]
     assert set(own["parts"]) == set(cme.SEALED_FILES)
     n = len(ids[writes])
     lines = ("claims", "readings")
@@ -483,7 +482,7 @@ def test_a_bank_claim_both_parts_read_is_listed_in_both_and_submitted_with_the_s
         verdicts(folder, cme.checks_part(sealed), rows)
     _, out = nxt.finish()
     assert out["stashed"] is True and out["claims_out"]["readings"]["written"] == 1, out
-    own = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["payload"])["claims"]
+    own = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["packed"])["claims"]
     for sealed in (questions, case):
         assert [x["claim"] for x in own["parts"][sealed]["readings"]] == [BANK_Q], sealed
     new_session(nxt)
@@ -670,7 +669,7 @@ def with_claims(t, tag="ALPHA", case=False):
     preparation packs them: one of the questions and, with `case`, one of the case. The setting is
     then on, as a claims-first preparation leaves it: with it off nothing is submitted."""
     doc = t.read_json("store", "data", "prepared.json")
-    inner = cme.unpack(doc["payload"])
+    inner = cme.unpack(doc["packed"])
     rnd = "cd" * 8
 
     def line(key, text):
@@ -684,7 +683,7 @@ def with_claims(t, tag="ALPHA", case=False):
             "readings": [],
         }
     inner["claims"] = {"v": 1, "parts": parts}
-    doc["payload"] = cme.pack(inner)
+    doc["packed"] = cme.pack(inner)
     t.write(os.path.join("store", "data", "prepared.json"), doc)
     st = t.read_json("store", "data", "state.json")
     st["config"]["claims_first"] = True
@@ -705,7 +704,7 @@ def test_turn_names_the_submission_at_the_save_and_never_before(tmp_path):
     outs["unmarked"] = t.turn()
     t.write("round.json", fill(t.read_json("round.json")))
     outs["draft"] = t.turn()
-    outs["sent_feedback"] = t.turn("--sent", "--at", at("08:14"), input=TURN_FEEDBACK)
+    outs["sent_feedback"] = t.turn("--sent", "--at", at("08:14"), input=final_feedback(t))
     for name, out in outs.items():
         text = json.dumps(out)
         for word in ("for_bank", cme.ROUND_CLAIMS_FILE, cme.CLAIMS_SUBMISSION_FILE, "ALPHA"):

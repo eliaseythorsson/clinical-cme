@@ -118,8 +118,9 @@ keep it free of that part's content:
   content or of why they were selected appears in reasoning (rule 1.4).
 - Do not open a sealed file, a kit, an evidence file or the plan before its part is answered
   (Roles). Do not open `sealed_case.md`, `kit_case.md` or `evidence_case.md` until the final answers
-  are in. Present each part exactly as `next.present` gives it. Between answers think only about
-  logistics ("answers received; send feedback").
+  are in, nor `sealed_concept.json` at all: an explanation the learner gets on the page after the save.
+  Present each part exactly as `next.present` gives it. Between answers think only about logistics
+  ("answers received; send feedback").
 - If content slips into your reasoning, do not repeat or comment on it; carry on.
 - The seal lifts part by part. Once the short questions are answered, grade and discuss them
   normally, while the case stays sealed: say nothing in their feedback, and think nothing, that
@@ -219,16 +220,15 @@ for the reflection), then the same message as `reflection`.
   comment, hint or reaction.
 - **Marking** (`grading.md` §2.1, before any prepared text is used): verify against the
   evidence (`next.verify`), then mark the grading form (`next.mark`): every MCQ's `correct` and
-  every rubric element hit, partial or missed with the learner's words (the case's by stage),
+  every rubric element hit, partial or missed with the learner's words (the case's by stage; an `optional` one hit or `not done`),
   each miss's `cause` (`coding_cause.md`) and what leaving the action out would have changed. Watch for transfer gaps and calibration across the whole round; code the items (`coding.md`).
 - **Feedback** from the draft `next.draft` (`feedback_live.md` §2): write its `[live: …]` parts,
   send each finished block as it stands (`grading.md` §2.3), none of its comment lines. The
   questions' feedback: glossary line → reveal of these items → MCQs → focused questions;
   nothing that touches the case; it ends "The case follows." and the case follows in the same
-  message (or item by item, as `next.send` says). The final feedback: glossary line → case reveal → case → round summary for the whole
+  message (or item by item, as `next.send` says). The final feedback, in the pieces `next.send` names: glossary line → case reveal → case → round summary for the whole
   round with mastery 0–5 per topic and the coding line → up to two reading pointers → with
-  `listening.on`, an episode for each point that mattered (`listening.md`) → the Under the hood note, if the
-  draft has one → the reflection prompt. Then complete the form with the grading,
+  `listening.on`, an episode for each point that mattered (`listening.md`) → the reflection prompt. Then complete the form with the grading,
   `reading`, `listening` and `figures` only (`save` fills in the rest, times included).
 - **The learner ends the round**: the final feedback goes out without the case, with the line
   `next.say` gives on it (never "sealed": rule 11); with nothing answered, only that line.

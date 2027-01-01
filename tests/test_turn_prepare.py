@@ -369,9 +369,9 @@ def snapshot(w):
                     doc = json.loads(text)
                     if isinstance(doc, dict):
                         doc.pop("applied_steps", None)
-                        if doc.get("payload"):  # what it cost only `turn` can note (#913)
-                            doc["payload"] = load_engine().unpack(doc["payload"])
-                            doc["payload"]["plan"]["prepared"].pop("cost", None)
+                        if doc.get("packed"):  # what it cost only `turn` can note (#913)
+                            doc["packed"] = load_engine().unpack(doc["packed"])
+                            doc["packed"]["plan"]["prepared"].pop("cost", None)
                         doc = json.loads(json.dumps(doc).replace(w.path, "W"))
                     text = doc
                 elif isinstance(text, str):

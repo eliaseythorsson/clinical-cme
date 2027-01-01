@@ -45,21 +45,93 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   tokens, how often each kind of fault sent the round back, and how much page text the helpers were given. A figure
   the app does not give is left blank. You see it with your statistics once the round is played; nothing in it says
   what the round is about, and noting it adds no wait. Rounds you already have stay as they are.
+- **The helpers read the section of a page they need, not the whole page** (#927). They see the page's headings and,
+  whole, each section that holds their words, with its tables, its footnotes and the notes it points to. They are told
+  every section that was left out, are shown in short the lines elsewhere that read like a limit on use (a maximum,
+  kidney disease, pregnancy), and are told of each footnote sign whose note is not certain. The helper that checks the round still opens every source itself, searches with words of its own,
+  reads on where a figure's limits may stand, and may not call something missing after one search.
 - **Your statistics say what you waited for** (#922): the start, the questions' feedback, Stage 2 of the case and the
   final feedback each have a figure, for every round and as a median. The time between two messages of one answer
   is yours and is shown apart, and what cannot be named is shown as such. The save and the close stand beside the
   total, not in it. How a round's minutes are counted has not changed, and nothing in the round is different.
+- **A false alarm about style no longer costs a second pass** (#924): when the author has seen a style finding at the
+  last check and left it alone, the round is not sent back for it. On text changed after that check it counts as
+  new. How many were accepted this way is kept with the round.
+- **One sentence of the teaching that says too much no longer sends a whole round back** (#925, ADR 0051). The
+  checker, who has the source open, may take words like "always" and "the best" out of it or, where it states a fact,
+  make its verb weaker; nothing else in it changes, and a dose stands only where its source gives it. It is taken out
+  only where no treatment is spoken of. Any other stays, for whoever writes your feedback to correct, and a card on
+  it is held back. What decides an answer goes back to the author as before and is checked again: a key, a
+  question, a model answer, a second right answer, and any dose, threshold, contraindication or change of a dose
+  that its source gives otherwise. Whoever writes your feedback is told of every such sentence, with what its
+  source says, and your statistics count them.
+- **A round that goes back is worked on only where it is faulty** (#926, ADR 0052). Its author is told which items
+  came back and why, with the rules that bear on those faults: a third of what was read before. The other items stay
+  as they were, and so does a fact that one of them rests on too. What changed is then checked again, and nothing
+  else: an item whose fact was corrected counts as changed though its words are the same. The blind answer is given
+  again only to a question that was rewritten.
+- **The final feedback of a round with a case arrives in pieces** (#928), so that you read sooner: first the case step by
+  step as marked, then its points, then the summary, the reading and the reflection prompt. What it says and its order are
+  the same, every mark is set before the first piece is written, and the log holds the feedback as one message. A
+  conversation that stops between two pieces goes on with the next one. Where the assistant cannot send while it works, you
+  get one message as before. Your statistics give the time to the first words and to the last.
+- **A round without a case, or with the case first, gets its feedback in pieces too** (#929): item by item, then the
+  summary, the reading and the reflection prompt, in the order you know. A round you end early gets what is left of its
+  feedback the same way, with the line on the case.
 - **Your claims bank can be asked what speaks against an action** (#937): the search behind a round now also finds the
   facts that limit a test, a treatment or a step that a round asks for, being optional, without evidence, not needed or
   not to be waited for. It is the first part of a larger change (#936), after which a round takes marks for an action
   only when a source supports it for the patient in front of you. The
   bank's index is built anew once after the update, which takes a few seconds behind the scenes.
+- **Each round prepared ahead leaves an explanation in your Library** (#930, ADR 0017): 500 to 1,000 words on how
+  something behind its items works, such as how a laboratory measures an ion or how a breakpoint is set, whether or
+  not it changes a decision that day. It takes the place of the short Under the hood note and keeps that name and
+  setting. Every fact in it rests on a source that a second helper has read; a sentence that does not hold is
+  narrowed or taken out, or the explanation goes back to its author once, and what is still wrong then leaves
+  the round without one. It is sealed until the final feedback is saved, never in the chat, and if you stop before the
+  item it belongs to, it stays sealed with it. A round with a basis question has one too. A round written at the
+  session, without claims first or without helpers has none. The notes you have stay where they are.
+- **No explanation comes back within four calendar months, whatever it is called** (#931, ADR 0017). The author sees what
+  you have had and what you have missed, and prefers what is new. After four months a concept may return, written
+  afresh for the new case, with every source read again. What you have had is kept in a small file of its own in
+  your store, `data/concepts.json`, which starts from your Under the hood notes; only a preparation reads it.
+
+## Page update 6.5.0
+
+- **The Library holds the explanation of each round** (#930), newest first with the round's other reading: its title,
+  how long it takes to read, and its text with its sources as links when you open it. **Mark as read** keeps what is
+  left. Your older Under the hood notes show as before.
+- Settings says what Under the hood now is.
 - **You lose marks for an action only if leaving it out would have changed something for the patient in front of you**
   (#938). Before a missing test or treatment is marked down, the examiner now sees what your claims bank holds against
   it, and has to say what would have gone differently. If nothing would, it does not count: no lost score, no gap and
   nothing to work on, no card that tells you to do it, and the feedback does not advise it, now or at follow-up. A supported action that you missed
   counts as before. It also holds for rounds that are already prepared, and adds no step while you wait. The session
   log keeps what was set aside and why.
+- **A multiple-choice question has at least two wrong options worth a thought** (#943). Whoever solves the question
+  without the key also says which wrong options would tempt a competent doctor and why, and whether the patient's story
+  holds a result nobody would have at that point. With fewer than two such options, or an answer that hangs on such a
+  result, that question alone is written again, once. If it is no better then, it is marked generously and leaves no gap.
+- **A round asks for an action only with its support, or it is optional** (#939). Whoever writes a round now names,
+  for each test or treatment it expects of you, the facts that say it should be done in that patient, and what goes
+  wrong without it. What lacks either is optional: you are credited when you do it, lose nothing when you do not, and
+  the feedback does not advise it. So is an action whose support could not be confirmed; a page that is only out of
+  reach for the day takes nothing from what your claims bank holds as agreed. Each action stands by itself, so that
+  missing one test no longer costs the mark for another. The author is shown what your claims bank holds against each
+  action while the round can still be changed, and a question whose main decision has no support is not written.
+  Rounds prepared before this are marked as before.
+- **Whoever checks a round also rules on each thing it asks of you** (#940, ADR 0053): whether it should be done in that
+  patient, whether you may leave it, or whether it is wrong there. In doubt, you may leave it. It can only take a
+  demand away. Such an action is made optional at once and no longer taught, and the round is not written again for it. Only
+  when the decision that a question is about does not stand does that question go back to its author, once. Your
+  statistics count, for each round you have played, what it asked for and how much of that was made optional.
+- **Advice in the teaching and on your cards gets the same look** (#941, ADR 0053): a prepared sentence or a card that tells
+  you to do more than the question asks for, the model answer and the discharge plan among them. What is not shown to be
+  needed in such a patient is taken out or not advised, and such a card never reaches your deck. A card you ask for in a
+  round is looked at in the same way. Cards that you already have are left as they are.
+- **A round prepared by this version is read only by this version or a later one** (#936). An older install on the same
+  store says that no round is prepared and writes one while you wait; it would have marked you down for what may be left.
+  Update each device that you play on. Rounds prepared before the update are used as before.
 - **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the
   form of those notes (how many, their tags, how long, where, whether with a clock time) and never their words (#705).
   It is for whoever maintains the skill and stays in the round's work folder; nothing in the round is different.

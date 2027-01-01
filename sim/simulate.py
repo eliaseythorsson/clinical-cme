@@ -1145,7 +1145,7 @@ def check_listening(rnd):
 
 # ---------------------------------------------------------------- check 5: prepared feedback
 
-LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat)\b|\[live:", re.I)
+LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check|repeat|piece)\b|\[live:", re.I)
 
 
 def check_prepared(rnd):
@@ -1157,9 +1157,13 @@ def check_prepared(rnd):
     out = {"ok": True, "unmarked": 0, "unquoted": 0, "prepared_feedback": None, "problems": []}
     for it in rnd.items:
         for e in it.get("rubric") or []:
-            if not isinstance(e, dict) or e.get("mark") not in ("hit", "partial", "missed"):
+            e = e if isinstance(e, dict) else {}
+            marks = (
+                ("hit", "not done") if e.get("optional") else ("hit", "partial", "missed")
+            )  # #939
+            if e.get("mark") not in marks:
                 out["unmarked"] += 1
-            elif e["mark"] != "missed" and not str(e.get("quote") or "").strip():
+            elif e["mark"] in ("hit", "partial") and not str(e.get("quote") or "").strip():
                 out["unquoted"] += 1
     if out["unmarked"]:
         out["problems"].append(

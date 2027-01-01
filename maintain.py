@@ -279,7 +279,6 @@ AUTHOR_ALWAYS = (
     "standards.md",
     "standards_region.md",
     "standards_kits.md",
-    "standards_kits_hood.md",  # on by default: the plan's `under_the_hood`
     "standards_kits_figures.md",  # on by default: the plan's `figures.on`
     "standards_cards.md",
     "standards_cards_writing.md",
@@ -303,12 +302,18 @@ READING_LOAD = (
     # without helper agents the assistant is the author: the references as they are, unmarked and whole
     (
         "Author without helpers, claims first, every option on (the references read whole)",
-        ("author.md", "author_claims.md", "figure_form.md", "standards_kits_claims.md")
+        (
+            "author.md",
+            "author_claims.md",
+            "figure_form.md",
+            "standards_kits_claims.md",
+            "standards_rubric_claims.md",
+        )
         + AUTHOR_ALWAYS
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        132000,  # +4,500 (ADR 0050): the marks of the composed briefs
+        132750,  # +4,500 (ADR 0050): the marks of the composed briefs; +750 (#939): a rule of its own file
     ),
     (
         "Evidence checker of requested cards, or none composed (every option on)",
@@ -325,7 +330,8 @@ READING_LOAD = (
         COMMAND_FILE_CEILING,
     ),
     # +250 (ADR 0050): the row of the composed briefs
-    ("Lookup: the work folder", ("work_folder.md",), 12500),
+    # +100: #926 and #930 each add files; +150 (#940): two more; +50 (#941)
+    ("Lookup: the work folder", ("work_folder.md",), 13050),
     ("Lookup: the round's clock", ("round_clock.md",), 4000),
     ("Lookup: a round's waits by name", ("round_waits.md",), 3750),
     ("Lookup: spacing rules", ("spacing.md",), 17500),
@@ -334,14 +340,15 @@ READING_LOAD = (
     ("Lookup: the grading form", ("round_forms.md",), 16500),
     ("Lookup: the reflection form", ("reflection_form.md",), 6000),
     # +250 (#751): the ledger's `listening` record
-    ("Lookup: a field of the ledger", ("state_layout.md",), 17500),
+    ("Lookup: a field of the ledger", ("state_layout.md",), 17750),  # +250 (#931): `concepts_gen`
     ("Lookup: a setting or the profile", ("state_settings.md",), 18500),
     ("Lookup: the learner's own claims bank", ("claims_bank.md",), 2500),
     ("Request: the claims bank exported or moved", ("claims_bank_move.md",), 2250),
     ("Setup, or after a close: a page set up for signing", ("signing_setup.md",), 3800),
     ("Lookup: a session entry", ("state_session.md",), 6250),
     ("Lookup: a round's usage record", ("state_usage.md",), 3750),
-    ("Lookup: what preparing a round cost", ("state_usage_prepared.md",), 4250),
+    # +500 (#940): what the checker ruled on, and what became of it
+    ("Lookup: what preparing a round cost", ("state_usage_prepared.md",), 4750),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),
     (
         "Progress review, check-in only",
@@ -405,12 +412,52 @@ EXAMINER_FLAGS = {"claims_first": True, "figures": True, "listening": True, "spo
 ROUND_SHAPE = {"case": True, "shorts": True, "case_first": False}
 
 
-def _author(plan, parts, brief="author_claims.md", library=False):
+# What a round came back for (#926), made up, in words as the engine writes them (send_back.py): a key
+# beyond its claims, a second right answer and a dose its page gives otherwise are usual; and one of each
+# kind, which no round has
+_NOTE = "what the claim holds, what the sentence adds, and where in the item it is said again"
+_FAULTS = {
+    "overstated": "- **A sentence that says more than its claims** (`overstated`) in `Q2 model`: "
+    '"A sentence of the key, as long as such a sentence usually is, with its claims [qc4]." '
+    + _NOTE,
+    "second_answer": "- **A second defensible answer the key does not accept** (`second_answer`) in "
+    "`case model`. The other answer, and why it can be defended from the stem",
+    "claim_changed": "- **Claim qc7: its page gives it otherwise** (`claim_changed`). It says: "
+    '"A dose, with the patients it is for and what its page ties to it." The page, as the checker read it: '
+    "another dose, for other patients, with its limit. Cited in: Q1 model, Q1 teach, Q3.2 teach.",
+}
+USUAL_FAULTS = {
+    ("Q2", "overstated"): 1,
+    ("case", "second_answer"): 1,
+    ("Q1, Q3", "claim_changed"): 1,
+}
+EVERY_FAULT = {("Q2", kind): 1 for kind in cme.SENT_BACK_KINDS}
+
+
+def _came_back(folder, faults):
+    """The two files of a round that came back for `faults`, {(the items, the kind): how often}."""
+    groups = {}
+    for of, kind in faults:
+        line = _FAULTS.get(kind) or "- **A fault** (`%s`) in `Q2 model`. %s" % (kind, _NOTE)
+        groups.setdefault((of,), []).append(line)
+    text = cme.came_back_text([of for (of,) in groups], groups, ["qc1", "qc2"])
+    kinds = dict.fromkeys(cme.SENT_BACK_KINDS, 0)
+    kinds.update({kind: n for (_, kind), n in faults.items()})
+    with open(os.path.join(folder, cme.SENT_BACK_TEXT), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    doc = {"items": [], "kinds": kinds, "cards": len(faults) > 3}
+    with open(os.path.join(folder, cme.SENT_BACK), "w", encoding="utf-8") as fh:
+        json.dump(doc, fh)
+
+
+def _author(plan, parts, brief="author_claims.md", library=False, back=None):
     def make(briefs, folder):
         with open(os.path.join(folder, "plan.json"), "w", encoding="utf-8") as fh:
             json.dump(plan, fh)
         if library:
             open(os.path.join(folder, "cards.jsonl"), "w", encoding="utf-8").close()
+        if back:
+            _came_back(folder, back)
         return briefs.author_brief_file(folder, parts, brief)
 
     return make
@@ -433,8 +480,30 @@ COMPOSED_LOAD = (
         _author(FULLEST_PLAN, "all", library=True),
         118500,
     ),
-    ("Author, claims first, the revision", _author(USUAL_PLAN, "revise"), 73500),
-    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 61500),
+    # ceiling 73,500 until #926, when the author had the whole of it again
+    (
+        "Author, claims first, the revision",
+        _author(USUAL_PLAN, "revise", back=USUAL_FAULTS),
+        # +250 (#939): the rule on what supports an action, for whoever mends a rubric
+        25250,
+    ),
+    (
+        "Author, claims first, the revision for one fault of every kind",
+        _author(FULLEST_PLAN, "revise", back=EVERY_FAULT),
+        # +500 (#930): rule 17, when the explanation is among what came back; +2,500 (#943): how an MCQ is
+        # designed, for one whose options or data do not hold; +500 (#939): what supports an action; +500 (#940):
+        # what to do about a main decision that does not stand
+        50250,  # 500 below the sum: what the role needs
+    ),
+    (
+        "Author, claims first, the revision when what came back is not known by item",
+        _author(USUAL_PLAN, "revise"),
+        # +250 (#931): how the concept is chosen, in rule 17; +500 (#943): how such an MCQ is mended; +250 (#940):
+        # what to do about a main decision that does not stand
+        74000,
+    ),
+    # +250 (#931), +250 (#940): the text on a main decision that does not stand is in every whole pass back
+    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 62250),
     ("Author, a usual round", _author(USUAL_PLAN, "all", "author.md"), 83500),
     (
         "Author, the questions alone, while the learner waits",
@@ -449,18 +518,25 @@ COMPOSED_LOAD = (
     ),
     (
         "Round checker, claims first (one a round)",
-        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None),
-        27500,
+        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None, True),
+        # +500 (#930), and the two below: the explanation is a part of its own; +1,250 (#943): which wrong options
+        # tempt, named blind and then held against the key; +2,000 (#940): what a rubric's action looks like, and
+        # how he rules on what the round asks for
+        # +500 (#941), here and below: the advice that teaching and cards give beside that; +250: whom it is for
+        33250,
     ),
     (
         "Round checker with a tag list",
-        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}),
-        36500,
+        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}, True),
+        42250,  # +500 (#930), +1,250 (#943), +2,000 (#940), +750 (#941)
     ),
     (
         "Round checker, after the revision (no stem changed)",
-        lambda b, d: b.round_check_files(d, {"claims", "item"}, None),
-        21500,
+        lambda b, d: b.round_check_files(d, {"claims", "item"}, None, True),
+        # +500 (#926): which items to check, in place of the part's two files
+        # +750 (#943): the item check's two kinds of finding on an MCQ; +250 (#931): a recent concept; +2,000 (#940):
+        # the rulings; +500 (#941): on advice too
+        27250,
     ),
 )
 

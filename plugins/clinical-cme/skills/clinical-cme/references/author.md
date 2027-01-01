@@ -29,10 +29,11 @@ the conversation, and the keys must be good enough for another clinician to grad
   folder. If a file already exists there, leave it unless it is one of your parts.
 - Keep your reasoning free of the content: design in the files, not in your thinking.
 
-## 1. Read first
+<!--if !mend-->
+## 1. Read first<!--end-->
 
 <!--if apart-->1. `standards.md` (same folder as this file), all of it, with the parts kept in their own
-   files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8, with the two files it names when the plan has the note or figures) and `standards_cards.md`
+   files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8, with the file it names when the plan has figures) and `standards_cards.md`
    with `standards_cards_writing.md` (rule 13, the cards, and rule 15, no pure-recall MCQs): the numbered rules every item, key
    and kit must meet. This brief and `case_design.md` cite them as "rule N". Read these too,
    **only when the plan turns them on** (nothing in them applies otherwise):
@@ -40,6 +41,7 @@ the conversation, and the keys must be good enough for another clinician to grad
      false;
    - `standards_positions.md` (rule 12), when an item in the plan has `positions`;
    - `standards_basis.md` (rule 14, basis questions), when the plan has a `basis_question`;
+   - `standards_concept.md` (rule 17), when the plan's `under_the_hood` is true;
    - `standards_evidence.md` (rule 16, topic cards), when `cards.jsonl` is in the output folder
      (step 5);
    - `standards_cards_rewrite.md` (rule 13's rewrites), when the plan has `cards_rewrite`.
@@ -51,20 +53,20 @@ the conversation, and the keys must be good enough for another clinician to grad
    `evidence_depth.md` when the plan gives an item a `depth`.
    The examiner marks the answer first and then adapts your blocks: write each so that it can
    be sent as it stands.<!--end-->
-4. The plan (JSON). It gives, per item: slot (`mcq`, `focused`, `case`), topic and blueprint
+<!--if !mend-->4. The plan (JSON). It gives, per item: slot (`mcq`, `focused`, `case`), topic and blueprint
    ID, the `subtopic` to write to where the blueprint has sub-topics (with its decision points), the reason it was chosen, any open gap to re-test, the learner's `positions` on its topic
    (rule 12), `aspect_hint` for focused items, a
    `depth` where the learner has answered the topic well before (rule 8, "Deeper"), a
    `drill` if one applies, `separation` notes, and `already_used` stems and cases; and for the
    round: `case_format`, units, `guideline_region`, `specialty`, `feedback_depth`, the learner's profile (their own two paragraphs: rule 4),
    `recent_cases_any_topic`, `listening`, `podcast_sources`, `figures`, `under_the_hood` and
-   `basis_question`.
+   `basis_question`.<!--end-->
 
 <!--if apart-->5. **The learner's library**, when `cards.jsonl` is in the output folder: read
    `author_library.md` (same folder): the topic cards to write from (rule 16) and where a card's
    facts are looked up (no `cards.jsonl`: skip this step).<!--end-->
 
-Planning notes:
+<!--if !mend-->Planning notes:<!--end-->
 
 <!--if write new-->- An item without a specific topic (`new_in_domain`) gets an untested topic from that
   blueprint domain; record the ID and label you chose in the key.<!--end-->
@@ -74,9 +76,9 @@ Planning notes:
   `repeat` is on a topic tested before: unless it names its point (`retest_gap`,
   `decision_point`), write it on another than the stems in `already_used`. The theme stays out
   of the items (rule 1.1).<!--end-->
-- The plan's `guideline_region`, `specialty`, units and profile are applied as rules 2–4 say:
+<!--if !mend-->- The plan's `guideline_region`, `specialty`, units and profile are applied as rules 2–4 say:
   the pitch of every item, and the background, evidence depth and sources its kit holds, come
-  from the profile's paragraphs by rule 4.
+  from the profile's paragraphs by rule 4.<!--end-->
 <!--if subtopic-->- An item with `subtopic` is written to that sub-topic of its topic (the
   disease): the topic came by its schedule, the sub-topic is the engine's choice within it
   (`why`: `untested`, `weakest`, or `gap` when it retests a gap on that sub-topic). Ask about
@@ -100,25 +102,15 @@ Planning notes:
   and a line on the verification list for each study it names (rule 8). The item itself is
   written no differently: the depth is about its feedback, not its difficulty.<!--end-->
 <!--if write drill-->- A `drill` is built into its item (`drills.md`; `question_design.md` §11.5).<!--end-->
-<!--if listening-->- Unless the plan's `listening` is false, each kit ends with `## Listening` (rule 8): the
-  `Sources` line from the plan's `podcast_sources`, and one line per topic with the point
-  tested, its likely failure points, the topic's keywords (`names:` the disease, organism or
-  drug as an episode's title would name it, with its synonyms) and the broader field's
-  (`broad:` the parent condition, the group, the class), as rule 8's Listening section says.
-  You name no episode and search for none: the episodes are matched after grading.<!--end-->
+<!--if listening-->- Unless the plan's `listening` is false, each kit ends with `## Listening`, as rule 8's
+  Listening section says.<!--end-->
 <!--if figures-->- Unless the plan's `figures.on` is false, each kit also gets `## Figures` (§3, "The kits'
   `## Figures` section").<!--end-->
-<!--if hood-->- With the plan's `under_the_hood` true, the kit of the round's last part (`kit_case.md`, or
-  `kit_questions.md` without a case) gets `## Under the hood`: one note for the item whose
-  mechanism most changes a decision, or a `none:` line when none does, and its claims on the
-  verification list (rule 8). Choose that item once all the items are written.<!--end-->
 <!--if basis-->- With a `basis_question` in the plan, one item marked `basis_candidate` is written as a basis
   question, or the skip is recorded, as its `how` line says (rule 14). Choose the item before
-  writing the short questions; the round then has no `## Under the hood`, unless you skip the
-  basis question: then it has one as above (unless its `note_if_skipped` is false: the learner
-  turned the notes off).<!--end-->
-- Every vignette and stem is clearly different from `already_used` and
-  `recent_cases_any_topic`: patient, setting, presentation, twist.
+  writing the short questions.<!--end-->
+<!--if !mend-->- Every vignette and stem is clearly different from `already_used` and
+  `recent_cases_any_topic`: patient, setting, presentation, twist.<!--end-->
 <!--if keys_only-->- With `usage` in the plan and its `evidence` `keys` (the learner chose Economy usage), the
   verification lists hold only the claims the keys rest on: one line per short question, at
   most two for the case (`evidence_check.md` §1.1); the items, keys and kits are written to the
@@ -126,7 +118,7 @@ Planning notes:
 
 ## 2. Parts and order
 
-<!--if write !fast-->- `Parts: all` (the usual): all four files below.
+<!--if write !fast-->- `Parts: all` (the usual): all four files below<!--end--><!--if write hood-->, then `sealed_concept.md` (rule 17)<!--end--><!--if write !fast-->.
 - `Parts: questions+kit` (preparing ahead, issue #387): `sealed_questions.md` and
   `kit_questions.md`, then reply `done`; a checker starts on them while you write the case, which
   comes next as `Parts: case` (to you again, or to a new author who reads them first). Write them
@@ -146,6 +138,7 @@ what their feedback will teach (`case_design.md` §2). With `Parts: case`, read 
 `sealed_questions.md` already in the output folder first, for the same reason. Leave out the
 files of a part the plan does not have (no case, or no short questions).<!--end-->
 
+<!--if !mend-->
 ## 3. The files
 
 ### `sealed_questions.md`
@@ -153,13 +146,13 @@ files of a part the plan does not have (no case, or no short questions).<!--end-
 In this order:
 
 1. **Keys**, one block per item, written before its stem. Each starts with its **key header**
-   (rule 9), then:
+   (rule 9), then:<!--end-->
 <!--if mcq-->   - MCQ: the correct option and a one-line reason; a few words per distractor on the
      scenario in which it would be right.<!--end-->
-<!--if focused-->   - Focused question: its **rubric block** right after the header (two to four one-line
+<!--if focused-->   - Focused question: its **rubric block** right after the header (two to five one-line
      elements, rule 9); best answer (two to four sentences); acceptable alternatives and how
      they score; unacceptable answers (`question_design.md` §11.3).<!--end-->
-2. **Pre-flight**: one line (`case_design.md` §8, lines 6 and 10–16; the last three are
+<!--if !mend-->2. **Pre-flight**: one line (`case_design.md` §8, lines 6 and 10–16; the last three are
    rules 5–7).
 3. **Verification list**: one precise search per claim the feedback will rest on (guideline
    and year, threshold or dose, trial), three to six lines, one source a line where possible
@@ -168,7 +161,7 @@ In this order:
 4. **The text to present**, exactly as the learner will see it, between
    `<!-- present: questions -->` and `<!-- /present -->`: MCQs first, then focused questions,
    numbered on ("Question 4 — focused"), ending with the answer prompt (`question_design.md`
-   §11.4). No titles, no topic words.
+   §11.4). No titles, no topic words.<!--end-->
 
 <!--if case !fast-->
 ### `sealed_case.md`
@@ -196,21 +189,11 @@ In this order:
 The feedback's finished text, in prepared blocks: which blocks, how they are written and the
 headings they sit under is rule 8. <!--end--><!--if kit !claims-->A focused question or the case gets two blocks for every
 element of its rubric block (missed, partial).<!--end--><!--if kit--> Write the rubric first, each element with its
-step (rule 9), and number its elements as you go. This is most of the round's writing; it is done while nobody waits.<!--end-->
+step (rule 9), and number its elements as you go.<!--end-->
 
-<!--if cards-->Each kit also holds its items' **cards** under `## Cards`, before `## Listening` (rule 13): a
-cloze card for every important fact each item touches (a dose per kg, its maximum, a rate, how a
-drug is drawn up and given, a threshold, each organism), **one fact, one blank, at most two
-sentences** per card, a regimen split into one card per fact under one `<subject>/<context>`,
-each with its fact key, the item's tags, a context of one to three sentences (when it
-matters, then why, where the fact needs explaining), and its source with date, at most the plan's
-`cards_per_round` in all, gap items first, and `card_caps` per item (all 0: the learner turned
-flashcards off, so no cards and no `## Cards`). Write them with the item's key, never in a sealed file. A card has no
-`status`: the checker verifies each one and only a verified card is released (rule 13). Give each
-card its `guideline`: the tag (from the plan's decision points) the fact rests on, or `none`. Write
-only facts whose key is not in the plan's `card_facts` (the learner has those already); a known
-fact whose checked source now says something different gets its card again under the same key,
-marked `update: yes` (rule 13).<!--end-->
+<!--if cards-->Each kit also holds its items' **cards** under `## Cards`, before `## Listening`: which facts get
+one, its form and how many is rule 13. Write them with the item's key. A card has no `status`: the checker
+verifies each one and only a verified card is released.<!--end-->
 <!--if apart-->**A card's fact from the library**, when `cards.jsonl` is in the output folder:
 `author_library.md` §2, before you write the cards.
 The plan's `cards_rewrite`, when present: read `standards_cards_rewrite.md` (same folder) and
@@ -219,12 +202,9 @@ write each listed card again as it says (rule 13).<!--end-->
 <!--if figures-->
 ### The kits' `## Figures` section
 
-Unless the plan's `figures.on` is false, each kit ends with `## Figures`, written once the rubric
-is numbered. What qualifies, the form of a finding line (or `none: <why>`), the cap (the plan's
-`figures.prepared`, for the whole round across both kits) and the checker's part: rule 8's Figures
-section (`standards_kits_figures.md`; ADR 0016). Write "must show" precisely enough for someone else to
-judge a figure by it ("an ECG with ST elevation in aVR and widespread ST depression", not "the
-ECG"). The item itself still describes the finding in words.<!--end-->
+Written once the rubric is numbered, as rule 8's Figures section says (`standards_kits_figures.md`).
+Write "must show" precisely enough for someone else to judge a figure by it ("an ECG with ST elevation
+in aVR and widespread ST depression", not "the ECG").<!--end-->
 
 ## 4. Before you finish
 
@@ -238,7 +218,9 @@ round"). It prints names and counts only:
   and cards (rule 13) that are missing or malformed. Correct them until it prints `"ok": true`; a round prepared ahead is not kept while one is
   left (`cme.py finish-prepare` runs the same check).
 - `review`: the lint's judgement calls, with the findings in `lint.md` in the
-  output folder. Read it, correct what is a real breach, and run the check once more.
+  output folder. Read it, correct what is a real breach, and run the check once more. A wrong
+  finding you leave alone is then accepted, on the text as that check saw it: edit nothing after it
+  without running it again.
 
 What the lint checks, and what its heuristics look at: `standards_lint.md`.
 

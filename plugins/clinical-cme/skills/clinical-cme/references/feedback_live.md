@@ -18,11 +18,13 @@ Two messages, each sent the moment its part is graded, each opening with the glo
   it item by item, each once drafted (`turn --sent --piece`), the first with
   the glossary line and A; the case goes with the last, given to `turn --sent` without the case.
 <!--if case-->- **Part 2, after the case's last answer**: glossary line, A (for the case), C, D for the
-  **whole round** (short questions included), E, E2, E3, F.<!--end-->
+  **whole round** (short questions included), E, E2, F.<!--end-->
 
-A round without a case has one message: A, B, B2, D, E, E2, E3, F. With `case_first`, one message
-at the end: A, C, B, B2, D, E, E2, E3, F (`draft --part all`). Either starts with its glossary
+A round without a case has one message: A, B, B2, D, E, E2, F. With `case_first`, one message
+at the end: A, C, B, B2, D, E, E2, F (`draft --part all`). Either starts with its glossary
 line. Leave out any section the round did not have. The draft (`grading.md` §2.2) is already in this order.
+This final message goes out in pieces too, cut at the draft's `piece` lines and given by name: still
+one message, so nothing an earlier piece says is said again.
 
 ### B. MCQs: the score
 
@@ -108,16 +110,6 @@ Each figure given also goes into `round.json` as `figures`, one entry each, with
 or `search` (its shape is in the form): `save` writes them into the session document and the
 page lists them under "Reading, listening & figures". None given → an empty list.<!--end-->
 
-### E3. Under the hood (when the draft carries the note)
-
-The round's one note on the mechanism behind a decision it tested (rule 8, `standards_kits_hood.md`),
-last before the reflection prompt, prepared and source-checked like the other blocks: send it
-under its heading as it stands (`grading.md` §2.3); drop it only where the learner's own answer
-already explained the mechanism. A round whose author
-skipped it, or the questions' message of a round with a case, has none; a round stopped
-before its case has it only when it serves a question answered (the draft leaves a note on the
-case out: the case comes back unread).
-
 ## 4. Scale feedback to the answer, and to the cause of a miss
 
 By the mark: `feedback_guide.md` §4. A missed or partial element, or a wrong MCQ, then follows
@@ -168,8 +160,8 @@ is welcome. Never elsewhere, never as a formula.
 
 ### 4.5 What is not advised
 
-Nothing the draft lists as set aside is asked for in the message, now or at follow-up, or named as
-missed. An action you add that no block, key or answer holds is searched for first, for what limits
+Nothing the draft lists as set aside or optional is asked for in the message, now or at follow-up, or
+named as missed. An action you add that no block, key or answer holds is searched for first, for what limits
 it: `--demand` in the message's one bank search (`claims_search.md`). Advise none that a claim
 limits for this patient.
 
@@ -178,8 +170,7 @@ limits for this patient.
 No word target: the length follows from the answer. The fixed parts are short by
 rule and the words go into the points, by the cause of each miss (§4): a round answered well is
 short. Use headings, short paragraphs and the tables above so it scans quickly. Do not pad
-correct answers to look thorough. `save` records each part's words and warns when a message
-repeats itself.
+correct answers to look thorough.
 
 **Tailoring goes into the live parts**; the finished blocks go as they stand. First words within
 about 30 seconds, then no stall: each piece lands before the last is read (200 words a minute,

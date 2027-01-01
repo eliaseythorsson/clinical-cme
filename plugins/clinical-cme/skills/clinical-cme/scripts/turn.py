@@ -447,8 +447,8 @@ def read_phase(E, work):
         out["phase"] = CLOSING
     elif saved:
         out["phase"] = REFLECTION
-    elif E.in_work(work, E.FEEDBACK_FILE):
-        out["phase"] = SAVING
+    elif E.in_work(work, E.FEEDBACK_FILE) and not pieces_open(E, work, part="feedback"):
+        out["phase"] = SAVING  # not while it goes out in pieces: the save waits for the last (#928)
     elif E.in_work(work, E.DRAFT_FILES["final"]):
         out["phase"] = FEEDBACK
     elif ended:  # graded on the short questions answered, or nothing to grade: nothing is recorded
@@ -483,7 +483,11 @@ def run(E, args):
     if args.label and args.sent:
         E.die("give --label or --sent, not both")
     if getattr(args, "piece", False) and not args.sent:
-        E.die("--piece goes with --sent: one item's feedback sent ahead of the rest")
+        E.die("--piece goes with --sent: a part of the feedback sent ahead of the rest")
+    # the examiner's word on a piece of the final feedback, no text needed (#928)
+    sure = getattr(args, "sure", False) is not False or getattr(args, "reply", None) is not None
+    if sure and not args.sent:
+        E.die("--sure and --reply go with --sent: your word on a piece of the final feedback")
     printed = getattr(args, "printed", False)
     if printed and (not args.sent or getattr(args, "piece", False)):
         E.die(
@@ -496,8 +500,10 @@ def run(E, args):
             "--as-sent goes with --label or --sent: the message filed from the app's own copy of it"
         )
     if (args.label or (args.sent and not printed)) and not as_sent:
-        message = sys.stdin.read()
+        message = "" if sure and sys.stdin.isatty() else sys.stdin.read()
         if not message.strip():
+            message = ""
+        if not (message or sure):
             E.die(
                 "turn %s needs the text on standard input"
                 % ("--label " + args.label if args.label else "--sent")
@@ -563,6 +569,10 @@ def run(E, args):
         note_engine(E, work, nxt)
     now = read_phase(E, work)
     nxt.setdefault("then", AFTER[now["phase"]])
+    if now["phase"] == FEEDBACK and not (
+        filed == "sent:feedback" or ph["phase"] != FEEDBACK and "draft" in nxt
+    ):  # neither the call that wrote the draft nor the one that filed a piece of it (#928)
+        SENT.name_unsent(E, work, nxt)
     if nxt["then"] == "wait" and now["phase"] in EXPECT:
         nxt.setdefault("expect", takes(E, work, now))
     if args.sent:  # the round's usage (#669): the words sent, under the phase they went out in
@@ -1069,7 +1079,11 @@ READER = os.path.join(SKILL, "scripts", "fetch_source.py")
 # `no gate: …` and reads nothing, and the helper reads with `WebFetch` as before #601.
 NETWORK_LOG = (
     " Read a web page only with `python3 %s '<https address | pmid:N | doi:D | pmc:PMCn |"
-    " title:words>'` (the address in single quotes; --out FILE for a PDF); its first line is the"
+    " title:words>' --keep %s --find '<words>'` (the address in single quotes; --find up to"
+    " six times in one call, for as many points): it prints the page's headings and, whole, each section that holds the"
+    " words. Read on, with no new request, by the same call with --section <N> of the headings,"
+    " other words, or no --find at all: then the whole page (a long one or a PDF with --out FILE,"
+    " and read the file). Its first line is the"
     " outcome. Its `no gate:` means the skill runs outside its plugin: then read with WebFetch"
     ' as before. Each read: append one JSON line to %s, {"who": "%s", "line": <that first line>}'
     ' (by WebFetch: {"who": "%s", "tool": "web_fetch", "host": <host only>, "outcome": "ok" |'
@@ -1079,8 +1093,16 @@ NETWORK_LOG = (
 
 def network_log(folder, who):
     """The reader's and the network log's clause of a fetching helper's brief: its file in
-    `folder`."""
-    return NETWORK_LOG % (shell_quote(READER), os.path.join(folder, "network.jsonl"), who, who)
+    `folder`, and the folder there that keeps the pages it read (#927). Each role has its own: a
+    checker asks the website itself and never reads the author's copy (ADR 0031)."""
+    keep = shell_quote(os.path.join(folder, "pages_" + who))
+    return NETWORK_LOG % (
+        shell_quote(READER),
+        keep,
+        os.path.join(folder, "network.jsonl"),
+        who,
+        who,
+    )
 
 
 def author_brief(flags):
@@ -1259,6 +1281,9 @@ def card_check(E, work, nxt):
     )
     waiting = (out.get("verdicts") or {}).get("waiting") or 0
     folder = os.path.abspath(work)
+    against = (
+        E.requested_advice(work) if waiting else None
+    )  # also for a later request's checker (#941)
     if waiting and not E.in_work(work, E.REQUEST_EVIDENCE):
         if ledger_flags(E, work)["helpers"]:
             nxt.setdefault("helpers", []).append(
@@ -1270,11 +1295,12 @@ def card_check(E, work, nxt):
                     "background": True,
                     "wait": False,
                     "once": "unless one is checking these cards already",
-                    "brief": 'Follow %s. List: %s. Write: %s. Scope: cards.%s Reply only "done".'
+                    "brief": 'Follow %s. List: %s. Write: %s. Scope: cards.%s%s Reply only "done".'
                     % (
                         os.path.join(SKILL, "references", "evidence_check.md"),
                         os.path.join(folder, E.REQUEST_FILE),
                         os.path.join(folder, E.REQUEST_EVIDENCE),
+                        " Against them: %s." % against if against else "",
                         network_log(folder, "checker"),
                     ),
                 }
@@ -1285,6 +1311,10 @@ def card_check(E, work, nxt):
                 "a `## Cards` section (evidence_self_check.md, evidence_check.md §8)"
                 % os.path.join(folder, E.REQUEST_EVIDENCE)
             )
+            if against:
+                nxt["verify"] += (
+                    "; what the bank holds against them: %s (evidence_scope.md §2)" % against
+                )
             nxt.setdefault("read", []).append(
                 ref("evidence_self_check.md", "no checker: the requested cards")
             )
@@ -1329,8 +1359,7 @@ def drafted(E, work, part="questions", at=None):
         nxt["send"] = (
             "the final feedback without the case, written from the draft: its [live: …] parts written, "
             'without the draft\'s comment lines: %sone line: "%s" (never "sealed": rule 11), the round '
-            "summary, reading, Listening for the topics answered, the Under the hood note if the draft has "
-            "one, the reflection prompt (feedback_live.md §2)"
+            "summary, reading, Listening for the topics answered, the reflection prompt (feedback_live.md §2)"
             % (
                 "the feedback on %s, which has not gone out yet (nothing of the pieces that have), "
                 % " and ".join(left)
@@ -1367,6 +1396,8 @@ def drafted(E, work, part="questions", at=None):
             "piece sent as soon as it is written and given to `turn --sent --piece`, the last (the case "
             "sent after it) to `turn --sent`, without the case"
         )
+    if out.get("final"):
+        nxt = SENT.in_pieces(E, work, nxt, out)
     if out.get("cards_unverified"):
         nxt.setdefault("fix", []).append(
             "%d card(s) of these items have no verdict in the evidence file: check them "
@@ -1511,9 +1542,10 @@ def item_drafted(E, work, at=None):
 
 def grading_form(work, part="questions", item=None, by_item=False):
     what = (
-        "every MCQ's `correct` and every rubric element hit, partial or missed with the learner's words, "
-        "and of each miss the `cause` (coding_cause.md), what it `asks` for and what leaving it out would "
-        "have changed (`changes`, `without`), before any prepared text is used (grading.md §2.1)"
+        "every MCQ's `correct` and every rubric element hit, partial or missed with the learner's words (an "
+        "`optional` one hit or `not done`), and of each miss the `cause` (coding_cause.md), what it `asks` for "
+        "and what leaving it out would have changed (`changes`, `without`), before any prepared text is used "
+        "(grading.md §2.1)"
     )
     if part != "questions":
         what += "; the case's rubric by stage"
@@ -1903,6 +1935,7 @@ def turn_message(E, args, ph, label, message):
     p, work = ph["phase"], args.work
     allowed = takes(E, work, ph)
     if label not in allowed:
+        unsent = SENT.unsent_pieces(E, work) if p == FEEDBACK else []  # (#928)
         E.die(
             "a message labelled %s does not fit the round now (phase %s): %s; this phase takes: %s"
             % (label, p, why_not(ph, label), ", ".join(allowed) or "no message")
@@ -1911,6 +1944,7 @@ def turn_message(E, args, ph, label, message):
                 if p in SENT_ALREADY
                 else ""
             )
+            + "".join("; " + line for line in unsent)
         )
     if label == "end-round":
         return "end-round:notes", ending(E, args, ph, message)
@@ -2568,8 +2602,8 @@ def card_request(E, args, ph, message):
 #   prepare_finishing  written and checked (or no checker runs): `finish-prepare` runs, or its error is fixed
 #   prepare_revising   sent back once (the one pass back): `finish-prepare --revised` runs; claims first
 #                      with helpers (issue #423), first the re-check of each part (checks_recheck: the
-#                      item checker again, the claims checker on claims added or changed in the
-#                      revision, the solver only on stems that changed), waited for
+#                      items, the claims and the stems that changed since they were checked, #926), waited for;
+#                      again for what the author changes once the lint has stopped the revised round
 #   prepare_sweep      stashed; the review sweep's results to file (`tag-checks --results`)
 #   prepared           stashed, the sweep filed or none: nothing left
 #
@@ -2730,17 +2764,20 @@ def early_checker(E, folder, sealed, flags, wait):
     return dict(helper, wait=wait, go_on=True)
 
 
+def checked_parts(E, folder, plan):
+    """Claims first: the files of the plan's round that are written and that its checker reads, the Under the
+    hood explanation last (rule 17), a part of its own."""
+    asked = prep_sealed(E, plan)[0]
+    return [s for s in asked if filled(os.path.join(folder, s))] + E.concept_parts(folder, plan)
+
+
 def unchecked(E, work, plan, revised=False):
     """The sealed files written whose evidence file is missing or empty; claims first (issue
     #404), whose three checks' files are not all whole (the evidence file is the engine's; after
     the one revision, `revised`, the re-check's files, issue #423)."""
     folder = os.path.join(work, E.NEXT_DIR)
     if plan.get("claims_first") is True:
-        return [
-            s
-            for s in prep_sealed(E, plan)[0]
-            if filled(os.path.join(folder, s)) and E.checks_missing(folder, s, revised)
-        ]
+        return [s for s in checked_parts(E, folder, plan) if E.checks_missing(folder, s, revised)]
     return [
         s
         for s in prep_sealed(E, plan)[0]
@@ -2757,8 +2794,7 @@ def prep_stashed(E, work, plan):
         return False
     meta = plan.get("prepared") or {}
     return bool(
-        isinstance(doc, dict)
-        and doc.get("payload")
+        E.prepared_payload(doc)
         and doc.get("gen") == meta.get("gen")
         and doc.get("session_id") == meta.get("session_id")
         and doc.get("made") == meta.get("made")
@@ -2852,6 +2888,7 @@ def run_prepare(E, args):
                 % ("ended" if rph == ENDED else "under way", rph)
             )
     flags = ledger_flags(E, work)
+    rule_as_it_stands(E, work)
     ph = read_prep_phase(E, work, flags["helpers"])
     # its own cost (#913), before the step that may stash the round with it
     tokens, times = helper_figures(args)
@@ -2875,6 +2912,16 @@ def run_prepare(E, args):
     E.note_turn_load(work, "preparation", nxt, helper_tokens=tokens)
     print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
     return 0
+
+
+def rule_as_it_stands(E, work):
+    """What the checker was given to rule on is held to the round as it stands (#940). Its author may have changed it
+    since, where the packing stopped: a main decision is then ruled on anew. After a send-back the re-check does
+    so (rechecking), once what its author had no leave to change is put back."""
+    folder = next_folder(E, work)
+    for sealed in () if prep_mark(E, work).get("sent_back") else E.SEALED_FILES:
+        if filled(os.path.join(folder, sealed)) and E.checks_asked(folder, sealed) is not None:
+            E.demands_to_check(folder, sealed)
 
 
 def helper_job(helper, one_checker):
@@ -2943,7 +2990,10 @@ def planning(E, args, flags):
     work = args.work
     folder = os.path.join(work, E.NEXT_DIR)
     for name in E.PREPARED_FILES + (
+        E.CONCEPT_FILE,
+        E.CONCEPT_EVIDENCE,
         PREP_LINT,
+        E.LINT_SEEN_FILE,
         PREP_MARK,
         E.PREP_COST_FILE,
         E.CLAIMS_PLAN_FILE,
@@ -3263,7 +3313,9 @@ def tag_lists(E, work, plan, kind):
 def claims_checkers(E, folder, sealed, flags, which):
     """Claims first (issue #404): what a written part's checks still need (`which`, as
     `checks_missing` names them), as one part of the round checker's brief (round_checker): the
-    blind solve, the claims, the item check. Paths only; the solve reads only the stems."""
+    blind solve, the claims, the item check; after a revision the item check is of the items in a file of
+    the engine's (#926), which the brief names without saying which they are. Paths only; the solve reads only
+    the stems."""
     part = E.checks_part(sealed)
     path = lambda kind: os.path.join(folder, kind % part)  # noqa: E731 (a short local helper)
     steps = []
@@ -3272,22 +3324,28 @@ def claims_checkers(E, folder, sealed, flags, which):
     if "claims" in which:
         steps.append("claims %s -> %s" % (path(E.CHECKS_LIST), path(E.CHECKS_VERDICTS)))
     if "item" in which:
-        steps.append("item (folder %s) -> %s" % (folder, path(E.CHECKS_ITEM)))
+        again = (
+            "; the items: %s" % path(E.CHECKS_ITEMS) if E.checks_rechecking(folder, sealed) else ""
+        )
+        steps.append("item (folder %s%s) -> %s" % (folder, again, path(E.CHECKS_ITEM)))
     return [{"part": part, "steps": steps}] if steps else []
 
 
-def round_checker(parts, flags, tags=None, folder=None):
+def round_checker(parts, flags, tags=None, folder=None, again=False):
     """Claims first (issue #452): ONE checker for the whole round in place of a claims checker, a
     solver and an item checker a part (every helper costs its fixed start-up, about 60k tokens):
     it solves blind first, then checks the claims of all parts in one batch, then the items, and
-    the round's tag list last (round_check.md). [] when nothing is left to check."""
+    the round's tag list last (round_check.md). [] when nothing is left to check. `again`: the re-check."""
     if not parts and not tags:
         return []
     text = "; ".join("Part %s: %s" % (p["part"], ", ".join(p["steps"])) for p in parts)
     if tags:
         text += ("; " if text else "") + "Tags: %s -> %s" % (tags["list"], tags["results"])
     steps = {s.split(" ", 1)[0] for p in parts for s in p["steps"]}
-    one, after = BRIEFS.round_check_files(folder, steps, tags) if folder else (None, None)
+    hood = "concept" in [p["part"] for p in parts]
+    one, after = (
+        BRIEFS.round_check_files(folder, steps, tags, hood, again) if folder else (None, None)
+    )
     then = " Then, once every solver file is written and never before: %s." % after if after else ""
     return [
         {
@@ -3310,22 +3368,23 @@ def round_checker(parts, flags, tags=None, folder=None):
 
 def rechecking(E, args, flags, plan):
     """Claims first, after the one revision (issue #423): each written part's re-check begun
-    (checks_recheck), its helpers started until their files are whole, then `finish-prepare
-    --revised`, which shows only what is still found. Never a second send-back."""
+    (checks_recheck: only what changed), its helpers started until their files are whole, then
+    `finish-prepare --revised`, which shows what is still found. With nothing changed no helper starts.
+    Never a second send-back."""
     folder = next_folder(E, args.work)
     helpers = []
-    for sealed in prep_sealed(E, plan)[0]:
-        if not filled(os.path.join(folder, sealed)):
-            continue
+    for sealed in checked_parts(E, folder, plan):
         E.checks_recheck(folder, sealed)
+        E.demands_to_check(folder, sealed)
+        E.checks_ask_again(folder, sealed)
         helpers += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed, True))
-    helpers = round_checker(helpers, flags, folder=folder)
+    helpers = round_checker(helpers, flags, folder=folder, again=True)
     if not helpers:
         return finishing(E, args, flags, revised=True)
     return {
         "helpers": helpers,
         "fix": [
-            "the round is checked once more after its revision: wait for the checker, then run "
+            "what the revision changed is checked once more: wait for the checker, then run "
             "`turn --prepare`, which keeps what is still found; the round is not sent back again"
         ],
     }
@@ -3343,6 +3402,8 @@ def prep_checking(E, work, flags):
         parts = []
         for sealed in unchecked(E, work, plan):
             E.checks_inputs(folder, sealed)  # the list and the stems, before any helper starts
+            E.demands_to_check(folder, sealed)  # named by his brief alone, not by a start (#940)
+            E.checks_ask_again(folder, sealed)
             parts += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed))
         tags = tag_lists(E, work, plan, "tag")
         # the round's own tag list (one, a few tags) goes to the round's checker; any more get
@@ -3486,8 +3547,8 @@ def finishing(E, args, flags, revised=False):
         ]
     nxt["fix"] = [
         "the round goes back once: the helpers in order (the checkers' retry, then the author's revision), "
-        "then `turn --prepare`, which stashes what is still found. Never open %s: it names content"
-        % os.path.join(folder, PREP_LINT)
+        "then `turn --prepare`, which stashes what is still found. Never open %s or the `send_back` files beside "
+        "it: they name content" % os.path.join(folder, PREP_LINT)
     ]
     return nxt
 
@@ -3506,7 +3567,7 @@ def finish_error(E, work, flags, error, revised=False):
             else:
                 E.checks_inputs(folder, s)
             helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s, revised))
-        helpers = round_checker(helpers, flags, folder=folder)
+        helpers = round_checker(helpers, flags, folder=folder, again=revised)
         return {
             "helpers": helpers,
             "fix": [error + " — start those helpers once more, then `turn --prepare`"],

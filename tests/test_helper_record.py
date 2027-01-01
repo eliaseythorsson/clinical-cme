@@ -17,7 +17,16 @@ import examples
 from examples import cme
 from test_card_check import carded
 from test_cards import verdicts
-from test_claims_checks import FAULTS, checks, claim, drafted, finding, jsonl, rechecked
+from test_claims_checks import (
+    FAULTS,
+    checks,
+    claim,
+    drafted,
+    finding,
+    jsonl,
+    mended,
+    rechecked,
+)
 from test_claims_reread import bank_claim, with_rereads
 from test_fetch_source import HTML, Web, fs
 from test_figures import FINDING, with_finding
@@ -243,17 +252,22 @@ def test_claims_first_counts_each_kind_and_what_was_settled_without_the_author(t
     head = "<!-- block: Q2 teach -->\n"
     assert head in kit
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write(kit.replace(head, head + "Widgets never rattle [qc1].\n"))
+        fh.write(kit.replace(head, head + "A widget always hums [qc1].\n"))
     check = turn(w)
     checks(w.p("next"), **FAULTS)
     back = turn(w, *figures(ids(check)[0] + "=150000"))
     assert back["phase"] == "prepare_revising"
+    mended(w.p("next"))
     again = turn(w, *figures(ids(back)[0] + "=250000"))
     rechecked(
         w.p("next"),
         findings={
             "questions": [
-                dict(finding("unsupported", "Q2 teach", "Widgets never rattle."), item="Q2")
+                dict(
+                    finding("unsupported", "Q2 teach", "A widget always hums."),
+                    item="Q2",
+                    narrowed="A widget hums [qc1].",
+                )
             ]
         },
     )
@@ -266,7 +280,7 @@ def test_claims_first_counts_each_kind_and_what_was_settled_without_the_author(t
         ("checker", "recheck"),
     ]
     assert got["sent_back"] == {"claim_changed": 1, "overstated": 1, "second_answer": 1}
-    assert got["settled"] == 1  # the sentence the engine took out after the re-check
+    assert got["settled"] == 1  # the sentence the engine narrowed after the re-check
 
 
 def test_a_changed_claim_under_a_key_is_one_fault_and_nothing_is_said_of_settling(tmp_path):
@@ -280,12 +294,15 @@ def test_a_changed_claim_under_a_key_is_one_fault_and_nothing_is_said_of_settlin
     assert cost(w)["sent_back"] == {"claim_changed": 1, "claim_overstated": 1}
 
 
-def test_a_round_that_did_not_go_back_says_nothing_of_settling(tmp_path):
+def test_a_round_without_a_fault_did_not_go_back_and_had_nothing_to_settle(tmp_path):
+    """Claims first, a fault is settled without the author at the first check too (#925), so the count
+    is there, and nought, where that check found none; a round with no such check says nothing of it
+    (above)."""
     w = drafted(tmp_path)
     turn(w)
     checks(w.p("next"))
     assert turn(w)["phase"] == "prepared"
-    assert cost(w)["sent_back"] == {} and "settled" not in cost(w)
+    assert cost(w)["sent_back"] == {} and cost(w)["settled"] == 0
 
 
 def no_guideline_named(w):
@@ -694,6 +711,7 @@ def test_the_record_and_all_that_is_printed_name_nothing_of_the_round(tmp_path):
     names = set(cme.HELPER_ROLES + cme.HELPER_REASONS + cme.SENT_BACK_KINDS)
     names |= set(["minutes", "helpers", "tokens", "by_helper", "sent_back", "settled", "page_text"])
     names |= set(["role", "reason", "reads", "held", "printed", "not_counted"])
+    names |= {"demands", *cme.PREP_DEMANDS}  # what became of what the round asks for (#940)
     assert set(re.findall(r'"([^"]*)"', text)) <= names
     # the conversation is shown no more than before: no record, no count of page text
     for word in ("by_helper", "sent_back", "page_text", "first_writing", "150000"):
@@ -759,6 +777,8 @@ def test_the_readers_line_gives_both_figures_and_says_when_nothing_was_printed(t
         assert fs.main([url] + list(argv), out, {}, page) == fs.EXIT_READ
         return out.getvalue().split("\n", 1)
 
+    line, text = first("--find", "word")
+    assert cme.fetch_chars({"line": line}) == (499, len(text) - 1), line
     for argv, printed in (((), 499), (("--max-chars", "20"), 20), (("--out", None), None)):
         argv = [a or str(tmp_path / "page.txt") for a in argv]
         line, text = first(*argv)
@@ -766,6 +786,34 @@ def test_the_readers_line_gives_both_figures_and_says_when_nothing_was_printed(t
         assert row == (499, printed), line
         if printed is not None:
             assert len(text) == printed + 1  # what it printed, and the line's end
+
+
+def test_a_page_read_by_section_counts_what_was_printed_of_it_and_a_kept_look_is_no_fetch(learner):
+    """#927: the characters printed against the characters of the page; a further look at the
+    reader's own copy asks no website, so it adds what it printed and no page."""
+    turn(learner, "--store", learner.store())
+    learner.draft(lines(learner.listed()))
+    learner.write(
+        os.path.join("next", "network.jsonl"),
+        fetched(
+            ("author", "read: www.who.int text/html 90000 (printed 7000)"),
+            ("author", "read: www.who.int text/html 90000 (kept) (printed 3000)"),
+            ("checker", "read: www.who.int application/pdf 50000 (12 pages) (printed 9000)"),
+            ("checker", "read: www.who.int application/pdf 50000 (12 pages) (kept) (to a file)"),
+            (
+                "checker",
+                "read: www.cdc.gov text/html 800 (kept) (printed 100)",
+            ),  # its fetch: before
+        ),
+    )
+    assert turn(learner)["phase"] == "prepared"
+    assert cost(learner)["page_text"] == {"reads": 2, "held": 140000, "printed": 19100}
+    log = learner.read_json("publish", "data", "state.json")["network"]["log"]
+    rows = sorted(r[6:] for r in log if r[3] != "examiner")
+    assert rows == [
+        ["www.who.int", "ok", 1, 50000, 9000],
+        ["www.who.int", "ok", 1, 90000, 10000],
+    ]
 
 
 def test_an_older_network_log_loads_and_goes_on_beside_new_rows(tmp_path):

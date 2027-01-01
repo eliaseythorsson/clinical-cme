@@ -108,7 +108,8 @@ COMMANDS = (
         " into the work folder, with `prepared.unchecked` naming the sealed files that came "
         "without "
         "an evidence file (start a checker for each), and the round's own claims, when it "
-        "carries any, as `round_claims.json` (never opened before the save, issue #498), and "
+        "carries any, as `round_claims.json`, with its Under the hood explanation, `sealed_concept.json` "
+        "(rule 17; neither is opened: they are for the save, issue #498), and "
         "`fetch_not_allowed` (`entries`: what to add, each host as it failed, or `*.name` for "
         "one under a listed tree; `say`: one line for the learner, word for word) when its "
         "checkers found sites "
@@ -155,24 +156,28 @@ COMMANDS = (
         "question or case whose key has no rubric block); a form never "
         "overwrites what was filled in. Beside each rubric element of that part it puts what the "
         "learner's claims bank holds against the action (`limits`, #938; `given.limits` when no bank "
-        "was here to ask); nothing of a part still sealed is looked for. It also notes when it ran, as "
-        "the time the learner's message arrived (`round_clock.md` §6.2): run it first when a "
+        "was here to ask); nothing of a part still sealed is looked for. What its author wrote of an "
+        "action is filled in, without its claims, and an optional one is marked so (#939). It also notes "
+        "when it ran, as the time the learner's message arrived (`round_clock.md` §6.2): run it first when a "
         "message arrives.",
     ),
     (
         "`draft --work W --part questions\\|case\\|all [--item K]`",
         "Once the grading form is marked (every rubric element hit, partial or missed with the "
-        "learner's words, every MCQ's `correct`, the `cause` of each miss and what leaving the "
-        "action out would have changed; refused while one is blank: marks before text), "
+        "learner's words, an optional one hit or `not done`, every MCQ's `correct`, the `cause` of each miss "
+        "and what leaving the action out would have changed; refused while one is blank: marks before text), "
         "put "
         "together the draft of a feedback message from the kits' prepared blocks "
         "(`standards_kits.md` "
         "rule 8; ADR 0009): the reveals, then per item the answer step by step as marked and its "
         "numbered points with the blocks their marks call for (ADR 0040: none for an element "
         "answered well), with `[live: …]` where only the examiner can write, a `check` line above a "
-        "block whose claim the evidence file does not confirm and a `repeat` line above one whose "
+        "block whose claim the evidence file does not confirm or whose sentence was narrowed, taken "
+        "out or left in doubt (ADR 0051), and a `repeat` line above one whose "
         "claims an earlier block carries; the final message also gets the "
-        "kit's reading and listening notes. Writes `W/draft_questions.md` (the questions' "
+        "kit's reading and listening notes, and a `piece` line where each of its pieces begins "
+        "(`pieces`: how many; #928, #929), as it goes out as it is written (`turn --sent --piece`). "
+        "Writes `W/draft_questions.md` (the questions' "
         "feedback, "
         "with a case still to come) or `W/draft.md` (the final feedback; `all`: every item, as "
         "with "
@@ -181,11 +186,12 @@ COMMANDS = (
         "stamp in `W/times.json`) gets its final draft from `questions`, `case_set_aside` printed: "
         "nothing of the "
         "case's kit or evidence file but an Under the hood note on an item answered, and, when the "
-        "questions' feedback went out already, only the closing parts. An action set aside (#938): "
+        "questions' feedback went out already, only the closing parts. An action set aside (#938) or "
+        "optional (#939): "
         "the draft opens with the list of what not to advise, and a `check` line stands above each "
         "block of the same item that names it. Prints counts only: "
         "`blocks`, "
-        "`live`, `checks`, `points`, `set_aside`, `repeats`, `no_prepared_text`, `sent_as`, and "
+        "`live`, `checks`, `points`, `set_aside`, `optional`, `repeats`, `no_prepared_text`, `sent_as`, and "
         "`cards_unverified` (the cards of "
         "these items with no verdict in the part's "
         "evidence file: check them and write their lines, `evidence_self_check.md` and `evidence_check.md` §8, before "
@@ -206,17 +212,18 @@ COMMANDS = (
         "Not part of a normal round. Notes when a message went out, where the engine cannot tell "
         "(`round_clock.md` §6.2): no file was written as sent, or it was written late. Its stamp "
         "carries `by: sent` (said "
-        "to be out, not only printed), which `turn` reads, whoever ran it.",
+        "to be out, not only printed), which `turn` reads, whoever ran it. Refused for a feedback that "
+        "is going out in pieces: `turn` times each.",
     ),
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent [--piece \\| --printed] [--as-sent] \\| --prepare [--no-evidence] [--replace]] "
+        "\\| --sent [--piece [NAME] [--sure [N]] \\| --reply N \\| --printed] [--as-sent] "
+        "\\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J] "
         "[--helper-tokens ID=N[,MS]]`",
-        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape. Reads the "
-        "round's **phase** from the work "
+        "One step of a round of any shape (ADR 0020; `scripts/turn.py`). Reads its **phase** from the work "
         "folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send "
         "after "
         "Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` "
@@ -230,11 +237,9 @@ COMMANDS = (
         "`late_closed`: below), whatever started it: the older commands included, the "
         "first message counted as out once `sent` stamped it or the learner answered it. With "
         "`--store` it "
-        "starts the round (`start`, with its one-off options: `--mcqs`, `--focused`, `--domain`, "
-        "`--case`, "
-        "`--no-case`, `--no-prepared` and the rest; `--resume` when the learner says a round "
+        "starts the round (`start`, with its one-off options, `start.md`; `--resume` when the learner says a round "
         "stopped before its "
-        "end, a usage limit or a closed chat: `say` opens with one line, read from the store: the "
+        "end (usage limit, closed chat): `say` opens with one line from the store: the "
         "last round saved "
         "(in full, or without its reflection) and whether a round after it comes back with the "
         "same prepared "
@@ -246,9 +251,8 @@ COMMANDS = (
         "with `--label "
         "reflection` and closed by `turn` (`late_closing`, then `late_closed`: publish), and the "
         "next `turn` "
-        "starts the round with the options given, its first `say` line that the reflection is "
-        "saved, "
-        "`store.md` §6); with `--label` it files the learner's message on standard input (`--as-sent`, "
+        "starts the round as given, its first `say` line that the reflection is saved); "
+        "with `--label` it files the learner's message on standard input (`--as-sent`, "
         "or with `--sent`: the app's copy, ADR 0047) under that label, "
         "refused in one line (why, and the labels the phase takes) where the phase "
         "does not take "
@@ -271,10 +275,12 @@ COMMANDS = (
         "text just "
         "sent (standard input): the first message and the "
         "questions after Stage 1 are filed from `present`'s text (`--printed`), the questions' "
-        'feedback, given up to "The case follows.", as `W/feedback_questions.md` (`--piece`: one '
-        "item's, added, the phase held for the rest, `feedback_live.md` §2), Stage 2 as "
+        'feedback, given up to "The case follows.", as `W/feedback_questions.md`, Stage 2 as '
         "`W/stage2.md`, "
-        "the final feedback as `W/feedback.md`, and the time each went out noted (`sent`); with "
+        "the final feedback as `W/feedback.md` (`--piece`: a part of either, added, the phase held; of the "
+        "final one by name, as in `then`; no text: `--sure N` files text N in doubt as it, `--reply N` says "
+        "that was a reply, `--sure` alone that nothing of it is left to send; `counted`: the pieces "
+        "counted), and the time each went out noted (`sent`); with "
         "neither "
         "it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its "
         "own command "
@@ -344,12 +350,9 @@ COMMANDS = (
         "`prepare_revising` (sent "
         "back once: the checkers in `recheck`, then the author, Parts `revise`; then "
         "`finish-prepare --revised`; "
-        "with `claims_first` on and helpers, first the re-check (#423): the item checker "
-        "again, the "
-        "claims checker on the claims added or changed in the revision, the solver only on stems "
-        "that "
-        "changed, the first pass's files set aside as `<name>.first.jsonl`, never a second "
-        "send-back), "
+        "with `claims_first` on and helpers, the author mends the items that came back "
+        "(`next/send_back.md`), and what then is not as it was checked is checked again: items "
+        "(`next/items_to_check_<part>.md`), claims, stems (ADR 0052); never a second send-back), "
         "`prepare_sweep` (stashed: the review sweep's results filed with `tag-checks --results`) "
         "and "
         "`prepared`. Prints `phase` and `next` (`helpers`, `read`, `fix`, `fetch` (`run`: the "
@@ -365,8 +368,7 @@ COMMANDS = (
         "`turn --prepare`, with `--deck '<json>'` while a round that rewrites "
         "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints "
         "the publish "
-        "set as it stands. Its one mark: `W/next/turn_prepare.json`, tied to the plan by its "
-        "checksum. `--helper-tokens ID=N`: a finished helper's id (`helpers`) and tokens (`state_usage.md`).",
+        "set as it stands. `--helper-tokens ID=N`: a finished helper's id (`helpers`) and tokens (`state_usage.md`).",
     ),
     (
         "`request-card --work W`",
@@ -392,8 +394,9 @@ COMMANDS = (
         "form as filled in (`W/round.json`, `round_forms.md` §2; a blank score stops it, nothing "
         "recorded), the session "
         "document is written (part A assembled in the order of the round from the sealed `present` "
-        "blocks, Stage 2 as sent, the answers, the questions' feedback and the final feedback), "
-        "with"
+        "blocks, Stage 2 as sent, the answers, the questions' feedback and the final feedback; the "
+        "Under the hood explanation the prepared round brought, once its item was played: "
+        "`under_the_hood`, rule 17), with"
         " the page file (`page_state.md` §7) and an emptied `data/prepared.json`. Everything is "
         "found by its fixed "
         "name (`work_folder.md` §6.1); the page settings given at the start are applied so the mix "
@@ -624,6 +627,10 @@ COMMANDS = (
     (
         "`prepare --work W [--if-needed] [--allow-unreflected]`",
         "Plan the next round (as of tomorrow) from the current ledger, into `W/next/plan.json`. "
+        "With an Under the hood explanation in the round (rule 17) the plan's `concepts` holds `recent`, "
+        "what was explained less than four calendar months ago, counted from the day it was given, and "
+        "`hints`, open gaps and repeated errors; `W/next/concepts_past.jsonl` holds every one so far, from "
+        "`data/concepts.json` and the page file's library (#931). "
         'Prints counts only, or `"prepare": false` with the reason (setting off, reflection pending,'
         " or — with `--if-needed` — a usable round is already prepared in the store). `--allow-"
         "unreflected` plans although the last session has no reflection yet (the scheduled task "
@@ -693,13 +700,15 @@ COMMANDS = (
         "the"
         " kits and their sections (rule 8); a problem is an error (exit 2, nothing stashed) that "
         "lists every one by file, key, field or section, whatever the evidence says and also with "
-        "`--no-evidence` or `--revised`. **Judgement calls** (an abbreviation that looks "
-        "undefined, "
-        "rule 5; time anchors that look mixed, rule 6; a card whose key nests with one of the "
+        "`--no-evidence` or `--revised`. **Judgement calls** (an abbreviation not "
+        "defined, "
+        "rule 5; time anchors mixed, rule 6; a card whose key nests with one of the "
         "plan's `card_facts`, rule 13): counted in `lint` (`abbreviations`, `time_anchors`, "
         "`known_facts` when any, `where` by file, `details`: the path of `W/next/lint.md`, where "
         "the "
-        "findings are written for the author and never printed). Then reads the last two lines of "
+        "findings are for the author, never printed); one that his last `keys` showed on the same "
+        "text is accepted, a warning (#924). "
+        "Then reads the last two lines of "
         "each evidence file (`Checked: <date>, <n> claims, <n> not verified` and `Keys "
         "contradicted:"
         " <n>`, `evidence_check.md` §4) for every sealed part the round has, and prints counts and "
@@ -726,15 +735,15 @@ COMMANDS = (
         "card not verified then is never released (a warning, counts only). Nothing contradicted, "
         "no judgement call and no file to "
         "recheck → the round is packed and joins the publish set as `data/prepared.json` "
-        "(`prepared_round.md` §8) in the"
-        ' same command. Otherwise → `"stashed": false` and a `next` line: the checker retries the '
+        "(`prepared_round.md` §8)."
+        ' Otherwise → `"stashed": false` and a `next` line: the checker retries the '
         'files in `recheck` once, then the author revises once (`"revise": true` when a key is '
         "contradicted or the lint made a judgement call; after a retry it also carries what was "
         "confirmed into the kits), and the command is run again with `--revised`, which stashes; "
-        'what is still found is then listed under `warnings` ("accepted after one revision: …", '
+        'what is still found is under `warnings` ("accepted after one revision: …", '
         '"accepted after one retry: … n of m claims not verified"). An evidence file that is '
         "missing, empty or without either count line in that form (also one that counts no claims, "
-        "or more not verified than claims) is an error (exit 2, nothing stashed), never a count of "
+        "or more not verified than claims) is an error (exit 2), never a "
         "zero. `--no-evidence` is for a session that runs no checker: the round is stashed without "
         "evidence files, so the sources are checked at the session; the lint runs all the same. "
         "The "
@@ -754,35 +763,32 @@ COMMANDS = (
         "three checks' files (`next/claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
         "`solver_<part>.jsonl`; one not whole is an error, exit 2, nothing stashed; with "
         "`--revised`, "
-        "those of the re-check after the revision, #423, merged with the first pass's "
-        "verdicts, "
+        "the re-check's, with what stands of the first pass, "
         "and a re-check not begun is such an error too): a block per claim, a block per finding, "
         "the "
         "cards' verdicts from their claims (or `waiting`, #711), the end lines; it prints "
         "`checks` (`claims` by status, "
         "`bank`: the bank's claims not read again, `bank_claims`: the bank's claims `cited`, "
-        "`reread` (on a claims checker's list), `confirmed`, `disputed`, `unreachable` and `extra` "
+        "`reread`, `confirmed`, `disputed`, `unreachable` and `extra` "
         "(read again as due, #422), `offered` and `usable` (`key`, `teach`, `card`; issue "
-        "#523), `findings` by kind, `keys_not_signed`, `cut`); a changed "
-        "or overstated claim or a finding that sends back sends the author back once (`revise`), "
-        "never a checker "
-        "(`recheck` empty); with `--revised` the round is kept: a sentence of a teaching block "
-        "(`hit`, "
-        "`partial`, `missed`, `teach`, `decisive`, `differential`, `pearls`, `deeper`) the "
-        "re-check still finds "
-        "unsupported or overstated is taken out of the kit where it reads as quoted (`cut`; not "
-        "the "
-        "block's only sentence), every other finding is shown to the examiner in the draft (a "
-        "key's unheld word of rank or comparison), never a stop (warnings, counts only). "
+        "#523), `findings` by kind, `keys_not_signed`, `narrowed`, `cut`, `made_optional`: actions that did "
+        "not stand, #939, #940); a teaching sentence "
+        "beyond its claims, or on a changed or overstated claim, is narrowed as the checker wrote "
+        "it (`narrowed`) or taken out (`cut`), each only where that is shown to be safe, or left "
+        "in, at either check, and the examiner told; a fault "
+        "that bears on an answer or a dose (`mending.py`, ADR 0051) sends the author back once "
+        "(`revise`; the items only in `next/send_back.md`), never a checker (`recheck` empty); with "
+        "`--revised` the round is kept, and "
+        "every other finding is shown to the examiner in the draft, never a stop (warnings, counts only). "
+        "`under_the_hood` (rule 17): whether the round has its explanation, a part of its own "
+        "that is in no other count. "
         "When the round is stashed (#405), the round's own "
         "claims (`origin` `round`) that the claims checker confirmed as it read them are written "
         "out, "
         "standing `checked`, on the job's date, ids `rnd-<16 hex>` from their point, statement and "
         "url, "
-        "the author's own fields left out, `round` the round's HMAC name (below: the bank never "
-        "counts a reading by the round that wrote the claim), into "
-        "`data/claims/<round id>.jsonl` (`store.md` §1), for a "
-        "later step to submit to the claims bank; nothing is sent. A claim with another verdict or "
+        "the author's own fields left out, `round` the round's HMAC name (below), into "
+        "`data/claims/<round id>.jsonl` (`store.md` §1). A claim with another verdict or "
         "none, "
         "changed after it was read, a bank or library claim, or one the bank's entry check refuses "
         "is not "
@@ -941,12 +947,23 @@ COMMANDS = (
         "The author's check before finishing: the key headers and rubric blocks of sealed files "
         "(`standards.md` rule 9) and, for a folder, the kits' sections (rule 8; a kit not written "
         "yet is not a problem "
-        "here). Prints the key ids each file has and `problems`, naming file, key, field and "
+        "here) and the Under the hood explanation (rule 17). Prints the key ids each file has and "
+        "`problems`, naming file, key, field and "
         "section"
         " only, never a topic or a value; with `--plan`, also whether the number of headers of "
         "each "
         "type matches the plan's counts. `review` lists the lint's judgement calls as counts per "
-        "file; the findings go to `lint.md` in the folder (`details`). Exit code 1 when there is a "
+        "file; the findings go to `lint.md` in the folder (`details`). Which it showed is noted in "
+        "`lint_seen.json`, as digests: `finish-prepare` accepts those whose text has not changed "
+        "since (#924). Of a round written claims first (#939, `standards_rubric_claims.md`) also how the "
+        "rubrics' actions are written (`problems`: one without support or without what goes wrong, two in one "
+        "line, support that no claims file holds, a rubric without a main decision or one on something to do that is "
+        "no action; `warnings`: a line called reasoning that names something to do), a key's factual sentences "
+        "without claim ids (here alone; each is in `lint.md`), and "
+        "`demands`: each action, keyed option and best answer, `listed` in `demands.json` in the folder with "
+        "its support and what the claims bank holds against it, how many are `limited`, and `say` when the "
+        "bank was not asked. One that is limited is a problem here, and for no later command, until it is "
+        "changed, made optional or answered in the author's log (`Q4.1 stands: …`). Exit code 1 when there is a "
         "problem; `review` alone does not fail it.",
     ),
     (
@@ -1392,7 +1409,9 @@ COMMANDS = (
         "with `outcome`: `ok`, `not_allowed` (refused by the account's Allowed websites), "
         "`approval` (it needed the learner's approval), `refused` (by the plugin's list) or "
         "`failed`. A row of `line`s that say so also keeps, after its count, the characters of text the "
-        "pages hold and those the reader printed (null for a page written to a file; #921). "
+        "pages hold and those the reader printed (null for a page written to a file; #921): of a page "
+        "read by section, the headings and sections printed (#927). A further look at a kept page "
+        "(`(kept)`) is no fetch: it adds what it printed to its row. "
         "Never a path, a query or a word of a page. `save`, `close`, `finish-prepare`, "
         "`finish-backfill` and `review` take those lines into the ledger, as `--add` does (`F`: "
         "a file of such lines instead), each step once, so the log merges across devices as the "
@@ -1572,6 +1591,11 @@ WORK_FILES = (
         "`commands/network.md`",
     ),
     (
+        "`pages_<who>/`",
+        "the reader's `--keep`, in a helper's folder: pages it read",
+        "the reader",
+    ),
+    (
         "`suggested.jsonl`",
         "the examiner, before the close of a round whose evidence names papers: the library's "
         "papers list, copied from beside its index (none yet: no file); then `close`, the papers "
@@ -1648,8 +1672,9 @@ WORK_FILES = (
         "`save` (it completes the round's `listening` entries)",
     ),
     (
-        "`round_claims.json`, `claims_submission.json`; `live_findings.json`",
-        "`start`: a prepared round's claims; `save`: what the round adds to the claims bank; "
+        "`round_claims.json`, `sealed_concept.json`, `claims_submission.json`; `live_findings.json`",
+        "`start`: a prepared round's claims, and its explanation; `save`: what the round "
+        "adds to the claims bank; "
         "the examiner: pages read",
         "`save`, `close`; the examiner after",
     ),
@@ -1672,7 +1697,8 @@ WORK_FILES = (
         "the examiner: the cards the learner asked for in the round (`requests.md` §4); the "
         "checker, "
         "or the examiner without helpers: their verdicts (`evidence_check.md` §8)",
-        "`request-card`, `save` and `close` (released with the round's cards when verified)",
+        "`request-card`, `save` and `close` (released with the round's cards when verified); "
+        "`requested_limits.jsonl`: what limits those",
     ),
     (
         "`answers.md`",
@@ -1712,10 +1738,11 @@ WORK_FILES = (
         "`next/`",
         "`prepare` (`plan.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline "
         "tags to "
-        "check), the author and the checkers (the next round's files; `tag_results_<n>.md`, "
-        "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint "
-        "found, "
-        "for the author), `turn --prepare` (`turn_prepare.json`: the round sent back once, the "
+        "check; `concepts_past.jsonl`, #931), the author and the checkers (the next round's files; "
+        "`tag_results_<n>.md`, "
+        "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`, "
+        "for the author), the author's `keys` (`lint_seen.json`, `demands.json`), "
+        "`turn --prepare` (`turn_prepare.json`: the round sent back once, the "
         "review sweep "
         "filed, the questions' checker started while the case is written, the claims bank's files "
         "asked for; `prep_cost.json`: its cost, `state_usage_prepared.md`), `claims` "
@@ -1724,14 +1751,19 @@ WORK_FILES = (
         "`cards_signed.json`, #711), `cards_to_read.jsonl` and the checker's `cards_read.jsonl` "
         "(#773; at a session in `W/`), "
         "`turn --prepare` with `claims_first` (`claims_to_check_<part>.jsonl`, `stems_<part>.md`, "
-        "#404), the three checks (`claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
-        "`solver_<part>.jsonl`; after the revision the first pass's set aside as "
+        "#404; `demands_to_check_<part>.jsonl`, #940), the three checks (`claims_verdicts_<part>.jsonl`, "
+        "`item_check_<part>.jsonl`, `solver_<part>.jsonl`; after the revision the first pass's set aside as "
         "`<name>.first.jsonl` for the re-check, #423), `finish-prepare` with them "
-        "(`evidence_<part>.md`; a teaching sentence the re-check still finds taken out of the kit, "
-        "noted in `cut_<part>.jsonl`)",
+        "(`evidence_<part>.md`; `cut_<part>.jsonl`: each teaching sentence narrowed or taken out of "
+        "the kit, ADR 0051; `made_optional_<part>.jsonl`: each action made optional, ADR 0053; "
+        "`unruled_<part>.jsonl`: what its checker was asked for once more; `send_back.md` and "
+        "`.json`: what came back, and the round as it then stood; "
+        "`items_given_<part>.json`, `items_to_check_<part>.md`: the re-check's)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` "
         "(`review_results_<n>.md`); the "
-        "author for `lint.md`, the tag results and `claims_plan.json`; `keys` (the claim ids of "
+        "author for `lint.md`, `demands.json`, `send_back.md`, the tag results and `claims_plan.json`; "
+        "`finish-prepare` for "
+        "`lint_seen.json`; `keys` (the claim ids of "
         "`claims_plan.json`); a tag checker for its list; the claims checker its list, the solver "
         "its stems alone, the item checker the part's files and the solver's; `finish-prepare` the "
         "three checks' files",

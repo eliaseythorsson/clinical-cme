@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The lint of a written round (references/standards.md)."""
 
+import hashlib
 import json
 import os
 import re
@@ -29,12 +30,15 @@ from .keys import (
     check_key_headers,
     parse_key_headers,
     parse_rubrics,
+    support_cited,
 )
+from .library_format import fold_text
 from .readings import claim_holds, reading_digest, text_has_number, text_holds
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
+from .rubric import is_optional
 from .usage import KIT_BASIS
 from .utilities import CmeError, die, load_json, read_text
-from .work import KIT_FOR, SEALED_FILES
+from .work import CONCEPT_FILE, KIT_FOR, SEALED_FILES
 
 # ---------------------------------------------------------------- the lint of a written round
 #
@@ -50,18 +54,18 @@ from .work import KIT_FOR, SEALED_FILES
 #              time anchors that look mixed
 #              (rule 6), a card whose key nests with a known one (rule 13, known facts) and a
 #              card whose blank is a judgement (rule 13, #554). The author revises once; what is
-#              still found is accepted with a warning.
+#              still found is accepted with a warning. One that the author's last `keys` showed,
+#              on text not changed since, is accepted as it stands (lint_judged, #924).
 #
 # The lint prints file names, key ids, section names and counts only. What it found (the
 # abbreviations, the phrases) names content, so it goes to lint.md beside the sealed files.
 
 
 def under_the_hood_expected(plan, kit_questions=None):
-    """Does the round expect an Under the hood note? A plan that says so, or one whose basis
-    question the author skipped (rule 14: `kit_questions`, the text of kit_questions.md, has the
-    skip line), since that round has no basis question after all, unless the learner turned the
-    notes off (the basis question's `note_if_skipped` false, issue #113). A round planned before
-    the note existed has no `under_the_hood` and is linted as it was."""
+    """Did a round prepared before #930 expect an Under the hood note in the kit of its last part? A plan that
+    says so, or one whose basis question the author skipped (`kit_questions`, the text of kit_questions.md, has
+    the skip line) unless the learner had turned the notes off (`note_if_skipped` false, issue #113). Such a
+    round is played as it was written; no new one has a note (concept_expected)."""
     plan = plan or {}
     if plan.get("under_the_hood") is True:
         return True
@@ -73,12 +77,22 @@ def under_the_hood_expected(plan, kit_questions=None):
     )
 
 
+def concept_expected(plan):
+    """Does the round have an Under the hood explanation (rule 17)? One prepared claims first while the setting
+    is on (the plan's `under_the_hood`), since nobody reads it after the checker, who reads it by its claims. A
+    round written at the session has no `claims_first` in its plan."""
+    plan = plan or {}
+    return plan.get("claims_first") is True and plan.get("under_the_hood") is True
+
+
 STANDARDS_FILE = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
     "references",
     "standards.md",
 )
 LINT_FILE = "lint.md"
+# in next/: which judgement calls the author's last check showed, as digests alone (#924)
+LINT_SEEN_FILE = "lint_seen.json"
 # Rule 8: the sections a kit must have, each under a Markdown heading that starts with the name.
 # kit_questions.md has one heading per question ("## Q1") instead, and "Reading" only in a round
 # without a case. Both kits end with "Listening" unless the learner turned listening off: one
@@ -128,13 +142,25 @@ BLOCK_ITEM_OPTIONAL = {"case": ("pearls",)}
 ELEMENT_BLOCK_MARKS = ("partial", "missed")  # a block per element and mark that costs marks
 BLOCK_DEEPER = "deeper"
 KIT_DEEPER = BLOCK_DEEPER
-# The Under the hood note (rule 8, standards_kits_hood.md; ADR 0017): one per round, in the kit of the
-# round's last part (kit_case.md when the round has a case), under "## Under the hood", as the
-# block `<id> hood` (the key id of the item whose decision it serves), or a line "none: why".
+# The Under the hood explanation (rule 17, standards_concept.md; ADR 0017): one a round, in a sealed file of its
+# own (CONCEPT_FILE), which holds it as the one block `<key id> concept` of the item it belongs to. Before #930 a
+# round had a note of at most 150 words in the kit of its last part, the block `<id> hood`: a round prepared then
+# is still played as it was written (is_hood_block, hood_parts), and no kit written since may hold either.
 KIT_HOOD = "Under the hood"
 BLOCK_HOOD = "hood"
-HOOD_MAX_WORDS = 150
-HOOD_CLOSE = "How this changes what you do"
+BLOCK_CONCEPT = "concept"
+CONCEPT_MIN_WORDS, CONCEPT_MAX_WORDS = 500, 1000
+CONCEPT_OPENING_MAX = 2  # sentences of its first paragraph, on what it has to do with the item
+CONCEPT_CLAIM_RE = re.compile(r"hc\d+\Z")  # the id of a claim of its own (claims_concept.jsonl)
+# the line above its block that names the concept, by which its repeats are counted (#931)
+CONCEPT_NAMES_RE = re.compile(
+    r"<!--[ \t]*concept[ \t]*:([^|\n]*)\|[ \t]*also[ \t]*:([^\n]*?)-->", re.I
+)
+HEAD_FIGURE_RE = re.compile(r"(?<![\w-])\d")  # not that of a name: B12, COVID-19
+CONCEPT_FIGURE_RE = re.compile(r"\d+(?:[.,]\d+)*")
+CONCEPT_NOT_ITS = (
+    "claims_case.jsonl"  # the case's: an explanation that belongs to a question cites none of it
+)
 HOOD_MARKUP = " \t*_#>`"
 KIT_QUESTION_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*[*_`]*(Q[1-9][0-9]?)\b", re.I | re.M)
 LISTEN_BULLET_RE = re.compile(r"^[ \t>]*(?:[-*+]|\d+[.)])?[ \t]*")
@@ -184,10 +210,11 @@ D_DIMER_VALUE_RE = re.compile(
 # Claims first (spec #394, issue #402; references/author_claims.md, standards_lint_claims.md): with the
 # plan's `claims_first` true, every factual sentence of a prepared block ends with the ids of the
 # claims it rests on, in square brackets, "[qc3]" or "[qc3, cc1]", and every card names them on
-# a `claims:` line. A claim id is a claim's `id` (letters, digits, '.', '_' or '-', a letter in it:
-# "[12]" is no marker). A sentence is
+# a `claims:` line; so does every factual sentence of a key's prose (#939, key_citations). A claim id is a claim's `id`
+# (letters, digits, '.', '_' or '-', a letter in it: "[12]" is no marker). A sentence is
 # factual, for the lint, when it holds a digit (outside a link or a marker) or one of the words of
-# CITATION_WORDS_RE; a heading, a source line and a reveal block are not checked. The draft strips
+# CITATION_WORDS_RE, and in a key also when it says that something settles or decides, is needed or should
+# be done (KEY_DEMAND_RE); a heading, a source line and a reveal block are not checked. The draft strips
 # the markers, so the examiner and the learner never see them; none may stand in a present block
 # or the results bank.
 CLAIM_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
@@ -198,6 +225,83 @@ CITATION_END_RE = re.compile(r"(?:%s)$" % CITATION_MARK_RE.pattern)  # a marker 
 CITATION_LIST_MARK_RE = re.compile(r"^[ \t>]*(?:[-*+]|[0-9]{1,3}[.)])[ \t]+")  # "1. ", "- "
 CITATION_WORDS_RE = re.compile(
     r"\b(?:recommend\w*|(?:contra)?indicated|first-line|second-line|guidelines?)\b", re.I
+)
+# What a key says of a test or a treatment without a figure (#939): `torvin settles the diagnosis`, in the
+# round of #936, had neither a digit nor a word of CITATION_WORDS_RE, so nobody asked for its source. Not what
+# an answer has to hold to score, which is the key's own business (_KEY_SCORING_RE)
+KEY_DEMAND_RE = re.compile(
+    r"\b(?:settl(?:e|es|ed|ing)|decid(?:e|es|ed|ing)|decisive|clinch(?:es|ed)?)\b"
+    r"|\b(?:is|are|was|were|be|been|not|still|also|always|never)\s+(?:\w+ly\s+)?"
+    r"(?:needed|required|necessary|essential|mandatory|warranted|called\s+for)\b"
+    r"|\b(?:needs?|requires?|should|must|ought\s+to|ha(?:s|ve)\s+to)\b",
+    re.I,
+)
+_ANSWERING = r"(?:the\s+)?(?:full\s+|half\s+)?(?:learners?|answers?|candidates?|examiners?|marks?|credit|scores?)"
+_KEY_SCORING_RE = re.compile(
+    r"\b%s\b[^.;:]{0,30}?\b(?:needs?|requires?|should|must|ought\s+to|ha(?:s|ve)\s+to)\b"
+    r"|\b(?:needs?|requires?|must\s+(?:give|name|state|say|mention|include|have))\s+(?:both\s+)?"
+    r"(?:the|a|an|its|his|her|their)?\s*(?:reasons?|reasoning|rationale|why)\b"
+    r"|\bscor(?:e|es|ed|ing)\s*(?:at\s+most\s+|at\s+least\s+|of\s+|:\s*)?[0-5](?:\.5)?\b(?:\s*(?:/|of|out\s+of)\s*5\b)?"
+    r"|(?<![\w.])[0-5](?:\.5)?\s*/\s*5\b(?!\s*\w*(?:mm|mg|mL))"
+    r"|\b(?:must|should|needs?\s+to|ha(?:s|ve)\s+to)\s+(?:also\s+)?(?:name|state|mention|say|justify)\b"
+    % _ANSWERING,
+    re.I,
+)
+# Three kinds of line in a key are its own business (the review of #939 found 19 of 28 such lines flagged):
+#
+#   how it is marked      `Scoring: 5 = all elements; 4 = without the dose`, `At most 3 without the reason`: a bare
+#                         number up to 5 is a score, and what it `needs` is an answer's
+#   what is accepted      `Acceptable: …`, `Unacceptable: …`: the same, but for a word of CITATION_WORDS_RE
+#   the patient's own     a number that stands in the item's own text, with the same unit if it has one, and neither
+#                         bounds (`above 65`, `for 3 days`) nor is a dose
+#
+# A figure with a unit is a figure in all of them: a dose in the scoring line is asked for its claim.
+_DOSE = (
+    r"(?:m?g|[m\u00b5\u03bcu]g|mcg|ng|kg|m?l|m?mol|m?iu|units?|(?:micro|milli)?grams?|tablets?|capsules?|doses?|puffs?"
+    r"|drops?|times)\b(?!\s*/\s*(?:d?l|m?mol|min)\b)"
+)
+_UNIT = (
+    r"(?:[%%\u2030\u00b0]|%s|(?:d?l|[\u00b5\u03bcu]mol|m?mol|m?g|mm(?:hg)?|cm|kpa|bpm|lit(?:re|er)s?|h|hrs?|min|s|hours?"
+    r"|minutes?|seconds?|days?|nights?|weeks?|months?|years?|beats|breaths|per|courses?|cycles?)\b)"
+    % _DOSE
+)
+_SCORE = r"(?<![\w.,/-])[0-5](?:[.,]5)?(?:\s*(?:[-\u2013]|to|or)\s*[0-5](?:[.,]5)?)?"
+_BARE = r"(?![\w%%]|[.,/]\d|\s*[-\u2013/]?\s*%s)" % _UNIT
+_KEY_SCORE_RE = re.compile(
+    r"(?:\A|(?<=[;,(:]))[\s*_]*%(n)s\s*(?:[=:]|[-\u2013\u2014]\s)|\(\s*%(n)s\s*\)|%(n)s\s+(?:at\s+(?:most|best)|marks?)\b"
+    r"|\b(?:at\s+most|not?\s+more\s+than|max(?:imum)?(?:\s+of)?|capped\s+at|worth|gives|gets|earns)\s+%(n)s"
+    r"(?=\s*(?:[.,;:)](?!\d)|\Z|(?:without|if|when|where|unless|for|with|because)\b))"
+    % {"n": _SCORE},
+    re.I,
+)
+_SCORE_ALONE_RE = re.compile(_SCORE + _BARE, re.I)
+_KEY_OPENS = r"\A[\s>*_`-]*"
+_MARKS_LINE_RE = re.compile(
+    _KEY_OPENS
+    + r"(?:scor(?:ing|es?)|marks?|marking|grading|credit|mastery|(?:full|half|partial)(?:\s+(?:marks?|credit))?)"
+    r"\b[^.:=]{0,40}[:=]|%s(?:(?:mastery|(?:full|half|partial)\s+(?:marks?|credit))\b|[0-5](?:\.5)?\s*=)"
+    % _KEY_OPENS,
+    re.I,
+)
+_MARKS_RE = re.compile(r"\b(?:full|half|partial|extra|any|no)\s+(?:marks?|credit)\b", re.I)
+_ACCEPTS_RE = re.compile(
+    _KEY_OPENS + r"(?:(?:also|other|not)\s+)?(?:un)?accept(?:able|ed)?\b[^.:]{0,40}:", re.I
+)
+_BOUNDS_RE = re.compile(
+    r"(?:\b(?:above|over|below|under|beyond|than|least|most|up\s+to|until|within|for|every|after)|[<>\u2264\u2265])\s*\Z",
+    re.I,
+)
+_BOUNDED_RE = re.compile(
+    r"\s*(?:\+|or\s+(?:more|less|above|over|below|higher|lower|older|younger)\b|[-\s]*%s)" % _DOSE,
+    re.I,
+)
+_FIGURE_RE = re.compile(
+    r"(\d+(?:[.,]\d+)?)(?:[-\s]?(?=(%s)))?" % _UNIT, re.I
+)  # a number, and its unit
+# the lines of a sealed file that stand after its last key and are none of it (author.md §3)
+_AFTER_KEYS_RE = re.compile(
+    r"^[ \t>#*_`.)0-9-]*(?:pre-?flight|novelty|verification\b|(?:guideline[ \t]+)?region[ \t*_`]*:)",
+    re.I | re.M,
 )
 CITATION_SOURCE_LINE_RE = re.compile(r"^[ \t>*_`-]*(?:sources?|references?)[ \t*_`]*:", re.I)
 CITATION_LINK_RE = re.compile(r"\]\([^)]*\)|https?://\S+|\bwww\.\S+", re.I)
@@ -225,14 +329,56 @@ def strip_citations(text):
     )
 
 
-def uncited_sentences(text):
-    """How many factual sentences of a prepared block do not end with a claim marker (claims
+def _without_own(bare, own):
+    """A sentence of a key without the numbers that are its patient's: those that stand in the item's `own` text, but
+    for a bound or a dose."""
+
+    def read(m):
+        return m.group(1), (m.group(2) or "").lower().rstrip("s")
+
+    theirs = set(map(read, _FIGURE_RE.finditer(own or "")))
+    bare_of = {number for number, _ in theirs}
+
+    def gone(m):
+        number, unit = read(m)
+        known = {(number, unit), (number, "")} & theirs if unit else number in bare_of
+        bound = _BOUNDS_RE.search(bare[: m.start()]) or _BOUNDED_RE.match(bare[m.end() :])
+        return " " if known and not bound else m.group(0)
+
+    return _FIGURE_RE.sub(gone, bare)
+
+
+def _is_factual(bare, key, own="", marks=False):
+    """Whether a sentence, without its links and markers, states a fact (uncited_said). `marks`: the line it stands
+    in says how the item is marked."""
+    if not key:
+        return bool(re.search(r"[0-9]", bare) or CITATION_WORDS_RE.search(bare))
+    marks, accepts = marks or bool(_MARKS_RE.search(bare)), bool(_ACCEPTS_RE.match(bare))
+    bare = _KEY_SCORE_RE.sub(" ", _KEY_SCORING_RE.sub(" ", bare))
+    bare = _SCORE_ALONE_RE.sub(" ", bare) if marks or accepts else bare
+    if re.search(r"[0-9]", _without_own(_KEY_NUMBER_RE.sub(" ", bare), own)):
+        return True
+    return bool(
+        not marks and (CITATION_WORDS_RE.search(bare) or not accepts and KEY_DEMAND_RE.search(bare))
+    )
+
+
+def uncited_sentences(text, key=False, own=""):
+    """How many sentences uncited_said finds."""
+    return len(uncited_said(text, key, own))
+
+
+def uncited_said(text, key=False, own=""):
+    """The factual sentences of a prepared block that do not end with a claim marker (claims
     first): the lint's simple rule, so that it can be tested. A line is split into sentences at
     '.', '!' or '?' followed by a space and no lower-case letter ("e.g.", "vs." do not split); a
     marker after the full stop counts as before it. A sentence is factual when, without its links
     and markers, it holds a digit or a word of CITATION_WORDS_RE; headings and source lines are
-    not checked. A table row is one sentence: its marker may close its last cell."""
-    n = 0
+    not checked. A table row is one sentence: its marker may close its last cell. `key`: the text is a
+    key's prose (key_says), where a sentence is factual too when it says that something settles or decides, is
+    needed or should be done, and where the number of a question, an option or a topic, a score and what stands in
+    the item's `own` text are no figures, nor what is accepted a demand."""
+    out = []
     for line in (text or "").splitlines():
         if not line.strip() or HEADING_RE.match(line) or CITATION_SOURCE_LINE_RE.match(line):
             continue
@@ -241,15 +387,16 @@ def uncited_sentences(text):
             lambda m: m.group(2) + m.group(1),
             CITATION_LIST_MARK_RE.sub("", line),  # a list's number is no fact, nor a sentence
         )
+        marks = bool(key and _MARKS_LINE_RE.match(line))
         for sentence in CITATION_SPLIT_RE.split(line):
             bare = strip_citations(CITATION_LINK_RE.sub(" ", sentence))
-            if not (re.search(r"[0-9]", bare) or CITATION_WORDS_RE.search(bare)):
+            if not _is_factual(bare, key, own, marks):
                 continue
             tail = sentence.rstrip(" \t.!?:;|*_\"')")
             m = CITATION_END_RE.search(tail)  # the last marker: "a [qc1]; b [qc2]." is cited
             if not (m and citation_ids(m.group(0))):
-                n += 1
-    return n
+                out.append(" ".join(sentence.split()))
+    return out
 
 
 def line_sentences(line):
@@ -296,6 +443,13 @@ def key_prose(sealed_text):
             "", KEY_RE.sub("", seg[: stop.start()] if stop else seg)
         )
     return out
+
+
+def key_says(prose):
+    """A key's prose (key_prose) without what stands after the last key of its file: the pre-flight line, the
+    novelty line and the verification list, which state no fact and hold no claim ids (author_claims.md §3)."""
+    after = _AFTER_KEYS_RE.search(prose or "")
+    return prose[: after.start()] if after else prose or ""
 
 
 # A word of rank or comparison (issue #423): with `claims_first`, a sentence that cites claims
@@ -356,8 +510,8 @@ def rank_problems(files, plan=None, statements=None, revised=False):
     graded against, and the author's own `keys` check finds it before handing in), but after the
     one revision (`revised`) a note: the round is never stopped or sent back again for it, and the
     evidence file shows the sentence to the examiner (claims_checks `_findings`). In a prepared
-    block a note (a warning: the item check reads the teaching, and after the revision the engine
-    removes a teaching sentence it still finds beyond its claims). Returns (blocking, notes):
+    block a note (a warning: the item check reads the teaching, and a sentence it finds beyond its
+    claims is narrowed or taken out, mending.py). Returns (blocking, notes):
     file names, key and block ids, the words and counts only."""
     if not (plan or {}).get("claims_first") or not isinstance(statements, dict):
         return [], []
@@ -472,13 +626,19 @@ def grade_problems(files):
 
 def citation_problems(files, plan=None, known=None):
     """Claims first (issue #402): with the plan's `claims_first` true, every factual sentence of a
-    prepared block (but a reveal) ends with its claim ids, every card has a `claims:` line, no
-    claim marker stands in the text to present or the results bank, and, with `known` (the claim
-    ids of the folder's claims files, `folder_claim_ids`), every id cited is one of them. Off:
-    nothing. File names, block ids, card numbers and counts only."""
+    prepared block (but a reveal) ends with its claim ids (a key's prose: key_citations), every card has a
+    `claims:` line, no claim marker stands in the text to present or the results bank, and, with `known` (the
+    claim ids of the folder's claims files, `folder_claim_ids`), every id cited is one of them, what supports
+    an item's main decision included. Off: nothing. File names, key and block ids, card numbers and
+    counts only."""
     if not (plan or {}).get("claims_first"):
         return []
     problems, cited = [], []
+    for sealed in SEALED_FILES:
+        for _, _, main, ids in support_cited(files.get(sealed)):
+            cited += ids if main else []  # another action without its claim becomes optional
+        for prose in key_prose(files.get(sealed) or "").values():
+            cited += citation_ids(prose)
     for kit in KIT_FOR.values():
         text = files.get(kit)
         if not text:
@@ -517,6 +677,33 @@ def citation_problems(files, plan=None, known=None):
                 % (len(unknown), "" if len(unknown) == 1 else "s")
             )
     return problems
+
+
+def own_text(files, sealed, kid):
+    """What the learner reads of item `kid`: its question, or the case with its results bank; the whole part's where
+    the question cannot be told."""
+    shown = "\n".join(text for name, _, text in presented_text(files) if name == sealed)
+    starts = r"[ \t>*_#]*(?:Question|Q)[ \t]*%s\b" % kid[1:]
+    return next((q for q in QUESTION_START_RE.split(shown) if re.match(starts, q, re.I)), shown)
+
+
+def key_citations(files, plan=None):
+    """([problems], [{"file", "where", "detail": the sentence}]) of the factual sentences of the keys' prose
+    without claim ids, in a round written claims first (#939). Only his own check asks it of the author, who is
+    there and can read the sentence in lint.md: a rule on words that errs is not worth a round sent back, and the
+    item check reads the keys after him."""
+    problems, rows = [], []
+    for sealed in SEALED_FILES if (plan or {}).get("claims_first") else ():
+        for kid, prose in key_prose(files.get(sealed) or "").items():
+            said = uncited_said(key_says(prose), key=True, own=own_text(files, sealed, kid))
+            rows += [{"file": sealed, "where": "key %s" % kid, "detail": x} for x in said]
+            if said:
+                problems.append(
+                    "%s, key %s: %d factual sentence%s of the key without claim ids, named in %s (end each with "
+                    "'[qc1, qc2]'; references/standards_lint_claims.md)"
+                    % (sealed, kid, len(said), "" if len(said) == 1 else "s", LINT_FILE)
+                )
+    return problems, rows
 
 
 CLAIMS_PLAN_FILE = "claims_plan.json"  # the item's claims, from the bank (issue #401)
@@ -595,6 +782,13 @@ def repeated_claims_problem(folder, plan):
     ]
 
 
+# what a key numbers of its own, and no figure: an item, an element, an option, a topic (`CARD-02a`)
+_KEY_NUMBER_RE = re.compile(
+    r"\b(?:Q\d+|case)(?:\.\d+)?\b|\b[A-Z]{2,8}-\d{1,2}[a-z]?\b|\b[GS]\d{4}\b|\b\d\s+(?:of\s+the\s+)?elements?\b"
+    r"|\b(?:topic|question|option|part|stage|rule|element)s?\s+\d+\b(?:\s*(?:,|and|or|to|[-\u2013+&])\s*\d+%s)*"
+    r"|\A\s*\d\d?[.)]\s+(?=\S)" % _BARE,
+    re.I,
+)
 _NO_FIGURE = re.compile(  # the only numbers of a key that are no figure: the paper's own
     r"\bQ\d+\b|\b(?:topic|question|option|part)\s+\d+(?=\s*(?:[.,;:)](?!\d)|\Z|(?:is|and)\b))"
     r"|\A\s*\d\d?[.)]\s+(?=\S)",
@@ -620,14 +814,18 @@ def forms_note(folder, plan):
     author's claims on a figure whose `reading` is missing or is not what the statement says, and the
     cards and keys on his claims that state another figure or other patients than those do."""
     names = sorted(os.listdir(folder)) if (plan or {}).get("claims_first") and folder else []
-    ids, held = [], {}
+    ids, held, explained = [], {}, []
     for name in (n for n in names if CLAIMS_PART_RE.match(n)):
         for line in read_text(os.path.join(folder, name)).splitlines():
             try:
                 c = json.loads(line)
             except ValueError:
                 continue
-            if not (isinstance(c, dict) and re.match(r"[qc]c\d+\Z", str(c.get("id")))):
+            if not (isinstance(c, dict) and re.match(r"[qch]c\d+\Z", str(c.get("id")))):
+                continue
+            if CONCEPT_CLAIM_RE.match(c["id"]):  # the explanation's: no key or card rests on it
+                if claim_needs_signature(c) and not reading_digest(c, c.get("reading")):
+                    explained.append(c["id"])
                 continue
             held[c["id"]] = claim_holds(dict(c, standing="checked"), c.get("reading"))
             if claim_needs_signature(c) and not reading_digest(c, c.get("reading")):
@@ -637,6 +835,11 @@ def forms_note(folder, plan):
         out.append(
             "no key or card can rest on the figure of %s: its `reading` is missing, or is not all that "
             "the statement says of figures and people (figure_form.md)" % ", ".join(ids)
+        )
+    if explained:
+        out.append(
+            "the figure of %s is read once only: its `reading` is missing, or is not all that the statement says "
+            "of figures and people (figure_form.md)" % ", ".join(explained)
         )
     unlike = _unlike_claims(folder, names, held)
     if unlike:
@@ -815,6 +1018,7 @@ def judgement_cards(files):
                         "file": kit,
                         "where": "card %d (%s)" % (c["n"], c["item"]),
                         "detail": "%s: %s" % (c.get("fact") or "", "; ".join(hits)),
+                        "on": _card_text(c),
                     }
                 )
     return found
@@ -1158,7 +1362,8 @@ def kit_marks(plan):
 
 def required_blocks(kid, typ, rubric, deep=False, marks=RUBRIC_MARKS):
     """The block ids rule 8 asks of the item `kid`: its own kinds, one per rubric element and mark
-    (a focused question and the case; `marks`, kit_marks), and `deeper` when the plan gives it a depth.
+    (a focused question and the case; `marks`, kit_marks), but none for an optional element, which nobody
+    misses (#939), and `deeper` when the plan gives it a depth.
     With teaching blocks (claims first) an MCQ has one `teach` block in place of `hit` and `missed`.
     With the default `marks`, every block a kit may hold for the item's elements (the `n hit`
     blocks of a kit written before issue #749 too)."""
@@ -1167,7 +1372,12 @@ def required_blocks(kid, typ, rubric, deep=False, marks=RUBRIC_MARKS):
         kinds = MCQ_TEACH_KINDS
     want = [block_id(kid, None, k) for k in kinds]
     if typ in RUBRIC_TYPES:
-        want += [block_id(kid, n, m) for n in range(1, len(rubric or []) + 1) for m in marks]
+        want += [
+            block_id(kid, n, m)
+            for n, e in enumerate(rubric or [], 1)
+            for m in marks
+            if not is_optional(e)
+        ]
     if deep:
         want.append(block_id(kid, None, BLOCK_DEEPER))
     return want
@@ -1189,10 +1399,13 @@ def block_problems(sealed, kit, sealed_text, kit_text, plan):
         want = required_blocks(
             kid, h.get("type"), rubrics.get(kid), h.get("topic") in deep, kit_marks(plan)
         )
-        # a `partial` block written all the same is no stray (claims first, issue #403)
+        # a `partial` block written all the same is no stray (claims first, issue #403), nor one of an
+        # element that is optional: the engine may have made it so once the block was written (#939)
+        every = [None] * len(rubrics.get(kid) or [])
         allowed.update(
             want
-            + required_blocks(kid, h.get("type"), rubrics.get(kid))
+            + required_blocks(kid, h.get("type"), every)
+            + [block_id(kid, n, m) for n in range(1, len(every) + 1) for m in kit_marks(plan)]
             + [block_id(kid, None, k) for k in BLOCK_ITEM_OPTIONAL.get(h.get("type"), ())]
             + [block_id(kid, None, BLOCK_DEEPER)]
         )
@@ -1213,7 +1426,7 @@ def block_problems(sealed, kit, sealed_text, kit_text, plan):
             )
     stray = [
         b for b in blocks if b not in allowed and not is_hood_block(b)
-    ]  # the note: hood_problems
+    ]  # an older note: _concept_in_kits
     if stray:
         problems.append(
             "%s: prepared blocks for no item, element or kind of this round: %s"
@@ -1243,98 +1456,256 @@ def hood_parts(text):
     return title, (lines[1].strip() if len(lines) > 1 else "")
 
 
-def hood_flaws(text):
-    """What is wrong with the form of an Under the hood block, in words that name no content."""
-    flaws = []
-    first = (text or "").strip().split("\n", 1)[0].strip(HOOD_MARKUP)
-    if not first.lower().startswith(KIT_HOOD.lower()):
-        flaws.append("its first line is not its heading, 'Under the hood: <what it explains>'")
-    if re.search(r"^[ \t]{0,3}#{1,6}[ \t]", text or "", re.M):
-        flaws.append("a Markdown heading ('#') inside it")
-    words = len(re.findall(r"\S+", strip_citations(VERIFY_MARK_RE.sub("", text or ""))))
-    if words > HOOD_MAX_WORDS:
-        flaws.append("%d words, at most %d" % (words, HOOD_MAX_WORDS))
-    last = re.split(r"\n[ \t]*\n", (text or "").strip())[-1].strip(HOOD_MARKUP)
-    if not last.lower().startswith(HOOD_CLOSE.lower()):
-        flaws.append("its last paragraph does not start '%s'" % HOOD_CLOSE)
-    return flaws
+def concept_block(text):
+    """(the key id of the item an explanation belongs to, its text) of CONCEPT_FILE's text; (None, None) when it
+    does not hold one whole block `<key id> concept` and no other."""
+    blocks, problems = parse_blocks(text or "", CONCEPT_FILE)
+    kid, _, kind = (list(blocks) + [""])[0].partition(" ")
+    if problems or len(blocks) != 1 or kind != BLOCK_CONCEPT or "." in kid:
+        return None, None
+    return kid, blocks["%s %s" % (kid, kind)]
 
 
-def hood_problems(files, plan=None):
-    """Rule 8, the Under the hood note: with the plan's `under_the_hood` true, the kit of the
-    round's last part has a section "Under the hood" holding one block `<key id> hood` for an
-    item of the round, in form, or a line "none: why"; no other kit holds one, and with
-    `under_the_hood` false no kit does. Names files, key ids and counts only."""
-    has_case = bool(present_blocks(files.get("sealed_case.md")).get("case"))
-    if plan and plan.get("counts"):
-        has_case = bool(plan["counts"].get("case"))
-    last = final_kit(has_case)
-    expected = under_the_hood_expected(plan, files.get("kit_questions.md"))
-    ids = set()
-    for sealed in KIT_FOR:
-        if files.get(sealed):
-            ids.update(parse_key_headers(files[sealed], sealed)[0])
+def concept_names(text):
+    """(what the concept of CONCEPT_FILE's text is called, [its other names]); None when it does not say so once."""
+    found = CONCEPT_NAMES_RE.findall(text or "")
+    name = " ".join(found[0][0].split()) if len(found) == 1 else ""
+    if not concept_keys(name):
+        return None
+    others = [" ".join(x.split()) for x in found[0][1].split(";")]
+    return name, [x for x in others if concept_keys(x) and x.lower() != "none"]
+
+
+def concept_keys(*names):
+    """Names of concepts as they are compared, {its words in the order of the alphabet}: spelling, hyphens, the
+    order of the words, a plural and small words aside. What stands in brackets is a name of its own."""
+    out = set()
+    for part in (p for name in names for p in re.split(r"[()]", str(name or ""))):
+        words = set(re.findall(r"[^\W_]+", fold_text(part))) - {"a", "an", "the", "of", "by", "and"}
+        words = {w[:-1] if len(w) > 3 and w[-1] == "s" and w[-2] != "s" else w for w in words}
+        out |= {" ".join(sorted(words))} if words else set()
+    return out
+
+
+def concept_met(names, rows):
+    """Is the concept of `names` (concept_names) one of `rows` ({"concept", "also"}), by any name of either?"""
+    mine = concept_keys(names[0], *names[1])
+    return any(mine & concept_keys(r.get("concept"), *(r.get("also") or [])) for r in rows or [])
+
+
+def concept_words(text):
+    """The words of an explanation, without its heading and its claim ids."""
+    return sum(1 for w in strip_citations(hood_parts(text)[1]).split() if re.search(r"\w", w))
+
+
+def _is_head(line):
+    """A heading, or a line of bold words that serves as one."""
+    return bool(HEADING_RE.match(line) or re.match(r"\s*\*\*[^*]+\*\*[ \t:]*\Z", line))
+
+
+def _paragraphs(body):
+    """A body cut at its blank lines, a heading being one by itself: [[its lines]]."""
+    out = [[]]
+    for line in (body or "").split("\n"):
+        if not line.strip() or _is_head(line):
+            out += [[line], []] if line.strip() else [[]]
+        else:
+            out[-1].append(line)
+    return [p for p in out if p]
+
+
+def concept_flaws(text):
+    """{what: how} of all that is wrong with an explanation and can be counted (rule 17), in words that name no
+    content: `heading`, `short`, `long`, `opening` (its first paragraph, on the item), `bare` (a paragraph that
+    rests on no claim), `uncited`, `wrapped` (a paragraph over several lines, in which no sentence can be found
+    again), `link`."""
+    body, out = hood_parts(text)[1], {}
+    if not hood_parts(text)[0]:
+        out["heading"] = (
+            "its first line is not its heading, '**Under the hood: <what it explains>**'"
+        )
+    words, paragraphs = concept_words(text), _paragraphs(body)
+    if words < CONCEPT_MIN_WORDS:
+        out["short"] = "%d words, at least %d" % (words, CONCEPT_MIN_WORDS)
+    elif words > CONCEPT_MAX_WORDS:
+        out["long"] = "%d words, at most %d" % (words, CONCEPT_MAX_WORDS)
+    first = paragraphs[0] if paragraphs else [""]
+    plain = not (_is_head(first[0]) or CITATION_LIST_MARK_RE.match(first[0]))
+    n = sum(len(line_sentences(line)[1]) for line in first)
+    if not plain or not 1 <= n <= CONCEPT_OPENING_MAX:
+        out["opening"] = (
+            "its first paragraph is not one or two sentences on what it has to do with the item"
+        )
+    bare = sum(1 for p in paragraphs[1:] if not _is_head(p[0]) and not citation_ids("\n".join(p)))
+    if bare:
+        out["bare"] = "%d paragraph%s without a claim" % (bare, "" if bare == 1 else "s")
+    uncited = uncited_sentences(body)
+    if uncited:
+        out["uncited"] = "%d factual sentence%s without claim ids" % (
+            uncited,
+            "" if uncited == 1 else "s",
+        )
+    if any(
+        not (CITATION_LIST_MARK_RE.match(line) or line.lstrip().startswith("|"))
+        for p in paragraphs
+        for line in p[1:]
+    ):
+        out["wrapped"] = "a paragraph broken over several lines: write each on one"
+    if CITATION_LINK_RE.search(body) or any(
+        CITATION_SOURCE_LINE_RE.match(line) for line in body.split("\n")
+    ):
+        out["link"] = "a link or a source line: its sources are listed under it from its claims"
+    heads = [hood_parts(text)[0]] + [p[0] for p in paragraphs if _is_head(p[0])]
+    if any(citation_ids(h) or HEAD_FIGURE_RE.search(h) or RANK_WORD_RE.search(h) for h in heads):
+        out["head"] = "a claim id, a figure or a word of rank in its title or a heading"
+    return out
+
+
+def concept_headed(text):
+    """CONCEPT_FILE's text without the headings that stand over nothing, as when their paragraph was taken out."""
+    body = concept_block(text)[1]
+    lines = (body or "").split("\n")
+
+    def level(line):
+        return len(line) - len(line.lstrip("# ")) if line.lstrip().startswith("#") else 9
+
+    at = len(lines) - 1
+    while at > 0:  # from the last: a heading over an empty one goes with it
+        if _is_head(lines[at]):
+            under = next((x for x in lines[at + 1 :] if x.strip()), None)
+            if (
+                under is None
+                or _is_head(under)
+                and level(under.strip()) <= level(lines[at].strip())
+            ):
+                del lines[at : at + 1 + (at + 1 < len(lines) and not lines[at + 1].strip())]
+        at -= 1
+    now = "\n".join(lines)
+    return text if not body or now == body else text.replace(body, now, 1)
+
+
+def _concept_in_kits(files):
+    """What of the explanation stands in a kit or a key, where the examiner would read it."""
     problems = []
-    for kit in KIT_FOR.values():
-        if kit not in files:
-            continue
-        hood = [b for b in parse_blocks(files[kit], kit)[0] if is_hood_block(b)]
-        if hood and not expected:
+    for name in SEALED_FILES + tuple(KIT_FOR.values()):
+        text = files.get(name) or ""
+        kinds = [b.rsplit(" ", 1)[-1] for b in parse_blocks(text, name)[0]]
+        there = CONCEPT_NAMES_RE.search(text) or kit_section(text, KIT_HOOD) is not None
+        if there or {BLOCK_HOOD, BLOCK_CONCEPT} & set(kinds):
             problems.append(
-                "%s: this round has no Under the hood note (the plan's under_the_hood is not true): "
-                "remove %s" % (kit, ", ".join(hood))
+                "%s: an 'Under the hood' section or block: the explanation is in %s alone, never in a kit "
+                "(references/standards_concept.md, rule 17)" % (name, CONCEPT_FILE)
             )
-        elif hood and kit != last:
+        cited = citation_ids(text)
+        for c in parse_cards(text, name)[0]:
+            cited += citation_ids("[%s]" % (c.get("claims") or ""))
+        if any(CONCEPT_CLAIM_RE.match(cid) for cid in cited):
             problems.append(
-                "%s: the Under the hood note goes in %s, the kit of the round's last part"
-                % (kit, last)
+                "%s: a claim of the explanation's own cited here (claims_concept.jsonl, hc1 …): write what an "
+                "item rests on in its own claims file; the explanation never becomes a card (rule 17)"
+                % name
             )
-    if not expected or last not in files:
-        return problems
-    body = kit_section(files[last], KIT_HOOD)
-    if body is None:
-        return problems + [
-            "%s: section 'Under the hood' missing (a heading '## %s', then the note as one block "
-            "'<!-- block: Q1 hood -->' or a line 'none: why'; references/standards_kits_hood.md rule 8)"
-            % (last, KIT_HOOD)
-        ]
-    # the note's blocks are read from the whole kit, so that one with a heading inside (which ends
-    # the section early) is named for its flaw, not taken for a missing note
-    blocks = {
-        b: t
-        for b, t in parse_blocks(CARD_RE.sub("", files[last]), last)[0].items()
-        if is_hood_block(b)
+    return problems
+
+
+def _claims_named(text, name):
+    """The claim ids that a file of the round cites, its cards' too."""
+    cards = [c.get("claims") or "" for c in parse_cards(text or "", name)[0]]
+    return set(citation_ids("%s\n%s" % (text or "", "\n".join("[%s]" % x for x in cards))))
+
+
+def _claims_of_case(files):
+    """The ids of the claims that are the case's: written for it, or cited in it."""
+    ids = {
+        cid
+        for name in (SEALED_FILES[1], KIT_FOR[SEALED_FILES[1]])
+        for cid in _claims_named(files.get(name), name)
     }
-    if CARD_OPEN_RE.search(body):
-        problems.append(
-            "%s: a card in 'Under the hood': the note never becomes cards (cards go under '## Cards'; "
-            "references/standards_cards.md rule 13)" % last
+    for line in (files.get(CONCEPT_NOT_ITS) or "").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        ids |= {row["id"]} if isinstance(row, dict) and isinstance(row.get("id"), str) else set()
+    return ids
+
+
+def concept_files(folder):
+    """{name: text} of what the lint reads for the explanation beside the round's own files."""
+    paths = {name: os.path.join(folder, name) for name in (CONCEPT_FILE, CONCEPT_NOT_ITS)}
+    return {name: read_text(path) for name, path in paths.items() if os.path.isfile(path)}
+
+
+def concept_problems(files, plan=None, known=None, asked=True, spared=()):
+    """Rule 17, what can be counted of the Under the hood explanation: a round that has one (concept_expected)
+    holds it in CONCEPT_FILE, in form, for an item of the round that is not its basis question where there is
+    another; no other round does, and no kit or key holds any of it. `known`: the ids of the folder's claims.
+    `asked`: somebody is to read it, the author by his own check or the checker; without (`--no-evidence`) it
+    is left out of the round, so nothing is asked of it. `spared`: the flaws (concept_flaws) that the engine
+    made by mending it, which the checks have judged; None: they left it out of the round. Names the file and
+    counts only: not even its item."""
+    problems, text = _concept_in_kits(files), files.get(CONCEPT_FILE) or ""
+
+    def add(what):
+        problems.append("%s%s (references/standards_concept.md, rule 17)" % (CONCEPT_FILE, what))
+
+    if spared is None:
+        return problems
+    if not concept_expected(plan):
+        if text.strip():
+            add(": this round has no Under the hood explanation: remove it")
+        return problems
+    if not asked:
+        return problems
+    counts = (plan or {}).get("counts") or {}
+    wanted = [SEALED_FILES[0]] * bool((counts.get("mcqs") or 0) + (counts.get("focused") or 0))
+    wanted += [SEALED_FILES[1]] * bool(counts.get("case"))
+    if not text.strip():
+        if all(files.get(n) and files.get(KIT_FOR[n]) for n in wanted):  # the round is written
+            add(" is missing: the Under the hood explanation, written last")
+        return problems
+    kid, body = concept_block(text)
+    headers = {}
+    for name in SEALED_FILES:
+        if files.get(name):
+            headers.update(parse_key_headers(files[name], name)[0])
+    if kid is None:
+        add(
+            ": not one whole block '<!-- block: <key id> concept -->' … '<!-- /block -->', named by the key id of "
+            "the item it belongs to"
         )
-    none = any(
-        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", line, count=1).strip(HOOD_MARKUP), re.I)
-        for line in body.splitlines()
-    )
-    if len(blocks) > 1:
-        problems.append("%s: %d Under the hood notes, one per round" % (last, len(blocks)))
-    elif not blocks and not none:
-        problems.append(
-            "%s: 'Under the hood' holds no note: one block '<!-- block: Q1 hood -->' (the key id of the "
-            "item whose decision it serves), or a line 'none: why' when no mechanism changes a decision"
-            % last
+        return problems
+    others = [k for k, h in headers.items() if not h.get("basis")]
+    if headers and kid not in headers:
+        add(": its block names no item of this round")
+    elif headers and others and kid not in others:
+        add(": it belongs to the basis question: another item, and another mechanism than it asks")
+    if CARD_OPEN_RE.search(text):
+        add(": a card in it: it never becomes one")
+    if "concepts" in (plan or {}):  # a plan that counts the concepts (#931)
+        names = concept_names(text)
+        if names is None:
+            add(
+                ": nothing names its concept: above the block, once, '<!-- concept: <its usual name> | also: <its "
+                "other names; or none> -->'"
+            )
+        elif concept_met(names, (plan["concepts"] or {}).get("recent")):
+            add(
+                ": a name of its concept is one of the plan's `concepts.recent`, explained less than four "
+                "calendar months ago: take another concept"
+            )
+    if kid != "case" and set(citation_ids(text)) & _claims_of_case(files):
+        add(
+            ": it belongs to a question and cites a claim of the case's, which may not be reached: take another"
         )
-    for bid, text in blocks.items():
-        kid = bid.split(" ")[0]
-        if "." in kid or kid not in ids:
-            problems.append(
-                "%s: %s names no item of this round (the key id of the item whose decision the note "
-                "serves)" % (last, bid)
-            )
-        flaws = hood_flaws(text)
-        if flaws:
-            problems.append(
-                "%s: %s: %s (references/standards_kits_hood.md rule 8)"
-                % (last, bid, "; ".join(flaws))
-            )
+    flaws = [how for what, how in concept_flaws(body).items() if what not in spared]
+    unknown = sum(1 for c in citation_ids(body) if known is not None and c not in known)
+    if unknown:
+        flaws.append(
+            "%d claim id%s that no claims file holds" % (unknown, "" if unknown == 1 else "s")
+        )
+    if flaws:
+        add(": " + "; ".join(flaws))
     return problems
 
 
@@ -1482,7 +1853,6 @@ def kit_problems(files, plan=None, kits_required=True):
         )[1]
     )  # rule 13
     problems.extend(suggestion_problems(files, plan))  # rule 13, Suggestions
-    problems.extend(hood_problems(files, plan))
     problems.extend(basis_problems(files, plan))  # rule 14
     return problems
 
@@ -1576,6 +1946,126 @@ def d_dimer_without_feu(files):
     return found
 
 
+# ---- the text a judgement call is on (its `on`), for lint_judged: no wider than the question, the
+# block, the paragraph or the card it was found in, so that a change elsewhere leaves it judged
+
+
+def _question_parts(text):
+    return [p for p in QUESTION_START_RE.split(text) if p.strip()]
+
+
+def _first_shown(shown, name, block, token):
+    """The question, or the case's block, where an abbreviation first stands."""
+    text = next(t for n, b, t in shown if (n, b) == (name, block))
+    for part in _question_parts(text) if block == "questions" else [text]:
+        if any(m.group(1) == token for m in ABBREVIATION_RE.finditer(part)):
+            return part
+    return text
+
+
+def _timed_text(shown, name, where):
+    """The text whose time anchors look mixed: found again as `mixed_time_anchors` names it."""
+    for n, block, text in shown:
+        for part in _question_parts(text) if n == name and block == "questions" else ():
+            if any(w == where for _, w, _, _ in mixed_time_anchors([(n, block, part)])):
+                return part
+    return "\n".join(t for n, _, t in shown if n == name)
+
+
+def _paragraphs_with(text, value):
+    """The paragraphs that hold a value as `d_dimer_without_feu` gives it."""
+    parts = [" ".join(p.split()) for p in re.split(r"\n[ \t]*\n", text)]
+    return "\n".join(p for p in parts if value in p) or text
+
+
+def _lab_calls(files):
+    """The judgement calls on a lab value (d_dimer_without_feu)."""
+    return [
+        {
+            "rule": 3,
+            "file": name,
+            "where": "a D-dimer value",
+            "detail": value,
+            "on": _paragraphs_with(files[name], value),
+        }
+        for name, value in d_dimer_without_feu(files)
+    ]
+
+
+def _lab_value(detail):
+    """The number and the unit of a lab value, without the words before it."""
+    return re.search(r"\d+(?:[.,]\d+)?\D*\Z", detail).group(0)
+
+
+def _card_text(card):
+    """A card's fields, without its number: a card written before it does not change it."""
+    return json.dumps({k: v for k, v in card.items() if k != "n"}, sort_keys=True)
+
+
+def _finding_digest(r):
+    """One judgement call and the text it is on, as a digest: it names no content."""
+    said = [r["rule"], r.get("check"), r["file"], r["detail"], r["on"]]
+    return hashlib.sha256(json.dumps(said).encode("utf-8")).hexdigest()
+
+
+def note_lint_seen(folder, lint):
+    """The author's check has shown these judgement calls: kept for `finish-prepare`, in place of
+    those of the check before."""
+    path = os.path.join(folder, LINT_SEEN_FILE)
+    if lint["review"]:
+        _keep_lint_seen(folder, [_finding_digest(r) for r in lint["review"]])
+    elif os.path.exists(path):
+        os.remove(path)
+
+
+def _keep_lint_seen(folder, digests):
+    with open(os.path.join(folder, LINT_SEEN_FILE), "w", encoding="utf-8") as fh:
+        json.dump({"seen": digests}, fh)
+
+
+def _lint_seen(folder):
+    """The digests of what the author's last check showed; none of a file that cannot be read."""
+    try:
+        return set(load_json(os.path.join(folder, LINT_SEEN_FILE))["seen"])
+    except (CmeError, OSError, ValueError, TypeError, KeyError):
+        return set()
+
+
+def note_lint_mended(folder, kit, before, after):
+    """The engine has mended a sentence of a kit (mending.py), and the paragraph of a lab value reads otherwise
+    for it. What the author saw there and left alone, he has judged on the text `before`: it is the same call
+    on the text `after` (#924). His own change makes it a new one, as ever. A card is never mended."""
+    seen, now = _lint_seen(folder), _lab_calls({kit: after})
+    judged = {
+        _lab_value(r["detail"]) for r in _lab_calls({kit: before}) if _finding_digest(r) in seen
+    }
+    more = {_finding_digest(r) for r in now if _lab_value(r["detail"]) in judged} - seen
+    if more:
+        _keep_lint_seen(folder, sorted(seen | more))
+
+
+def lint_once(lint, quoting, said):
+    """A round prepared claims first has its evidence files from the engine (`quoting`, their names), which
+    quotes the round's own texts in them: a lab value that those say, or said before a sentence was mended
+    (`said`), is judged where it stands, not a second time where it is quoted."""
+    theirs = {_lab_value(v) for t in said for _, v in d_dimer_without_feu({"": t})}
+    lint["review"] = [
+        r
+        for r in lint["review"]
+        if not (r["rule"] == 3 and r["file"] in quoting and _lab_value(r["detail"]) in theirs)
+    ]
+
+
+def lint_judged(folder, lint):
+    """Take out of `lint["review"]`, and return, the judgement calls that the author's last check
+    showed on the same text: he saw them and left them alone, so they are accepted (#924). A file
+    that cannot be read has shown nothing."""
+    seen = _lint_seen(folder)
+    judged = [r for r in lint["review"] if _finding_digest(r) in seen]
+    lint["review"] = [r for r in lint["review"] if _finding_digest(r) not in seen]
+    return judged
+
+
 def lint_round(
     files,
     plan=None,
@@ -1584,6 +2074,7 @@ def lint_round(
     candidates=False,
     claims=None,
     revised=False,
+    spared=(),
 ):
     """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
     "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
@@ -1592,7 +2083,8 @@ def lint_round(
     check found (ADR 0016), warnings that never block and never send the author back. `claims`:
     the folder's claims files, for the plan's `claims_first`: their ids (folder_claim_ids), or
     {id: statement} (folder_claim_statements), which also lets the rank words be checked.
-    `revised`: after the one revision, a key's rank word is a note, never a stop (rank_problems)."""
+    `revised`: after the one revision, a key's rank word is a note, never a stop (rank_problems). `spared`: as
+    in concept_problems."""
     lint = {
         "blocking": kit_problems(files, plan, kits_required),
         "review": [],
@@ -1612,7 +2104,13 @@ def lint_round(
     else:
         for name, block, token in undefined_abbreviations(shown, common):
             lint["review"].append(
-                {"rule": 5, "file": name, "where": "%s block" % block, "detail": token}
+                {
+                    "rule": 5,
+                    "file": name,
+                    "where": "%s block" % block,
+                    "detail": token,
+                    "on": _first_shown(shown, name, block, token),
+                }
             )
     for name, where, now, day in mixed_time_anchors(shown):
         lint["review"].append(
@@ -1622,21 +2120,53 @@ def lint_round(
                 "where": where,
                 "detail": "from now: %s; by numbered day: %s"
                 % (", ".join('"%s"' % x for x in now), ", ".join('"%s"' % x for x in day)),
+                "on": _timed_text(shown, name, where),
             }
         )
+    lint["review"] += _concept_abbreviations(files, common)
     lint["blocking"] += assay_unit_problems(files)
-    for name, value in d_dimer_without_feu(files):
-        lint["review"].append(
-            {"rule": 3, "file": name, "where": "a D-dimer value", "detail": value}
-        )
+    lint["review"] += _lab_calls(files)
     lint["review"] += known_fact_overlaps(files, plan)
     lint["review"] += judgement_cards(files)
     lint["blocking"] += citation_problems(files, plan, claims)  # claims first (issue #402)
+    asked = candidates or not kits_required  # by a checker, or by the author's own check
+    lint["blocking"] += concept_problems(files, plan, claims, asked, spared)
     blocking, notes = rank_problems(files, plan, claims, revised)  # claims first (#423)
     lint["blocking"] += blocking
     lint["notes"] += notes
+    lint["notes"] += _concept_ranks(files, claims) if spared is not None else []
     lint["notes"] += grade_problems(files)  # a grade at most once a point (#668)
     return lint
+
+
+def _concept_abbreviations(files, common):
+    """Rule 5 in the explanation, which is read by itself: an abbreviation is spelled out where it first
+    uses it. Judged by the abbreviation alone, since the engine may mend the sentence it stands in."""
+    body = concept_block(files.get(CONCEPT_FILE))[1]
+    shown = [(CONCEPT_FILE, "explanation", strip_citations(body))] if body and common else []
+    return [
+        {"rule": 5, "file": name, "where": "the explanation", "detail": token, "on": token}
+        for name, _, token in undefined_abbreviations(shown, common)
+    ]
+
+
+def _concept_ranks(files, statements):
+    """How many sentences of the explanation hold a figure, or a word of rank or comparison (rank_beyond), that
+    none of their claims does. It stops nothing: the checker reads each against its claims."""
+    statements = statements if isinstance(statements, dict) else {}
+
+    def beyond(x):
+        said = " ".join(str(statements.get(cid) or "") for cid in citation_ids(x))
+        figures = set(CONCEPT_FIGURE_RE.findall(strip_citations(x))) - set(
+            CONCEPT_FIGURE_RE.findall(said)
+        )
+        return bool(said) and bool(figures or rank_beyond(x, statements))
+
+    n = sum(1 for x in block_sentences(concept_block(files.get(CONCEPT_FILE))[1]) if beyond(x))
+    return [
+        "%s: %d sentence%s with a figure or a word of rank that no claim it cites holds "
+        "(references/standards_lint_claims.md)" % (CONCEPT_FILE, n, "" if n == 1 else "s")
+    ] * bool(n)
 
 
 def known_fact_overlaps(files, plan):
@@ -1673,6 +2203,7 @@ def known_fact_overlaps(files, plan):
                         "file": kit,
                         "where": "card %d (%s)" % (c["n"], c["item"]),
                         "detail": what,
+                        "on": _card_text(c),
                     }
                 )
     return found
@@ -1772,21 +2303,26 @@ def lint_summary(lint, details=None):
     return out
 
 
+LINT_TITLES = {  # by rule, or by its check where a rule has two: for the author alone
+    3: "Rule 3.4: a D-dimer value without FEU after its unit",
+    5: "Rule 5: abbreviations not spelled out at first use in the presented text",
+    6: "Rule 6: more than one time anchor in one case or question",
+    13: "Rule 13: cards whose key nests with one the learner has (standards_cards_writing.md, known "
+    "facts): blank no fact the learner already has a card for",
+    "judgement": "Rule 13: cards whose blank is a judgement (standards_cards.md): blank a fact one can "
+    "check, a drug, a figure or a criterion",
+}
+
+
 def write_lint_details(folder, lint):
     """Write what the lint found to <folder>/lint.md for the author (it names content, so it is
     never printed), or remove an earlier one when nothing is found. Returns the path or None."""
     path = os.path.join(folder, LINT_FILE)
-    if not lint["review"] and not lint.get("figures"):
+    uncited = lint.get("uncited") or []  # of the author's own check alone (key_citations)
+    if not (lint["review"] or lint.get("figures") or uncited):
         if os.path.exists(path):
             os.remove(path)
         return None
-    titles = {
-        3: "Rule 3.4: a D-dimer value without FEU after its unit",
-        5: "Rule 5: abbreviations not spelled out at first use in the presented text",
-        6: "Rule 6: more than one time anchor in one case or question",
-        13: "Rule 13: cards whose key nests with one the learner has (standards_cards_writing.md, known "
-        "facts): blank no fact the learner already has a card for",
-    }
     lines = [
         "# Lint: judgement calls (references/standards.md)",
         "",
@@ -1795,14 +2331,17 @@ def write_lint_details(folder, lint):
         "where the finding is wrong.",
         "",
     ]
-    titles["judgement"] = (
-        "Rule 13: cards whose blank is a judgement (standards_cards.md): blank a fact one can "
-        "check, a drug, a figure or a criterion"
-    )
+    if uncited:
+        lines += [
+            "## Claims first: sentences of a key without claim ids (`keys` asks for each)",
+            "",
+        ]
+        lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in uncited]
+        lines.append("")
     for rule in (3, 5, 6, 8, 13, "judgement"):
         rows = [r for r in lint["review"] if (r.get("check") or r["rule"]) == rule]
         if rows:
-            lines += ["## %s" % titles[rule], ""]
+            lines += ["## %s" % LINT_TITLES[rule], ""]
             lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
             lines.append("")
     for by, title in (
@@ -1826,12 +2365,12 @@ def write_lint_details(folder, lint):
     return os.path.abspath(path)
 
 
-def cmd_keys(args):
-    """The author's last step (`finish-prepare` runs the same checks before it stashes): check the
-    key headers of sealed files and, for a folder, the kits' sections and the lint's judgement
-    calls. Prints which keys each file has, `problems` (what would stop `finish-prepare`) and
-    `review` (counts of what the lint would send back; the findings themselves go to lint.md in
-    the folder); never a topic or any other value."""
+def author_check(args):
+    """The author's last step (`keys`, demands.py; `finish-prepare` runs the same checks before it stashes, but
+    for key_citations): check the key headers of sealed files and, for a folder, the kits' sections and the
+    lint's judgement calls. Returns what is printed, which keys each file has, `problems` (what would stop
+    `finish-prepare`) and `review` (counts of what the lint would send back; the findings themselves go to lint.md
+    in the folder), never a topic or any other value; the folder (None: files alone), and the plan."""
     paths, folder = [], None
     for p in args.paths:
         if os.path.isdir(p):
@@ -1849,24 +2388,26 @@ def cmd_keys(args):
     by_file, problems = check_key_headers(paths, plan)
     files = {os.path.basename(p): read_text(p) for p in paths}
     if folder:
+        files.update(concept_files(folder))
         for kit in KIT_FOR.values():
             if os.path.isfile(os.path.join(folder, kit)):
                 files[kit] = read_text(os.path.join(folder, kit))
     # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
     claims = folder_claim_statements(folder) if folder else None
     lint = lint_round(files, plan, kits_required=False, claims=claims)
+    uncited, lint["uncited"] = key_citations(files, plan)
     problems = problems + repeated_claims_problem(folder, plan)
-    problems = problems + lint["blocking"]
+    problems = problems + lint["blocking"] + uncited
     out = {"ok": not problems, "keys": by_file, "problems": problems, "review": lint_lines(lint)}
     if folder:
         details = write_lint_details(folder, lint)
         if details:
             out["details"] = details
+        note_lint_seen(folder, lint)
     notes = lint["notes"] + forms_note(folder, plan)
     if notes:
         out["warnings"] = notes
-    print(json.dumps(out, indent=1, ensure_ascii=False))
-    return 0 if not problems else 1
+    return out, folder, plan
 
 
 VERIFY_MARK_RE = re.compile(r"[ \t]*\(verify\)", re.I)

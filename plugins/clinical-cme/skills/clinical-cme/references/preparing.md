@@ -11,9 +11,10 @@ round that was not prepared (in `unprepared.md`)
 ## 1. What is made ready, and when
 
 - **The whole round is prepared ahead.** After each close, the next round is planned and
-  written in full — short questions, case Stage 1 with its results bank, and the finished text
-  of both feedbacks (the kits' prepared blocks, `standards_kits.md` rule 8) — its evidence is
-  checked, and all of it is kept, packed, in the store
+  written in full — short questions, case Stage 1 with its results bank, the text
+  of both feedbacks (blocks, rule 8), an explanation
+  (rule 17) — its evidence is
+  checked, and all is kept, packed, in the store
   (`prepared_round.md` §8). The next session reads the store and presents; it writes and looks
   up nothing before the learner starts, before the case appears, or before either feedback.
 - **Evidence is never looked up while the learner waits.** Searches would show the topic, so
@@ -52,8 +53,8 @@ is planned from the ledger as `close` left it. Skip it for a store of files the 
 (`progress_review.md`, "After the review is saved"); `turn --prepare` then plans from the ledger
 the review wrote.
 
-On a page store, first read `data/guidelines.json` into `<work>/store/` (the guideline tags'
-check records, not read at the start of a round; a store without it → none yet). Then run
+On a page store, first read `data/guidelines.json` and `data/concepts.json` into `<work>/store/` (one the
+store lacks: none yet). Then run
 `python3 cme.py turn --work <work> --prepare` and act on its `next` as in a round, until `then`
 is `done`:
 
@@ -76,7 +77,7 @@ is `done`:
   read become the round's readings, published with its claims; the result counts them
   (`checks.bank_claims`, `claims_out.readings`). Start it as given; the engine writes the evidence
   files from its files. After the author's one revision it is started again, for what the
-  revision changed (the round is not sent back a second time). The kits hold one teaching block
+  revision changed alone (the round is not sent back a second time). The kits hold one teaching block
   per rubric element (rule 8), not finished text for every mark.
 - **`fetch`** (a library repository's first, issue #497; with `claims_first` on, the bank's,
   before the author): run its `run` in the shell, a library's once you added it for reading where
@@ -93,7 +94,7 @@ is `done`:
   passages his alone (never show or quote them), and without page tools go on without them.
   `fetch.read` lists files of the store to save first (a claims bank on the page, ADR 0044), and `next.say` may hold one line on the bank at the end: send it.
 - **`read`**, **`fix`**: as in a round. A `fix` after a send-back is one pass only, never a
-  second retry; never open `<work>/next/lint.md`: it names content. Never pass `--no-evidence`
+  second retry; never open `lint.md`, `demands*` or `send_back.*` in `<work>/next`. Never pass `--no-evidence`
   to get past an evidence file `fix` names.
 - **`publish`**: every file, as in a round (`deck` as `deck_own.md` §2 step 4). When
   `then` asks for `--deck`, give the deck's summary as at the close (`deck.md` §2 step 1;
@@ -105,10 +106,9 @@ The phases, read from `<work>/next` and the publish set: `prepare` (nothing plan
 `prepare_sweep` (stashed; the review sweep to file) and `prepared`. Finishing lints the round
 against the rulebook (`standards.md`; the lint: `standards_lint.md`): key headers or kits not
 complete (rules 9 and 8) go back to the author, or to you without one. `result` gives counts only;
-warnings that begin "accepted after one revision" or "accepted after one retry" need nothing
-done.
+warnings that begin "accepted" need nothing done.
 
-Say nothing about any of it. If anything here still fails, leave it: the next session writes or
+Say nothing of it. If anything still fails, leave it: the next session writes or
 checks what is missing (`unprepared.md`). With `testing` true, `next.read` names the store check
 last of all (`requests.md` §2).
 

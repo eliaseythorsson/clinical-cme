@@ -7,7 +7,7 @@ import re
 
 from .card_readings import card_statement
 from .cards import cloze_blanks
-from .claims_limits import DemandNames
+from .claims_limits import CARD_DOES, DemandNames
 from .claims_search import item_blueprints
 from .rubric import element_costs, elements_aside, elements_counted
 from .subjects import SubjectIndex, subject_list
@@ -20,15 +20,6 @@ from .subjects import SubjectIndex, subject_list
 # named. The same thing may be asked for twice in an item, once with reason; the examiner is therefore
 # quoted the action, never the thing alone, and a card that is nearer to the action that counts goes out; one
 # as near to an action that the learner missed goes out with a warning.
-
-# the parts of a fact key that make its card one on whether or when a thing is done
-_CARD_DOES = frozenset(
-    (
-        *("indication", "indications", "timing", "when", "repeat", "interval", "frequency"),
-        *("monitoring", "follow-up", "first-line", "first-test", "choice", "test-of-choice"),
-        *("workup", "work-up"),
-    )
-)
 
 
 class Asides:
@@ -74,7 +65,7 @@ class Asides:
             asked = self.asked[a["id"]]
             if a["id"] not in on and not self.finder.found(asked, filled):
                 continue
-            does = a["id"] in on and bool(_CARD_DOES & set(fact[1:]))
+            does = a["id"] in on and bool(CARD_DOES & set(fact[1:]))
             if not self.finder.asks_for(asked, says, does):
                 continue
             counted = [(x, down) for x, down in self.counted[card["item"]] if a["what"] not in x]

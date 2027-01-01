@@ -85,7 +85,7 @@ def test_the_views_know_no_field_of_the_ledger():
     # and the number's own constant, and a library entry's kind
     extras = re.findall(r"const EXTRAS = \[.*?\]\];", text, flags=re.S)
     assert len(extras) == 1 and all('"%s"' % k in extras[0] for k in cme.EXTRAS)
-    text = text.replace(extras[0], "").replace('x.kind === "under_the_hood"', "")
+    text = text.replace(extras[0], "").replace('const HOOD = "under_the_hood"', "")
     text = text.replace('const CARDS = "cards_per_round"', "")
     text = text.replace(r"/^errata\b/i", "")  # a heading of the session log
     for name in sorted(names):
@@ -254,7 +254,7 @@ def test_recall_by_topic_and_the_count_only_where_it_is_not_known_better(tmp_pat
     "view, title",
     [
         ("progress", "Your results will gather here."),
-        ("library", "What your feedback points to is kept here."),
+        ("library", "What your rounds give you to read is kept here."),
         ("reviews", "A progress review comes after about six weeks."),
     ],
 )

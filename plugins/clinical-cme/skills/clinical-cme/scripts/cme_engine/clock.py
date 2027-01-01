@@ -11,8 +11,8 @@ import re
 
 from .bank_place import BANK_PAGE, own_bank
 from .claims_bundle import bundle_header, claims_bundle_path
-from .claims_checks import ENGINE_FINDINGS, ITEM_SEND_BACK
 from .keys import parse_key_headers, parse_rubrics
+from .mending import CONCEPT_FAULT, ENGINE_SEND_BACK, ITEM_SEND_BACK
 from .network import page_text, page_text_lines
 from .record import position_for_round, standing_positions
 from .round_text import ANSWER_RE
@@ -34,9 +34,9 @@ from .utilities import (
     today_from,
 )
 from .work import (
+    CHECKED_FILES,
     FEEDBACK_FILE,
     FEEDBACK_QUESTIONS_FILE,
-    KIT_FOR,
     NEXT_DIR,
     PLAN_FILE,
     SEALED_FILES,
@@ -47,6 +47,7 @@ from .work import (
     job,
     job_round,
     job_session,
+    text_file,
     work_info,
 )
 
@@ -223,6 +224,11 @@ def cmd_sent(args):
         die("work folder not found: %s" % args.work)
     doc = read_times(args.work)
     what = "sent:" + args.part
+    if any(e.get("what") == what and e.get("open") for e in doc["stamps"]):  # (#928)
+        die(
+            "the %s is going out in pieces and is not complete: its time is kept piece by piece. Go on "
+            "with `turn`, which says what is still to be sent" % args.part.replace("_", " ")
+        )
     doc["stamps"] = [e for e in doc["stamps"] if e.get("what") != what]
     e = {
         "what": what,
@@ -352,13 +358,21 @@ USAGE_COPIES = ("as_sent", "typed", "mended")  # times.json `copies` (turn_copie
 USAGE_BANK = ("came", "missing")  # times.json `bank`: was it there to search while grading (#913)
 PREP_COST_FILE = "prep_cost.json"  # in next/: when the preparation began, its helpers' figures
 PREP_COUNTS = ("minutes", "helpers", "tokens")  # the totals (#913)
+PREP_DEMANDS = (
+    "demands",
+    "actions",
+    "optional",
+    "wrong",
+    "sent_back",
+)  # what the checker ruled on (#940)
 HELPER_ROLES = ("author", "checker", "tag_checker")
 HELPER_REASONS = ("first_writing", "first_check", "revision", "recheck", "retry")
 # why a round goes back, once: the item check's kinds that send back, what is wrong with a claim or a
 # key, and what the lint, the tag check and the cards' and figures' check find
 SENT_BACK_KINDS = (
     ITEM_SEND_BACK
-    + tuple(ENGINE_FINDINGS)
+    + ENGINE_SEND_BACK
+    + (CONCEPT_FAULT,)
     + ("claim_changed", "claim_overstated", "claim_clash", "claim_unread", "claim_not_verified")
     + ("key_contradicted", "key_header", "kit", "guideline_tag", "card", "figure")
     + ("unit", "abbreviation", "time_anchor", "known_fact", "judgement_card")
@@ -489,9 +503,10 @@ def usage_problems(rec, where="usage"):
 
 
 def prep_cost_problems(cost, where):
-    """What in a round's own preparation's cost does not fit: the totals (PREP_COUNTS) and `settled`,
-    whole numbers; `by_helper`, a list of {"role", "reason", "minutes", "tokens"}; `sent_back`,
-    {kind of finding: n}; `page_text`, {PAGE_TEXT: n}. Every part is optional (#921)."""
+    """What in a round's own preparation's cost does not fit: the totals (PREP_COUNTS), `settled` and
+    `accepted`, whole numbers; `by_helper`, a list of {"role", "reason", "minutes", "tokens"}; `sent_back`,
+    {kind of finding: n}; `page_text`, {PAGE_TEXT: n}; `demands`, {PREP_DEMANDS: n}. Every part is optional
+    (#921)."""
     if not isinstance(cost, dict):
         return ["%s is not an object" % where]
     out = []
@@ -499,12 +514,9 @@ def prep_cost_problems(cost, where):
         at = "%s.%s" % (where, k)
         if k == "by_helper":
             out += by_helper_problems(v, at)
-        elif k in ("sent_back", "page_text"):
-            allowed, what = (
-                (SENT_BACK_KINDS, "a kind of finding")
-                if k == "sent_back"
-                else (PAGE_TEXT, "one of %s" % ", ".join(PAGE_TEXT))
-            )
+        elif k in ("sent_back", "page_text", "demands"):
+            allowed = {"page_text": PAGE_TEXT, "demands": PREP_DEMANDS}.get(k, SENT_BACK_KINDS)
+            what = "a kind of finding" if k == "sent_back" else "one of %s" % ", ".join(allowed)
             if not isinstance(v, dict):
                 out.append("%s is not an object" % at)
                 continue
@@ -513,9 +525,10 @@ def prep_cost_problems(cost, where):
                     out.append("%s.%s is not %s" % (at, name, what))
                 elif not _count(n):
                     out.append("%s.%s is not a whole number of 0 or more" % (at, name))
-        elif k not in PREP_COUNTS + ("settled",) or not _count(v):
+        elif k not in PREP_COUNTS + ("settled", "accepted") or not _count(v):
             out.append(
-                "%s is not a whole number of minutes, helpers, tokens or findings settled" % at
+                "%s is not a whole number of minutes, helpers, tokens or findings settled or accepted"
+                % at
             )
     return out
 
@@ -645,11 +658,12 @@ def note_prep_helpers(work, helpers, again=False):
         return
 
 
-def note_sent_back(folder, kinds, settled=None):
+def note_sent_back(folder, kinds, settled=None, accepted=None, demands=None):
     """Why the round in `folder` (next/) goes back, {kind of SENT_BACK_KINDS: n}, added to what sent it
-    back before, and how many findings were settled without the author. The same faults in the same
-    drafts are the call repeated, and count once. Only for a preparation `turn` keeps the cost of.
-    Never fails."""
+    back before, and how many findings were settled without the author; `accepted`, the lint's that he
+    had seen and left alone (#924), kept only when there are any. The same faults in the same
+    drafts are the call repeated, and count once. `demands`: what became of what the round asks for (#940), as it
+    now is, but for what sent it back. Only for a preparation `turn` keeps the cost of. Never fails."""
     try:
         path, doc = _prep_notes(os.path.dirname(os.path.abspath(folder)))
         if doc is None or not isinstance(doc.get("sent_back"), dict):
@@ -657,7 +671,7 @@ def note_sent_back(folder, kinds, settled=None):
         kinds = {k: n for k, n in kinds.items() if n}
         drafts = [
             read_text(p) if os.path.isfile(p) else ""
-            for p in (os.path.join(folder, f) for s in SEALED_FILES for f in (s, KIT_FOR[s]))
+            for p in (os.path.join(folder, f) for s in CHECKED_FILES for f in (s, text_file(s)))
         ]
         state = hashlib.sha1(json.dumps([kinds, drafts], sort_keys=True).encode()).hexdigest()
         if kinds and doc.get("sent_back_at") != state:
@@ -666,6 +680,11 @@ def note_sent_back(folder, kinds, settled=None):
                 doc["sent_back"][k] = doc["sent_back"].get(k, 0) + n
         if settled is not None:
             doc["settled"] = settled
+        if accepted is not None:
+            doc["accepted"] = accepted or None
+        if demands:
+            was = (doc.get("demands") or {}).get("sent_back") or 0
+            doc["demands"] = dict(demands, sent_back=demands["sent_back"] or was)
         save_json(doc, path)
     except (CmeError, OSError, ValueError, TypeError, AttributeError):
         return
@@ -723,7 +742,7 @@ def prep_cost(folder):
         out = {"minutes": max(0, int(round(spent.total_seconds() / 60)))}
         figures = [n for n in doc["helpers"].values() if _count(n)]
         more = {"by_helper": by_helper(doc)}
-        for k in ("sent_back", "settled"):
+        for k in ("sent_back", "settled", "accepted", "demands"):
             if doc.get(k) is not None:
                 more[k] = doc[k]
         more["page_text"] = page_text(folder, doc.get("lines_before") or 0)

@@ -72,7 +72,7 @@ class Next(Work):
         return os.path.isfile(self.pub("data", "prepared.json"))
 
     def payload(self):
-        return cme.unpack(self.read_json("publish", "data", "prepared.json")["payload"])
+        return cme.unpack(self.read_json("publish", "data", "prepared.json")["packed"])
 
 
 @pytest.fixture
