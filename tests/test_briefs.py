@@ -55,8 +55,10 @@ KNOWN = set(
         "solve",
         "tags",
         "folder",
+        "mend",
+        "again",
     ]
-)
+) | set(maintain.cme.SENT_BACK_KINDS)  # a mend's: the rules a kind of fault calls for (#926)
 USUAL, FULLEST = maintain.USUAL_PLAN, maintain.FULLEST_PLAN
 
 
@@ -80,6 +82,14 @@ def author(tmp_path, plan, parts="all", brief="author_claims.md", library=False)
         old.unlink()
     assert BRIEFS.author_brief_file(str(tmp_path), parts, brief)
     return "\n".join(p.read_text(encoding="utf-8") for p in sorted(tmp_path.glob("brief_*")))
+
+
+def mending(tmp_path, faults):
+    """The brief for mending a round that came back for `faults` (maintain.py), on a folder of its own."""
+    folder = tmp_path / "mend"
+    folder.mkdir()
+    maintain._came_back(str(folder), faults)
+    return author(folder, USUAL, "revise")
 
 
 def held(text):
@@ -124,12 +134,15 @@ def test_every_marked_part_reaches_the_reader_it_is_for(tmp_path):
                 folder = tmp_path / ("a%d%s%s" % (n, parts, brief[:-3]))
                 folder.mkdir()
                 texts.append(author(folder, plan, parts, brief, library=True))
+    texts.append(mending(tmp_path, maintain.EVERY_FAULT))
     c = tmp_path / "c"
     c.mkdir()
     for scope in ("full", "keys"):
         BRIEFS.evidence_check_file(str(c), "sealed_case.md", None, scope)
         texts += [p.read_text(encoding="utf-8") for p in c.glob("brief_*")]
     BRIEFS.round_check_files(str(c), {"solve", "claims", "item"}, {"list": "x"})
+    texts += [p.read_text(encoding="utf-8") for p in c.glob("brief_*")]
+    BRIEFS.round_check_files(str(c), {"claims", "item"}, None, again=True)
     flags = dict(maintain.EXAMINER_FLAGS, spotify=True)
     BRIEFS.examiner_file(str(c), flags, maintain.ROUND_SHAPE, True)
     texts += [p.read_text(encoding="utf-8") for p in c.glob("brief_*")]
@@ -203,6 +216,27 @@ def test_a_pass_back_brings_no_design_file_and_says_where_they_are(tmp_path):
     assert "author_revise.md" in held(back) and "case_design.md" not in held(back)
     assert "read `case_design.md` first" in flat(back)
     assert "`Parts: headers`" in back and "`Parts: all`" not in back
+
+
+def test_a_round_that_came_back_item_by_item_brings_only_what_its_faults_call_for(tmp_path):
+    """#926: how to mend, how a claim is read and written, and the rules of those faults; the items first."""
+    text = mending(tmp_path, maintain.USUAL_FAULTS)
+    assert text.index("# What came back") < text.index("<!-- author_revise.md -->")
+    assert {"author_claims.md", "figure_form.md", "standards_region.md"} <= held(text)
+    for name in ("standards_kits.md", "standards_cards.md", "feedback_guide.md", "case_design.md"):
+        assert name not in held(text) and "`%s`" % name in text  # left out, and named
+    assert "`Parts: headers`:" not in text and "## Rule 1. Blinding" in text
+    assert len(text) < len(author(tmp_path, USUAL, "revise")) / 2.9
+
+
+def test_a_kind_of_fault_nobody_counted_keeps_its_rules(tmp_path):
+    folder = tmp_path / "n"
+    folder.mkdir()
+    maintain._came_back(str(folder), maintain.USUAL_FAULTS)
+    doc = json.loads((folder / "send_back.json").read_text(encoding="utf-8"))
+    del doc["kinds"]["undefined_term"]
+    (folder / "send_back.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert "### 6.3 Text for the learner" in author(folder, USUAL, "revise")
 
 
 def test_a_command_in_a_brief_points_at_the_engine(tmp_path):

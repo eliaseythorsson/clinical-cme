@@ -15,7 +15,7 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
-from test_claims_checks import claim, drafted, jsonl, read, write
+from test_claims_checks import MENDED, claim, drafted, jsonl, mended, read, write
 from test_guideline_tags import lines
 from test_judged_style import last_check
 from test_round_cost import unpacked
@@ -140,6 +140,7 @@ def goes_back(w, kinds, verdicts=None, findings=(), said=()):
     assert cost(w)["sent_back"] == kinds and cost(w)["settled"] == 0
     # what is the author's to mend is not mended for him, whatever the checker offers
     assert [read(w.p("next"), n) for n in (QUESTIONS, CASE)] == before
+    mended(w.p("next"))
     o = turn(w)
     assert roles(o["next"]) == [("checker", True, None)]
     checker(w, {}, findings)
@@ -237,8 +238,8 @@ def test_a_wrong_claim_that_an_answer_rests_on_goes_back(tmp_path, verdict, wher
     before = [read(w.p("next"), n) for n in FILES]
     said = ["**Status:** " + verdict]
     goes_back(w, {"claim_" + verdict: 1}, verdicts={"qc3": verdict}, said=said)
-    # he mended nothing: the engine takes the sentence out of the teaching, and nothing else
-    after = [unpacked(w)["files"][n] for n in FILES]
+    # he did not mend it: the engine takes the sentence out of the teaching, and nothing else
+    after = [unpacked(w)["files"][n].replace(MENDED, "") for n in FILES]
     if taught:
         before = [
             x.replace("Widgets hum [qc1]. Oil comes first [qc3].", "Widgets hum [qc1].")
@@ -2338,6 +2339,7 @@ def test_a_mended_sentence_found_again_is_shown_as_the_fault_it_is(tmp_path, aga
     checker(w, findings=[one, finding("second_answer", "Q1 model")])
     turn(w)
     put(w, "Q1 decisive", again)
+    mended(w.p("next"))
     turn(w)
     checker(w, findings=[finding("unsupported", "Q1 decisive", again)])
     result = turn(w)["next"]["result"]

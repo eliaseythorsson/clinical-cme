@@ -17,7 +17,16 @@ import examples
 from examples import cme
 from test_card_check import carded
 from test_cards import verdicts
-from test_claims_checks import FAULTS, checks, claim, drafted, finding, jsonl, rechecked
+from test_claims_checks import (
+    FAULTS,
+    checks,
+    claim,
+    drafted,
+    finding,
+    jsonl,
+    mended,
+    rechecked,
+)
 from test_claims_reread import bank_claim, with_rereads
 from test_fetch_source import HTML, Web, fs
 from test_figures import FINDING, with_finding
@@ -248,6 +257,7 @@ def test_claims_first_counts_each_kind_and_what_was_settled_without_the_author(t
     checks(w.p("next"), **FAULTS)
     back = turn(w, *figures(ids(check)[0] + "=150000"))
     assert back["phase"] == "prepare_revising"
+    mended(w.p("next"))
     again = turn(w, *figures(ids(back)[0] + "=250000"))
     rechecked(
         w.p("next"),

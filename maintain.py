@@ -405,12 +405,52 @@ EXAMINER_FLAGS = {"claims_first": True, "figures": True, "listening": True, "spo
 ROUND_SHAPE = {"case": True, "shorts": True, "case_first": False}
 
 
-def _author(plan, parts, brief="author_claims.md", library=False):
+# What a round came back for (#926), made up, in words as the engine writes them (send_back.py): a key
+# beyond its claims, a second right answer and a dose its page gives otherwise are usual; and one of each
+# kind, which no round has
+_NOTE = "what the claim holds, what the sentence adds, and where in the item it is said again"
+_FAULTS = {
+    "overstated": "- **A sentence that says more than its claims** (`overstated`) in `Q2 model`: "
+    '"A sentence of the key, as long as such a sentence usually is, with its claims [qc4]." '
+    + _NOTE,
+    "second_answer": "- **A second defensible answer the key does not accept** (`second_answer`) in "
+    "`case model`. The other answer, and why it can be defended from the stem",
+    "claim_changed": "- **Claim qc7: its page gives it otherwise** (`claim_changed`). It says: "
+    '"A dose, with the patients it is for and what its page ties to it." The page, as the checker read it: '
+    "another dose, for other patients, with its limit. Cited in: Q1 model, Q1 teach, Q3.2 teach.",
+}
+USUAL_FAULTS = {
+    ("Q2", "overstated"): 1,
+    ("case", "second_answer"): 1,
+    ("Q1, Q3", "claim_changed"): 1,
+}
+EVERY_FAULT = {("Q2", kind): 1 for kind in cme.SENT_BACK_KINDS}
+
+
+def _came_back(folder, faults):
+    """The two files of a round that came back for `faults`, {(the items, the kind): how often}."""
+    groups = {}
+    for of, kind in faults:
+        line = _FAULTS.get(kind) or "- **A fault** (`%s`) in `Q2 model`. %s" % (kind, _NOTE)
+        groups.setdefault((of,), []).append(line)
+    text = cme.came_back_text([of for (of,) in groups], groups, ["qc1", "qc2"])
+    kinds = dict.fromkeys(cme.SENT_BACK_KINDS, 0)
+    kinds.update({kind: n for (_, kind), n in faults.items()})
+    with open(os.path.join(folder, cme.SENT_BACK_TEXT), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    doc = {"items": [], "kinds": kinds, "cards": len(faults) > 3}
+    with open(os.path.join(folder, cme.SENT_BACK), "w", encoding="utf-8") as fh:
+        json.dump(doc, fh)
+
+
+def _author(plan, parts, brief="author_claims.md", library=False, back=None):
     def make(briefs, folder):
         with open(os.path.join(folder, "plan.json"), "w", encoding="utf-8") as fh:
             json.dump(plan, fh)
         if library:
             open(os.path.join(folder, "cards.jsonl"), "w", encoding="utf-8").close()
+        if back:
+            _came_back(folder, back)
         return briefs.author_brief_file(folder, parts, brief)
 
     return make
@@ -433,7 +473,22 @@ COMPOSED_LOAD = (
         _author(FULLEST_PLAN, "all", library=True),
         118500,
     ),
-    ("Author, claims first, the revision", _author(USUAL_PLAN, "revise"), 73500),
+    # ceiling 73,500 until #926, when the author had the whole of it again
+    (
+        "Author, claims first, the revision",
+        _author(USUAL_PLAN, "revise", back=USUAL_FAULTS),
+        25000,
+    ),
+    (
+        "Author, claims first, the revision for one fault of every kind",
+        _author(FULLEST_PLAN, "revise", back=EVERY_FAULT),
+        46500,
+    ),
+    (
+        "Author, claims first, the revision when what came back is not known by item",
+        _author(USUAL_PLAN, "revise"),
+        73500,
+    ),
     ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 61500),
     ("Author, a usual round", _author(USUAL_PLAN, "all", "author.md"), 83500),
     (
@@ -459,8 +514,8 @@ COMPOSED_LOAD = (
     ),
     (
         "Round checker, after the revision (no stem changed)",
-        lambda b, d: b.round_check_files(d, {"claims", "item"}, None),
-        23250,
+        lambda b, d: b.round_check_files(d, {"claims", "item"}, None, True),
+        23750,  # +500 (#926): which items to check, in place of the part's two files
     ),
 )
 

@@ -147,6 +147,9 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   mending.py
 #     who mends a fault (ADR 0051)
 #     a sentence narrowed or taken out
+#   round_items.py
+#     what belongs to an item (#926)
+#     what a revision leaves as it was
 #   feedback_text.py
 #     the feedback as sent: parts, repeats, points
 #   listen.py
@@ -193,6 +196,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   clock.py
 #     the round's clock (issue #47) -> sent
 #     a round's usage (issue #669) -> usage-note
+#   send_back.py
+#     what came back (#926)
 #   plan.py
 #     the plan of a round (issue #85: in three parts)
 #   prepared.py

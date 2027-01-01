@@ -14,10 +14,15 @@ path, after the part's solver. No web: no search, no fetch.
 
 ## What to read, in the folder
 
+<!--if again-->**After a revision** your brief names the items to check, a file of the folder: each item that
+changed, whole. **Check those and no other**, and read that file in place of `sealed_<part>.md` and `kit_<part>.md`.
+The rest was checked as it stands. What the solver said of a stem that did not change is in
+`solver_<part>.first.jsonl`, where there is one.<!--end-->
+
 `sealed_<part>.md` (keys, rubric, text to present), `kit_<part>.md` (prepared blocks, rule 8
 in `standards_kits.md` and `standards_kits_claims.md`; cards), the claims (`claims_<part>.jsonl`,
 the author's; `claims_plan.json` and `claims_found.json`, the bank's, with `uses`), their verdicts
-(`claims_verdicts_<part>.jsonl`, after a revision also `….first.jsonl`), the author's log
+(`claims_verdicts_<part>.jsonl`<!--if again-->, after a revision also `….first.jsonl`<!--end-->), the author's log
 `claims_log_<part>.md` (facts "still to be found"), and `solver_<part>.jsonl`.
 Every factual sentence ends with the ids of the claims it rests on (`[qc3, cc1]`; what counts as
 factual: `standards_lint_claims.md`); a card names them on its `claims:` line.
