@@ -54,7 +54,7 @@ seen in a round.
 | Lookup: a spacing setting | `spacing_policy.md` | 6,801 | 7,000 |
 | Lookup: the grading form | `round_forms.md` | 16,421 | 16,500 |
 | Lookup: the reflection form | `reflection_form.md` | 5,912 | 6,000 |
-| Lookup: a field of the ledger | `state_layout.md` | 17,521 | 17,500 |
+| Lookup: a field of the ledger | `state_layout.md` | 17,511 | 17,500 |
 | Lookup: a setting or the profile | `state_settings.md` | 18,120 | 18,500 |
 | Lookup: the learner's own claims bank | `claims_bank.md` | 2,484 | 2,500 |
 | Request: the claims bank exported or moved | `claims_bank_move.md` | 1,733 | 2,250 |
