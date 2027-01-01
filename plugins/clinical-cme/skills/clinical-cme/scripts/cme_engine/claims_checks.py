@@ -66,6 +66,8 @@ from .lint import (
     concept_block,
     concept_expected,
     concept_flaws,
+    concept_met,
+    concept_names,
     concept_words,
     folder_claim_statements,
     key_beyond,
@@ -110,6 +112,7 @@ from .work import (
     CHECKED_FILES,
     CONCEPT_EVIDENCE,
     CONCEPT_FILE,
+    CONCEPTS_PAST,
     EVIDENCE_FOR,
     KIT_FOR,
     PLAN_FILE,
@@ -428,7 +431,8 @@ def checks_rereads(folder, sealed):
     #422) and that the part's claims checker reads: each with the part of the first item that
     holds it (the questions' or the case's, by the item's slot). A claim a search found
     (checks_found_claims) is read again only once a part cites it, by the first that does: also once
-    the sentence that cited it was mended away (checks_cut), since the checker has it on his list."""
+    the sentence that cited it was mended away (checks_cut), since the checker has it on his list.
+    And every bank claim of an explanation whose concept comes back (#931), which no part before it reads."""
     path = os.path.join(folder, CLAIMS_PLAN_FILE)
     try:
         doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
@@ -444,14 +448,27 @@ def checks_rereads(folder, sealed):
                 out.append(c)
     again = [c for c in checks_found_claims(folder) if c.get("reread") is True]
     again = [c for c in again if c["id"] not in seen]
+
+    def has(s):
+        return {*checks_cited(folder, s), *checks_listed(folder, s)}
+
     if again:
-
-        def has(s):
-            return {*checks_cited(folder, s), *checks_listed(folder, s)}
-
         earlier = {cid for s in CHECKED_FILES[: CHECKED_FILES.index(sealed)] for cid in has(s)}
         out += [c for c in again if c["id"] in has(sealed) - earlier]
+    if sealed == CONCEPT_FILE and _concept_returns(folder):
+        read = {c["id"] for s in SEALED_FILES for c in checks_rereads(folder, s)}
+        read |= {c["id"] for c in out}
+        bank = checks_bank_claims(folder)
+        out += [bank[cid] for cid in sorted(has(sealed) & set(bank) - read)]
     return out
+
+
+def _concept_returns(folder):
+    """Has the explanation's concept been explained before (CONCEPTS_PAST)? Then it rests on its sources as they
+    are now, and not on what the bank read of them once. One explained of late is refused (lint.concept_problems)."""
+    path = os.path.join(folder, CONCEPT_FILE)
+    names = concept_names(read_text(path)) if os.path.isfile(path) else None
+    return bool(names) and concept_met(names, checks_lines(os.path.join(folder, CONCEPTS_PAST)))
 
 
 def checks_to_read(folder, sealed, bank=None):
@@ -924,7 +941,7 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False, doubt
                 # dispute, or a twin that is only this round's own claim (the pool counts it,
                 # the bank does not), keep it from waiting
                 read = verdict == "confirmed" and cid not in once
-                said = bank[cid].get("if_confirmed" if read else "uses")
+                said = (bank[cid].get("if_confirmed") if read else None) or bank[cid].get("uses")
                 if not (
                     isinstance(said, dict)
                     and all(claim_why_waits(w) for w in said.get("why") or [])
@@ -948,8 +965,9 @@ def checks_uses(bank, new, verdicts, today, waits=None, signed_only=False, doubt
             # (its `uses`: no key or card unless two forms agreed before, or it is signed), and so
             # does one that cannot be matched with a signed claim; any other is no second reading
             verdict = NOT_AGREED if _form_apart(verdicts[cid], c) else None
-        if verdict == "confirmed" and isinstance(c.get("if_confirmed"), dict):
-            out[cid] = c["if_confirmed"]
+        if verdict == "confirmed" and isinstance(c.get("if_confirmed") or c.get("uses"), dict):
+            # one read again for the explanation alone (#931) has no `if_confirmed`: what it did it may do
+            out[cid] = c.get("if_confirmed") or c["uses"]
         elif verdict in (UNSETTLED, NOT_AGREED):
             # a tier 3 figure is taught only with a second source (#796), as the plan found it
             said = c.get("uses") if isinstance(c.get("uses"), dict) else {}

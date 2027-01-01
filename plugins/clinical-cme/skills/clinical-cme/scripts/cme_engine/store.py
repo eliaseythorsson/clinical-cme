@@ -4,6 +4,7 @@
 """The commit step (issue #85) and the store: recognise, publish (issue #57)."""
 
 import base64
+import contextlib
 import copy
 import datetime as dt
 import hashlib
@@ -13,6 +14,8 @@ import re
 import shutil
 
 from .layout import (
+    CONCEPTS_KIND,
+    CONCEPTS_PATH,
     GUIDELINES_KIND,
     GUIDELINES_PATH,
     OLD_INDEX_PATH,
@@ -71,6 +74,7 @@ from .work import (
     publish_page,
     publish_set,
     refuse_newer,
+    store_copy_file,
     store_file,
     work_info,
 )
@@ -314,7 +318,15 @@ def set_aside_round(work):
 #   is kept, and this job's round is renumbered and applied after it. A clean rebase says
 #   nothing; when something of the learner's changed meanwhile, one line says what (`say`).
 
-STORE_DOCS = (STATE_PATH, PAGE_PATH, OLD_INDEX_PATH, PREPARED_PATH, "index.html", GUIDELINES_PATH)
+STORE_DOCS = (
+    STATE_PATH,
+    PAGE_PATH,
+    OLD_INDEX_PATH,
+    PREPARED_PATH,
+    "index.html",
+    GUIDELINES_PATH,
+    CONCEPTS_PATH,
+)
 SESSION_ID_RE = re.compile(r"^S\d{3,}$")
 RECOGNISE_MAX_BYTES = 8 * 1024 * 1024  # larger files are not store documents
 # the commands that write the publish set, as steps of a job: a rebase applies them again in order
@@ -393,6 +405,8 @@ def store_role(path):
         return PAGE_PATH
     if doc.get("kind") == GUIDELINES_KIND and isinstance(doc.get("records"), list):
         return GUIDELINES_PATH
+    if doc.get("kind") == CONCEPTS_KIND and isinstance(doc.get("given"), list):
+        return CONCEPTS_PATH
     if "v" in doc and ("payload" in doc or doc.get("empty") is True):
         return PREPARED_PATH
     sid = doc.get("id")
@@ -454,6 +468,29 @@ def store_documents(store, by_gen=False):
         if how == 0:
             by_content[role] = os.path.relpath(path, store).replace(os.sep, "/")
     return found, by_content
+
+
+def doc_copies(work, info, rel):
+    """(as this job wrote it, or None; [the copies it read]) of a store document that only some jobs read
+    (the guideline records, the concepts explained). The store's copy is looked for at its place, under its bare
+    name or by its content, and kept as first read (<work>/steps/0/), so a rebase that does not read it again still
+    builds on it. A copy that cannot be read is left out."""
+    own = in_work(work, os.path.join(PUBLISH_DIR, *rel.split("/")))
+    if own:
+        return load_json(own), []
+    store, found = info.get("store"), (info.get("found") or {}).get(rel)
+    path = found if found and os.path.isfile(found) else store_copy_file(store, rel)
+    if not path and store and os.path.isdir(store):
+        path = store_documents(store)[0].get(rel)
+    first = os.path.join(work, STEPS_DIR, "0", *rel.split("/"))
+    if path and not os.path.isfile(first):
+        os.makedirs(os.path.dirname(first), exist_ok=True)
+        shutil.copyfile(path, first)
+    docs = []
+    for p in dict.fromkeys(x for x in (path, first) if x and os.path.isfile(x)):
+        with contextlib.suppress(CmeError):
+            docs.append(load_json(p))
+    return None, docs
 
 
 def doc_gen(path):

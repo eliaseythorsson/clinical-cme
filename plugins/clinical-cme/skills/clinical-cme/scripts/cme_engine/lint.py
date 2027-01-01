@@ -31,6 +31,7 @@ from .keys import (
     parse_key_headers,
     parse_rubrics,
 )
+from .library_format import fold_text
 from .readings import claim_holds, reading_digest, text_has_number, text_holds
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
@@ -149,6 +150,10 @@ BLOCK_CONCEPT = "concept"
 CONCEPT_MIN_WORDS, CONCEPT_MAX_WORDS = 500, 1000
 CONCEPT_OPENING_MAX = 2  # sentences of its first paragraph, on what it has to do with the item
 CONCEPT_CLAIM_RE = re.compile(r"hc\d+\Z")  # the id of a claim of its own (claims_concept.jsonl)
+# the line above its block that names the concept, by which its repeats are counted (#931)
+CONCEPT_NAMES_RE = re.compile(
+    r"<!--[ \t]*concept[ \t]*:([^|\n]*)\|[ \t]*also[ \t]*:([^\n]*?)-->", re.I
+)
 HOOD_MARKUP = " \t*_#>`"
 KIT_QUESTION_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*[*_`]*(Q[1-9][0-9]?)\b", re.I | re.M)
 LISTEN_BULLET_RE = re.compile(r"^[ \t>]*(?:[-*+]|\d+[.)])?[ \t]*")
@@ -1268,6 +1273,33 @@ def concept_block(text):
     return kid, blocks["%s %s" % (kid, kind)]
 
 
+def concept_names(text):
+    """(what the concept of CONCEPT_FILE's text is called, [its other names]); None when it does not say so once."""
+    found = CONCEPT_NAMES_RE.findall(text or "")
+    name = " ".join(found[0][0].split()) if len(found) == 1 else ""
+    if not concept_keys(name):
+        return None
+    others = [" ".join(x.split()) for x in found[0][1].split(";")]
+    return name, [x for x in others if concept_keys(x) and x.lower() != "none"]
+
+
+def concept_keys(*names):
+    """Names of concepts as they are compared, {its words in the order of the alphabet}: spelling, hyphens, the
+    order of the words, a plural and small words aside. What stands in brackets is a name of its own."""
+    out = set()
+    for part in (p for name in names for p in re.split(r"[()]", str(name or ""))):
+        words = set(re.findall(r"[^\W_]+", fold_text(part))) - {"a", "an", "the", "of", "by", "and"}
+        words = {w[:-1] if len(w) > 3 and w[-1] == "s" and w[-2] != "s" else w for w in words}
+        out |= {" ".join(sorted(words))} if words else set()
+    return out
+
+
+def concept_met(names, rows):
+    """Is the concept of `names` (concept_names) one of `rows` ({"concept", "also"}), by any name of either?"""
+    mine = concept_keys(names[0], *names[1])
+    return any(mine & concept_keys(r.get("concept"), *(r.get("also") or [])) for r in rows or [])
+
+
 def concept_words(text):
     """The words of an explanation, without its heading and its claim ids."""
     return sum(1 for w in strip_citations(hood_parts(text)[1]).split() if re.search(r"\w", w))
@@ -1339,7 +1371,8 @@ def _concept_in_kits(files):
     for name in SEALED_FILES + tuple(KIT_FOR.values()):
         text = files.get(name) or ""
         kinds = [b.rsplit(" ", 1)[-1] for b in parse_blocks(text, name)[0]]
-        if kit_section(text, KIT_HOOD) is not None or {BLOCK_HOOD, BLOCK_CONCEPT} & set(kinds):
+        there = CONCEPT_NAMES_RE.search(text) or kit_section(text, KIT_HOOD) is not None
+        if there or {BLOCK_HOOD, BLOCK_CONCEPT} & set(kinds):
             problems.append(
                 "%s: an 'Under the hood' section or block: the explanation is in %s alone, never in a kit "
                 "(references/standards_concept.md, rule 17)" % (name, CONCEPT_FILE)
@@ -1400,6 +1433,18 @@ def concept_problems(files, plan=None, known=None, asked=True, spared=()):
         add(": it belongs to the basis question: another item, and another mechanism than it asks")
     if CARD_OPEN_RE.search(text):
         add(": a card in it: it never becomes one")
+    if "concepts" in (plan or {}):  # a plan that counts the concepts (#931)
+        names = concept_names(text)
+        if names is None:
+            add(
+                ": nothing names its concept: above the block, once, '<!-- concept: <its usual name> | also: <its "
+                "other names; or none> -->'"
+            )
+        elif concept_met(names, (plan["concepts"] or {}).get("recent")):
+            add(
+                ": a name of its concept is one of the plan's `concepts.recent`, explained less than four "
+                "calendar months ago: take another concept"
+            )
     flaws = [how for what, how in concept_flaws(body).items() if what not in spared]
     unknown = sum(1 for c in citation_ids(body) if known is not None and c not in known)
     if unknown:

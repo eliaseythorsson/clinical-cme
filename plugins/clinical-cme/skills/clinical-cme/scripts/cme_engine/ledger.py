@@ -295,6 +295,8 @@ LEDGER_OPTIONAL = {
 # `cards_on_page` (layout.deck_home): {on, url, signing, sent, page_signing, lost}: since when the cards
 # live in the main page, the deck page they were moved from, and what the main page was sent. An older
 # engine drops `deck.home` and carries this; reclaim_cards puts right what it sent elsewhere.
+# `concepts_gen`: the generation of data/concepts.json last written (#931, concept.py), so that a job that did
+# not read that file never writes over it; an older engine never writes it, and carries the number.
 # `claims_wanted` (#805, claims_wanted.py): {subjects: {label: {n, last}}, dismissed}: how many rounds
 # looked for a subject in the claims bank in vain. An older engine carries it and counts none of its
 # own rounds, which leaves a count too low and nothing else.
@@ -318,6 +320,7 @@ LEDGER_CARRIED = {
     "bank_started": dict,  # bank_start.BANK_STARTED
     "signing": dict,  # claims_signing.SIGNING_KEY
     "claims_wanted": dict,
+    "concepts_gen": int,  # concept.CONCEPTS_GEN
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.

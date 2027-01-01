@@ -76,7 +76,14 @@ from .claims_search import claims_found_ok
 from .claims_signing import IN_USE_JOB, signs_claims
 from .claims_used import SIDE_KEY, claims_used, live_claims, side_searches
 from .clock import note_sent_back, prep_cost, read_times, stamp
-from .concept import CONCEPT_KEY, concept_given, concept_ready, concept_take
+from .concept import (
+    CONCEPT_KEY,
+    concept_given,
+    concept_ready,
+    concept_take,
+    concepts_for_author,
+    concepts_to_keep,
+)
 from .constants import (
     CLAIMS_SEARCHES_FILE,
     CLAIMS_SUBMISSION_FILE,
@@ -248,6 +255,8 @@ def cmd_prepare(args):
     if claims_first(st):  # written claims first (spec #394): the brief and the lint follow it
         plan["claims_first"] = True
     plan["under_the_hood"] = under_the_hood_this_round(st)  # its explanation, rule 17
+    if plan["under_the_hood"]:  # what was explained before, and what was missed (#931)
+        plan["concepts"] = concepts_for_author(work, info, st, plan, today, folder)
     plan["prepared"] = {"gen": content_gen(st), "made": iso(today), "session_id": st.get("next_id")}
     save_json(plan, out)
     if tags is not None:
@@ -335,6 +344,8 @@ def prepared_doc(st, plan, files, has, claims=None, own=None, concept=None):
     claims and readings by part (_write_claims_out's), packed inside the round itself, so that
     they go where its sealed files go and with nothing of another preparation (issue #498). `concept`: its
     Under the hood explanation (concept_ready), packed beside them: no file of the round, so `has` is silent."""
+    # the author's list of concepts stays behind: the round has no use for it
+    plan = {k: v for k, v in plan.items() if k != "concepts"}
     inner = {"plan": plan, "files": files, **({"claims": own} if own else {})}
     if concept:
         inner[CONCEPT_KEY] = concept
@@ -1235,6 +1246,8 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     # the guideline records filed with the round: a write that cannot alter it (the claims
     # secret, made now, likewise)
     moved = deck_suspensions(st) != listed  # a deleted card too, which the counts leave out
+    # the concepts given since, into the store's file of them (#931)
+    had = concepts_to_keep(work, info, st, today_from(args)) if concept_expected(plan) else []
     taken = take_network(work, info, st, today_from(args), "prepare")  # the fetches (#670)
     commit(
         work,
@@ -1253,8 +1266,10 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         and not twice
         and not noted
         and not banked
+        and not had
         else NEUTRAL,
         guidelines=doc,
+        files=had,
         then=stashed,
     )
 

@@ -132,8 +132,10 @@ def page_library_entry(e):
         return None
     base = [k for k in PAGE_LIBRARY_BASE if linked or k not in ("link", "minutes")]
     out = {k: e.get(k) for k in base + list(PAGE_LIBRARY_KINDS[e["kind"]])}
-    # an explanation, whose text is elsewhere, says how long it is
-    return out if linked or e.get("minutes") is None else dict(out, minutes=e["minutes"])
+    # an explanation, whose text is elsewhere, says how long it is, and by what names its concept is known: the
+    # next preparation counts it by them (concept.py, #931); the page shows neither
+    more = () if linked else ("minutes", "concept", "also")
+    return dict(out, **{k: e[k] for k in more if e.get(k) is not None})
 
 
 def page_library_of(doc):

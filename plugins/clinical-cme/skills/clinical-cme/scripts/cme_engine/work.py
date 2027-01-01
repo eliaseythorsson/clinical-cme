@@ -12,6 +12,7 @@ import shutil
 from .constants import CLAIMS_SEARCHES_FILE, CLAIMS_SUBMISSION_FILE, ROUND_CLAIMS_FILE
 from .layout import (
     BLUEPRINT_PATH,
+    CONCEPTS_PATH,
     GUIDELINES_PATH,
     OLD_INDEX_PATH,
     PAGE_PATH,
@@ -95,6 +96,9 @@ CONCEPT_FILE = "sealed_concept.md"
 CONCEPT_EVIDENCE = "evidence_concept.md"
 CONCEPT_READY = "sealed_concept.json"
 CHECKED_FILES = SEALED_FILES + (CONCEPT_FILE,)
+CONCEPTS_PAST = (
+    "concepts_past.jsonl"  # in next/, written by prepare: every concept explained so far (#931)
+)
 STAGE2_FILE = "stage2.md"  # Stage 2 exactly as sent
 FEEDBACK_QUESTIONS_FILE = "feedback_questions.md"
 FEEDBACK_FILE = "feedback.md"
@@ -165,7 +169,14 @@ ANSWER_MARK_RE = re.compile(r"<!--\s*/?\s*answers\b")
 # The write order of the publish set: log entries before the page file that lists them, the
 # ledger last, so an interrupted write never leaves a ledger that points at a missing file.
 PUBLISH_FIRST = ("data/sessions/", "data/reviews/", "data/testing/")
-PUBLISH_LAST = (PAGE_PATH, "index.html", GUIDELINES_PATH, PREPARED_PATH, STATE_PATH)
+PUBLISH_LAST = (
+    PAGE_PATH,
+    "index.html",
+    GUIDELINES_PATH,
+    CONCEPTS_PATH,
+    PREPARED_PATH,
+    STATE_PATH,
+)
 
 
 def text_file(sealed):
@@ -220,12 +231,19 @@ def store_kind(info):
 
 def store_signs(store):
     """The paths in the folder `store` that only a learner who is set up has: the ledger, the page
-    file, a prepared round, check records, or a session, review or card file."""
+    file, a prepared round, check records, the concepts explained, or a session, review or card file."""
     if not store or not os.path.isdir(store):
         return []
     found = [
         rel
-        for rel in (STATE_PATH, PAGE_PATH, OLD_INDEX_PATH, PREPARED_PATH, GUIDELINES_PATH)
+        for rel in (
+            STATE_PATH,
+            PAGE_PATH,
+            OLD_INDEX_PATH,
+            PREPARED_PATH,
+            GUIDELINES_PATH,
+            CONCEPTS_PATH,
+        )
         if any(
             os.path.isfile(os.path.join(store, *p.split("/"))) for p in (rel, os.path.basename(rel))
         )
