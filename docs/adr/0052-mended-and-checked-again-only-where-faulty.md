@@ -23,7 +23,7 @@ Decided with the owner on 2026-12-27 (#920, part 2; #926). Amends ADR 0050 (the 
 
 ## Consequences
 
-- The author's brief is about 23,500 characters in a usual round, the faults included, against 73,400. With one fault of every kind it is 46,400.
+- The author's brief is about 23,500 characters in a usual round, the faults included, against 73,400. With one fault of every kind it is 46,400 (48,700 since #943).
 - A mended sentence in Q1 that needs another wording of a claim Q2 shares costs a new claim. That is accepted: the alternative is a sound item on a claim nobody read it against.
 - A change the author makes for good reason in an item that did not come back is lost, and said in a count.
 - The first pass has the same gap this closes for the second: an item whose kit or key header is corrected after its first check, because the lint stopped the round, is not read again unless the round goes back. Nor is a line that is nobody's, even then. A claim changed then does send it back (`claim_unread`).

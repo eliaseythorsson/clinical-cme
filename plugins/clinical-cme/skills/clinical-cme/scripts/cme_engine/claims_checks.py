@@ -75,6 +75,7 @@ from .mending import (
     BY_ENGINE,
     CLAIM_FAULTS,
     ENGINE_FINDINGS,
+    FLAWED_ITEM,
     ITEM_FINDINGS,
     WRONG,
     claim_mended_by,
@@ -134,8 +135,8 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 #                   "narrowed", "claims", "note"}, closed by {"end": true, "findings": n}.
 #   solver          (solver.md): only the text to present (CHECKS_STEMS, which the engine writes
 #                   from the sealed file's present and bank blocks; never a key): CHECKS_SOLVER, one
-#                   JSON line an item, {"item", "answer", "other_answers", "give_away", "too_narrow",
-#                   "missing"}, closed by {"end": true, "items": n}.
+#                   JSON line an item, {"item", "answer", "other_answers", "tempting", "unrealistic" (an
+#                   MCQ's), "give_away", "too_narrow", "missing"}, closed by {"end": true, "items": n}.
 #
 # `finish-prepare` reads the three files (checks_compose) and writes the part's evidence file
 # (EVIDENCE_FOR) from them, in the shape the draft and `save` read (evidence_check.md §4): a block
@@ -222,6 +223,11 @@ DO_IN = (
 )
 DO_OUT = "read what is left: it must be true and whole without this. Say it only as its claims do, or not at all"
 DO_LEFT = "left in, as %s: correct it here from what its claims say; never drop it in silence"
+# of a finding on a question as a whole (mending.FLAWED_ITEM) that is still there after the revision
+SCORE_FIELD = "Score it"
+DO_SCORE = (
+    "as a flawed question (grading.md §2.4): say so, score it generously and record no gap from it"
+)
 # a kind the item checker wrote that ITEM_FINDINGS does not hold (#584 review): kept, shown to the
 # examiner, never sent back, and counted by its name when it looks like one (else NOT_A_NAME)
 UNKNOWN_KIND_LABEL = "a finding of a kind the engine does not know (%s)"
@@ -1799,6 +1805,8 @@ def _compose_part(
             lines.append("**Blocks:** %s" % f["block"])
         if f.get("counts"):
             lines.append("**%s:** %s" % (EITHER_FIELD, f["counts"]))
+        if revised and kind in FLAWED_ITEM:
+            lines.append("**%s:** %s" % (SCORE_FIELD, DO_SCORE))
         lines += more + ["**Note:** %s" % note, ""]
     for f in left:
         if f["cut"][0] in CLAIM_FAULTS:  # the checker's own findings are above
@@ -2028,6 +2036,9 @@ def _findings(folder, sealed, lines, claims, uses, status, revised=False, held_t
         kind = x.get("kind")
         if isinstance(kind, str) and kind in ENGINE_FINDINGS:
             kind = NOT_A_NAME  # the engine's own to say: beside its finding, never in its place
+        # one on the question as a whole: the examiner reads it there, wherever the checker placed it
+        if kind in FLAWED_ITEM and (item or block):
+            block = "%s model" % key_id(item or re.split(r"[. ]", block)[0])
         add(
             {
                 "kind": kind if isinstance(kind, str) or kind is None else NOT_A_NAME,
@@ -2199,6 +2210,8 @@ def checks_flags(text):
             do = DO_OUT if now == MENDED_OUT else DO_IN % _as_comment(now)
         elif why:
             do = DO_LEFT % checks_text(why)
+        elif field.get(SCORE_FIELD.lower()):
+            do = "score it " + checks_text(field[SCORE_FIELD.lower()])
         line = "<!-- check: %s%s: %s%s — %s -->" % (
             checks_text(status),
             " (%s)" % head if head else "",

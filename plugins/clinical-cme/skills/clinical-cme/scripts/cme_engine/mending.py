@@ -71,10 +71,16 @@ ITEM_FINDINGS = {
     # issue #554: against the rulebook, read by the item checker without it (item_check.md)
     "undefined_term": (True, "a term the learner would act on, its content not named"),  # rule 11
     "not_clinical": (True, "the decision is how a document is written, not a clinical choice"),
+    # issue #943: an MCQ that tests little, by what the solver said of it before he knew the key
+    "weak_options": (True, "fewer than two wrong options that would tempt a competent doctor"),
+    "unreal_datum": (True, "the answer depends on a datum nobody would have at that point"),
     "teach_only_key": (False, "key: expert opinion, not yet signed"),
     "give_away": (False, "the stem gives the answer away"),
     "too_narrow": (False, "the key may be too narrow"),
 }
+# those on a question as a whole: found again after the revision, the examiner scores it as a flawed one
+# (grading.md §2.4)
+FLAWED_ITEM = ("weak_options", "unreal_datum")
 # what only the engine finds, never the checker's to write: an `either` in a rubric (#795) whose two
 # claims do not allow it, or with one side left out
 ENGINE_FINDINGS = {"either": (True, "the two positions of a key do not stand")}

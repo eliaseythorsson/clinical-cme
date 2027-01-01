@@ -127,7 +127,7 @@ answered the same from the vignette alone, and whether the checked evidence supp
 the key is wrong, dated, or narrower than current guidance, grade against the guidance, say so
 in the feedback in one line ("the intended answer was X; current guidance also supports Y"),
 credit the learner, and rewrite the blocks that teach the old key. If an item turns out to be
-flawed (two defensible best answers, a stem that gives the answer away, a missing datum), say
+flawed (two defensible best answers, too few tempting options, an answer given away, a datum missing or unrealistic), say
 so, score it generously, and do not record a gap from it. Never defend a key because it is the
 key, and never a block because it was prepared.
 

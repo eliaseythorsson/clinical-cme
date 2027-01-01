@@ -482,14 +482,14 @@ COMPOSED_LOAD = (
     (
         "Author, claims first, the revision for one fault of every kind",
         _author(FULLEST_PLAN, "revise", back=EVERY_FAULT),
-        46500,
+        49000,  # +2,500 (#943): how an MCQ is designed, for one whose options or data do not hold
     ),
     (
         "Author, claims first, the revision when what came back is not known by item",
         _author(USUAL_PLAN, "revise"),
-        73500,
+        74000,  # +500 (#943): how such an MCQ is mended
     ),
-    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 61500),
+    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 61750),
     ("Author, a usual round", _author(USUAL_PLAN, "all", "author.md"), 83500),
     (
         "Author, the questions alone, while the learner waits",
@@ -505,17 +505,18 @@ COMPOSED_LOAD = (
     (
         "Round checker, claims first (one a round)",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None),
-        29000,
+        30250,  # +1,250 (#943): which wrong options tempt, named blind and then held against the key
     ),
     (
         "Round checker with a tag list",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}),
-        38250,
+        39500,  # +1,250 (#943)
     ),
     (
         "Round checker, after the revision (no stem changed)",
         lambda b, d: b.round_check_files(d, {"claims", "item"}, None, True),
-        23750,  # +500 (#926): which items to check, in place of the part's two files
+        # +500 (#926): which items to check, in place of the part's two files
+        24500,  # +750 (#943): the item check's two kinds of finding on an MCQ
     ),
 )
 

@@ -45,14 +45,21 @@ One finding per fault and place, each with its `kind`:
 - `undefined_term`: a term the learner would act on (a panel, a work-up) whose content neither
   the text nor its claims name, nor say the source leaves open;
 - `not_clinical`: an item that asks how a document is written, not for a clinical choice;
+- `weak_options`: an MCQ with fewer than two wrong options that would tempt a competent doctor. Count
+  from the solver's file: those under `tempting` whose reasoning does lead there, those under
+  `other_answers` that the key rules out with a reason, and its own `answer` where the key is the
+  right one. Never the keyed option, nor one you file as `second_answer`. `note`: which tempt, and
+  which nobody would choose, and why;
+- `unreal_datum`: an MCQ whose answer depends on a datum nobody would have at that point (the solver's
+  `unrealistic`, where you agree). `note`: the datum, and what a team would have in its place;
 - `teach_only_key`: a key that cites a claim whose `uses.key` is false (a figure read once or read
   differently; tier 3 without a second source): the key is marked "expert opinion,
   not yet signed" for the examiner. The engine finds these too;
 - from the solver's file, by item, against the key and the rubric:
   `solver_disagrees` (its answer is not the key's best answer, nor an answer the key accepts),
-  `second_answer` (an answer of its `other_answers` you judge defensible from the stem and that the
-  key neither accepts nor rules out with a reason), `give_away` and `too_narrow` (its review,
-  where you agree it holds).
+  `second_answer` (an answer of its `other_answers` or a `tempting` option you judge defensible from
+  the stem and that the key neither accepts nor rules out with a reason), `give_away` and
+  `too_narrow` (its review, where you agree it holds).
 
 Say nothing of a sentence that is supported. A fact the author left out is no finding.
 
@@ -86,7 +93,7 @@ same drug. Where the claims or the page say otherwise, give none. The engine ref
 sentence out only where no treatment is spoken of; else the examiner corrects it from your `note`: say what the
 claim or the page holds, and which figure is not theirs.
 
-A finding of the first six kinds, `solver_disagrees` or `second_answer` sends the round back to the
+A finding of the first eight kinds, `solver_disagrees` or `second_answer` sends the round back to the
 author once, but not a teaching sentence or a card beyond its claims (held back). After the re-check
 (never a second send-back), and for the other three at once, each finding is shown to the examiner beside
 its block. Never to the learner.

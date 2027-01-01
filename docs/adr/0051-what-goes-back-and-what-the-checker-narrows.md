@@ -11,7 +11,7 @@ Decided with the owner on 2026-12-27 (#920, part 2; #925). Amends ADR 0034. How 
 | The fault | Who mends it |
 |---|---|
 | A sentence beyond its claims in a key, a rubric, a stem, the results bank, a model answer or the reasons against the other options | The author |
-| The solver's answer differs, or a second one is defensible; a key on a missing fact; a claim id the learner would see; a term without its content; a decision that is not clinical; two positions of a key that do not stand; one id for two claims; a claim changed after it was read; a changed guideline of an item | The author, as before |
+| The solver's answer differs, or a second one is defensible; a key on a missing fact; a claim id the learner would see; a term without its content; a decision that is not clinical; an MCQ with fewer than two wrong options that tempt, or that hangs on a datum nobody would have (#943, below); two positions of a key that do not stand; one id for two claims; a claim changed after it was read; a changed guideline of an item | The author, as before |
 | A claim its page gives otherwise, or only in part, that one of the first row's places rests on | The author |
 | Such a claim on a dose or its limit, wherever it is cited, a card included: of kind `dose` or `threshold`; a recommendation or a mechanism that states a figure to act on, advises against a treatment, or changes or caps an amount; or one whose page forbids what the claim does not | The author |
 | A sentence beyond its claims in a teaching block, or one there on any other such claim | The checker's narrower sentence, put in by the engine, or it is taken out, each only where that is shown to be safe; else it stays and the examiner corrects it |
@@ -31,6 +31,12 @@ Decided with the owner on 2026-12-27 (#920, part 2; #925). Amends ADR 0034. How 
 - **What rests on a claim that goes back is left to the author with it**, so that the corrected dose is taught and not lost. After the re-check nothing goes back, and such a sentence is mended like the others.
 - **The examiner is told of every sentence that was changed or left in doubt**, above its block (`<!-- check: … -->`) and in the evidence file: the sentence as it was, the checker's note, each figure in it that no claim of it gives, what its claims say, or the page where one does not stand, and what to do. He holds a narrowed sentence against its claims himself, and reads what is left where one is gone: no line says that a sentence is right now, or that there is nothing to correct. One fault has one line: a claim's own is left out above a block where each sentence on it has its own. The usage record counts what was narrowed, taken out or held back as `settled`; `sent_back` holds only what sent the round back.
 - **What the author judged stays judged** (#924): a lab value in a paragraph where the engine mended a sentence is the call he saw, and one that the engine's evidence file only quotes is no second call.
+
+**Added 2027-01-01 (#936, #943): a multiple-choice question that tests little.** The solver, before he knows the key, names the wrong options that would tempt a competent doctor, each with the reasoning that leads there, and any datum nobody would have at that point. The item checker holds that against the key. Fewer than two such options (`weak_options`), or an answer that depends on such a datum (`unreal_datum`), is the author's, since either changes the question.
+
+- The solver is told that an honest short list is wanted, and not what a short one leads to. He would otherwise fill it.
+- Tempting is not defensible. An option that is also a right answer stays a `second_answer`, and is not counted among the two.
+- Still found after the one revision, the examiner is told to score the question as a flawed one (`grading.md` §2.4).
 
 ## Consequences
 

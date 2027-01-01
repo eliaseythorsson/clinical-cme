@@ -272,6 +272,7 @@ def mend_files(on):
         ("standards_cards.md", on["cards"]),
         ("standards_cards_writing.md", on.get("known_fact", True)),
         ("feedback_guide.md", on.get("undefined_term", True)),
+        ("question_design.md", any(on.get(k, True) for k in ("weak_options", "unreal_datum"))),
     )
     return [name for name, wanted in chosen if wanted]
 

@@ -89,6 +89,10 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   nothing to work on, no card that tells you to do it, and the feedback does not advise it, now or at follow-up. A supported action that you missed
   counts as before. It also holds for rounds that are already prepared, and adds no step while you wait. The session
   log keeps what was set aside and why.
+- **A multiple-choice question has at least two wrong options worth a thought** (#943). Whoever solves the question
+  without the key also says which wrong options would tempt a competent doctor and why, and whether the patient's story
+  holds a result nobody would have at that point. With fewer than two such options, or an answer that hangs on such a
+  result, that question alone is written again, once. If it is no better then, it is marked generously and leaves no gap.
 - **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the
   form of those notes (how many, their tags, how long, where, whether with a clock time) and never their words (#705).
   It is for whoever maintains the skill and stays in the round's work folder; nothing in the round is different.

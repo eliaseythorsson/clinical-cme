@@ -3,7 +3,7 @@
 <!--if apart-->`case_design.md` §6 and §11, in their own file: read with it when you write the short questions
 or their kit. A § without a file name is a section of this file.<!--end-->
 
-<!--if mcq-->
+<!--if mcq|mend !mend|weak_options|unreal_datum-->
 ## 6. MCQs (single best answer)
 
 - Clinical stem (patient, setting, findings) followed by a single, focused lead-in
@@ -14,19 +14,17 @@ or their kit. A § without a file name is a section of this file.<!--end-->
 - Four or five options, homogeneous in kind (all diagnoses, all tests or all
   management steps), similar in length and specificity. The correct option must not be
   the longest, the most hedged or the only one using guideline language.
-- Distractors must be plausible to a competent clinician: the right action in a
-  neighbouring scenario, an outdated recommendation, the correct drug at the wrong time.
-- Vary the position of the correct answer between items and between rounds.
-- Apply the same rarity budget: the stem carries data that bear on several options, not
-  only on the correct one.
+- Distractors must be plausible to a competent clinician, at least two of them tempting: the right
+  action in a neighbouring scenario, an outdated recommendation, the correct drug at the wrong time.
+- Vary the position of the correct answer between items and rounds.
+- Each result in the stem is one a team would have at that point. The rarity budget holds: the
+  stem carries data that bear on several options, not only on the correct one.
 - When re-testing an open gap (the plan's `retest_gap`), put the same decision point in a new
-  clinical context; the aim is to test transfer, not recall of the earlier vignette. The key
-  header names the gap (`retests: G0007`, rule 9).
-- MCQs are presented first, on their own. Each stem must stand alone: no "the patient above",
-  and no reference to the case.
+  clinical context: it tests transfer, not recall. The key header names the gap (`retests: G0007`, rule 9).
+- Each stem stands alone: no "the patient above", and no reference to the case.
 - Write the key before the stem (in the sealed file: the correct answer and its one-line
-  reason, then a few words per distractor on the scenario in which it would be right). A
-  distractor without such a scenario is not plausible; replace it.<!--end-->
+  reason, then a few words per distractor on the scenario in which it would be right). One
+  without such a scenario is not plausible; replace it.<!--end-->
 
 <!--if focused-->
 ## 11. Focused questions (mini-case, one free-text decision)

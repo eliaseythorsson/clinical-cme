@@ -65,6 +65,10 @@ _Avoid_: teaching point (a numbered part of the message)
 A sentence of a teaching block that said more than its claims, given again by the checker word for word but for its praise or certainty, or a weaker verb where it states a fact, and put in by the engine. One that cannot be narrowed is taken out where its claims show that to be safe, else left in for the examiner to correct (ADR 0051).
 _Avoid_: corrected sentence (it never says something else), rewritten sentence (the author's)
 
+**Tempting option** (of an MCQ):
+A wrong option that a competent doctor might still choose, by a reasoning that can be named. Each MCQ needs two; the blind solver names them before he knows the key (ADR 0051).
+_Avoid_: plausible distractor; second answer (an option that is also right)
+
 **Sent back** (of a prepared round):
 Returned to its author, once, to be mended: for a fault that bears on an answer, a dose or its limit, or a point of style he has not seen. Every other fault is settled without him or shown to the examiner (ADR 0051). He is told which items came back; the rest stays as it was, and only what he changed is checked again (ADR 0052).
 _Avoid_: retry (a helper started anew), re-check (the checker's second look, which follows)
