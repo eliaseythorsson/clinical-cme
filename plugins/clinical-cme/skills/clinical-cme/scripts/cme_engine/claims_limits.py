@@ -1477,13 +1477,14 @@ def _idle(w):
 _DOING = _set_of(
     "order measure repeat request obtain perform check screen monitor give start begin prescribe arrange refer"
     " admit insert continue add treat offer send transfuse follow use consider stop hold withhold avoid switch"
-    " change reduce increase transfer discharge intubate ordering measuring repeating requesting obtaining"
-    " checking monitoring giving starting adding"
+    " change reduce increase transfer discharge intubate include includes ordering measuring repeating requesting"
+    " obtaining checking monitoring giving starting adding"
 )
 _TO_DO_RE = re.compile(
     r"\b(?:should|must|needs?\s+to|has\s+to|ought\s+to)\b"
     r"|\b(?:is|are|be)\s+(?:\w+ly\s+)?(?:recommended|indicated|needed|required|warranted|advised|repeated"
-    r"|ordered|requested|checked|obtained|given|started|done|performed)\b"
+    r"|ordered|requested|checked|obtained|given|started|done|performed|included"
+    r"|measured(?!\s+(?:in|by|with|as|from)\b))\b"
     r"|\b(?:first|next|best|preferred|recommended|initial)\s+(?:\w+\s+){0,2}?(?:test|step|investigation"
     r"|treatment|drug|choice|action|measure)\b|\btest\s+of\s+choice\b|\bpart\s+of\s+(?:the|every|any)\b",
     re.I,
@@ -1583,13 +1584,14 @@ class DemandNames:
         return bool(n and set(labels) & self._labels(part))
 
     def nearer(self, asked, text, aside, counted):
-        """Whether `text`, on a thing that both name, is on one of the actions `counted` rather than on
-        the one set aside: it shares more of its other words (`on admission`, `before discharge`)."""
+        """How much nearer `text` is to one of the actions `counted` on a thing of `asked` than to the one
+        set aside, by the other words it shares (`on admission`, `before discharge`): above 0 nearer, 0 as
+        near; None when none of them is on that thing."""
         names = {w.stem for part, _ in asked for w in part.words}
 
         def stems(x):
             return {w.stem for w in limit_words(x) if w.low not in SEARCH_STOP} - names
 
         mine = stems(text)
-        with_aside = len(mine & stems(aside))
-        return any(len(mine & stems(x)) > with_aside for x in counted if self.found(asked, x))
+        shared = [len(mine & stems(x)) for x in counted if self.found(asked, x)]
+        return max(shared) - len(mine & stems(aside)) if shared else None
