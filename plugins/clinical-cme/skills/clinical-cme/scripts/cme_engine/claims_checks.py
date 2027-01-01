@@ -509,11 +509,13 @@ def checks_stems(folder, sealed, only=None):
     return "\n\n".join(head + stems) + "\n"
 
 
-def checks_inputs(folder, sealed):
-    """Write what the first check is given of a part: the list of claims to read (_write_list), the stems
+def checks_inputs(folder, sealed, claims=None):
+    """Write what the first check is given of a part: the list of claims to read (_write_list; `claims`, else
+    checks_to_read), the stems
     (checks_stems) and, until the item check is whole, what each item now is (CHECKS_GIVEN): the re-check covers
     the items that are another by then. Returns how many claims are to be read."""
-    n = _write_list(folder, sealed, checks_to_read(folder, sealed))
+    claims = checks_to_read(folder, sealed) if claims is None else claims
+    n = _write_list(folder, sealed, claims)
     with open(checks_file(folder, CHECKS_STEMS, sealed), "w", encoding="utf-8") as fh:
         fh.write(checks_stems(folder, sealed))
     if not _ended(folder, CHECKS_ITEM, sealed):
