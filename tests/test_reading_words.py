@@ -297,7 +297,7 @@ def test_a_round_prepared_before_the_words_were_kept_is_saved_with_its_readings_
 BEFORE = {
     "bank_merge.py": [
         (
-            "BANK_OUT_IF_HELD = (BANK_OUT_SIGNATURES, BANK_OUT_WORDS)",
+            "BANK_OUT_IF_HELD = (BANK_OUT_SIGNATURES, BANK_OUT_WORDS, BANK_OUT_LINKS)",
             "BANK_OUT_IF_HELD = (BANK_OUT_SIGNATURES,)",
         ),
         ("bank_text_known(read_text, claim_reading_known), point", "read_text, point"),
