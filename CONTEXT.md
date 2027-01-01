@@ -39,6 +39,10 @@ _Avoid_: checklist, marking scheme
 An action a round asks of the learner: a test, a treatment, a referral, a place of care, a follow-up. It stands in a rubric element, an MCQ's keyed option, a card or a teaching sentence (#936).
 _Avoid_: requirement, expectation
 
+**Set aside**:
+Of a demand, taken out of the count by the examiner while marking, because leaving it out would have changed nothing for this patient: no loss of score, no cause, error, gap or point, and nothing in the feedback advises it. A **limiting claim** obliges the examiner to say what would have changed; it does not decide (ADR 0009, amendment of 2026-12-31).
+_Avoid_: excused, waived, not applicable
+
 **Results bank**:
 The prepared results of tests the learner may order in Stage 1 of a case.
 

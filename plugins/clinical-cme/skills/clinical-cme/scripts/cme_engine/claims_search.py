@@ -808,6 +808,29 @@ def _note_live(work, note):
         fh.write(json.dumps(note, ensure_ascii=False) + "\n")
 
 
+def note_form_search(work, bank, ms, shown):
+    """The grading form's own search (#938, forms.py), as a line apart from the examiner's: `form`, [{"id":
+    the element, "ids": of the claims beside it}], and the time it took; no word of an element. `--used`
+    then takes a claim that the form shows. `shown`: [(the element's id, its claims as printed)]."""
+    form = [{"id": name, "ids": [c["id"] for c in claims]} for name, claims in shown]
+    note = {"at": now_ts(), "bank": bank["version"], "ms": ms, "searches": [], "form": form}
+    _note_live(work, dict(note, claims=_may_be_used({"claims": claims} for _, claims in shown)))
+
+
+def _may_be_used(ones):
+    """{id: what the bank lets the feedback do with it, its source line} of the claims of some searches."""
+    return {
+        c["id"]: {
+            "may": [k for k in ("teach", "key") if c["uses"].get(k)],
+            "source_line": c["source_line"],
+            # for a dispute that rests on it (#942): where it lies, and what it says
+            **{k: c[k] for k in ("point", "words") if c.get(k)},
+        }
+        for one in ones
+        for c in one["claims"]
+    }
+
+
 def _note_used(work, pairs):
     """`--used ID WHY`: the claims found while grading that the feedback rests on."""
     may = {}
@@ -844,6 +867,7 @@ def _best(bank, pool, asker, top, cap, first=()):
         entry = dict(_search_entry(*x, asker.own.get(cid)), **marks[cid])
         if asker.grading:  # as the feedback names it
             entry["source_line"] = _source_line(x[0])
+            entry["words"] = claim_exact(x[0])  # for a dispute that rests on it (_may_be_used)
         given.append((entry, says.get(cid)))
         kept[cid] = _found_entry(*x)
     return given, kept
@@ -1001,7 +1025,7 @@ def _bank_version(header):
     return version
 
 
-def _blueprints(st):
+def item_blueprints(st):
     """Where an item's sub-topic is looked up: the learner's own, then the shipped one."""
     return st.get("blueprint") or {}, cached_json(DEFAULT_BLUEPRINT_PATH)
 
@@ -1012,10 +1036,10 @@ def limiting_claims(work, info, st, demands, today):
     "demands": [each as `claims-search --demand` prints it]}. Without a bank to search {"bank": None,
     "say", and "run" when a line brings one}: the caller says so and goes on. The index is the
     round's own, built once a bundle; ask for all demands in one call."""
-    asker = _Asker(work, st, None, today, _read_differently(work), {}, True, _blueprints(st))
+    asker = _Asker(work, st, None, today, _read_differently(work), {}, True, item_blueprints(st))
 
     def ask(bank):
-        limits = LimitSearch(bank, SubjectIndex(subject_list()), *_blueprints(st))
+        limits = LimitSearch(bank, SubjectIndex(subject_list()), *item_blueprints(st))
         return {
             "bank": _bank_version(bank.header),
             "demands": [_demand_searched(bank, limits, t, sid, asker)[0] for t, sid in demands],
@@ -1103,7 +1127,7 @@ def cmd_claims_search(args):
         if not secret:
             die("run `claims --work %s` and `claims --fetched` for the plan first" % work)
         rnd = claims_round(secret, st.get("next_id"))
-    prefer, blueprints = args.subtopic or subtopic, _blueprints(st)
+    prefer, blueprints = args.subtopic or subtopic, item_blueprints(st)
     demands = [_demand_of(t, prefer, blueprints) for kind, t in asked if kind == "demand"]
     words = [(t, kind == "fact") for kind, t in asked if kind != "demand"]
     index = SubjectIndex(subject_list(args.subjects)) if asked else None
@@ -1169,22 +1193,15 @@ def cmd_claims_search(args):
             "bank": version["version"],
             "ms": int((time.monotonic() - began) * 1000),
             "searches": [],
-            "claims": {
-                c["id"]: {
-                    "may": [k for k in ("teach", "key") if c["uses"].get(k)],
-                    "source_line": c["source_line"],
-                    # for a dispute that rests on it (#942): where it lies, and what it says by its digest
-                    "point": c["point"],
-                    "words": claim_exact(fresh[c["id"]]),
-                }
-                for one, _ in got
-                for c in one["claims"]
-            },
+            "claims": _may_be_used(one for one, _ in got),
         }
         for one, _ in got:
             key = "demands" if "demand" in one else "searches"
             note.setdefault(key, []).append(dict(_said(one), ids=[c["id"] for c in one["claims"]]))
         _note_live(work, note)
+        for one, _ in got:
+            for c in one["claims"]:
+                c.pop("words", None)  # the note's alone
     print(json.dumps(out, ensure_ascii=False))
 
 
