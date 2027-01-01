@@ -32,12 +32,24 @@ The fixed lines at the top of a key that the state engine reads (topic, stem sum
 _Avoid_: metadata, front matter
 
 **Rubric**:
-The expected elements of a focused question's or the case's answer, one line each, marked hit, partial or missed; written in a **rubric block** beside the key header.
+The expected elements of a focused question's or the case's answer, one line each, marked hit, partial or missed (an **optional element**: hit or not done); written in a **rubric block** beside the key header.
 _Avoid_: checklist, marking scheme
 
 **Demand**:
 An action a round asks of the learner: a test, a treatment, a referral, a place of care, a follow-up. It stands in a rubric element, an MCQ's keyed option, a card or a teaching sentence (#936).
 _Avoid_: requirement, expectation
+
+**Support**:
+The claims that say an action should be taken in this kind of patient and situation, named in the rubric line that asks for it (`do [qc1]: …`, rule 9). A claim that lists a test among several does not support that test alone; nor does one on its accuracy or on other patients; nor does it count as support that nothing was found against it (#939).
+_Avoid_: evidence, backing
+
+**Optional element**:
+A rubric element that can earn credit and can never cost a mark: an action without **support**, or without harm when it is left out, or in doubt. Hit or not done, never partial or missed; not advised, and its credit lifts no item over a missed **main decision** (#939).
+_Avoid_: bonus, extra, nice to have
+
+**Main decision**:
+What an item is on: the rubric element that opens with `the decision:` or accepts either of two positions, and an MCQ's keyed option. Never optional: without support the item is not written (#939).
+_Avoid_: key element, core demand
 
 **Set aside**:
 Of a demand, taken out of the count by the examiner while marking, because leaving it out would have changed nothing for this patient: no loss of score, no cause, error, gap or point, and nothing in the feedback advises it. A **limiting claim** obliges the examiner to say what would have changed; it does not decide (ADR 0009, amendment of 2026-12-31).
@@ -64,6 +76,10 @@ _Avoid_: teaching point (a numbered part of the message)
 **Narrowed sentence**:
 A sentence of a teaching block that said more than its claims, given again by the checker word for word but for its praise or certainty, or a weaker verb where it states a fact, and put in by the engine. One that cannot be narrowed is taken out where its claims show that to be safe, else left in for the examiner to correct (ADR 0051).
 _Avoid_: corrected sentence (it never says something else), rewritten sentence (the author's)
+
+**Tempting option** (of an MCQ):
+A wrong option that a competent doctor might still choose, by a reasoning that can be named. Each MCQ needs two; the blind solver names them before he knows the key (ADR 0051).
+_Avoid_: plausible distractor; second answer (an option that is also right)
 
 **Sent back** (of a prepared round):
 Returned to its author, once, to be mended: for a fault that bears on an answer, a dose or its limit, or a point of style he has not seen. Every other fault is settled without him or shown to the examiner (ADR 0051). He is told which items came back; the rest stays as it was, and only what he changed is checked again (ADR 0052).

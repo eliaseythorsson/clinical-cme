@@ -168,6 +168,7 @@ def author_files(on, mode):
         ("author.md", True),
         ("author_revise.md", on["fix"]),
         ("standards.md", True),
+        ("standards_rubric_claims.md", on["claims"]),
         ("standards_region.md", mode != "headers"),
         ("standards_kits.md", True),
         ("standards_kits_claims.md", on["claims"] and on["kit"]),
@@ -268,12 +269,14 @@ def mend_files(on):
         ("author_claims.md", True),
         ("figure_form.md", True),
         ("standards.md", True),
+        ("standards_rubric_claims.md", True),
         ("standards_region.md", any(on.get(k, True) for k in SOURCED)),
         ("standards_kits_claims.md", True),
-        ("standards_concept.md", on["hood"]),
+        ("standards_concept.md", on.get("hood", False)),
         ("standards_cards.md", on["cards"]),
         ("standards_cards_writing.md", on.get("known_fact", True)),
         ("feedback_guide.md", on.get("undefined_term", True)),
+        ("question_design.md", any(on.get(k, True) for k in ("weak_options", "unreal_datum"))),
     )
     return [name for name, wanted in chosen if wanted]
 

@@ -302,12 +302,18 @@ READING_LOAD = (
     # without helper agents the assistant is the author: the references as they are, unmarked and whole
     (
         "Author without helpers, claims first, every option on (the references read whole)",
-        ("author.md", "author_claims.md", "figure_form.md", "standards_kits_claims.md")
+        (
+            "author.md",
+            "author_claims.md",
+            "figure_form.md",
+            "standards_kits_claims.md",
+            "standards_rubric_claims.md",
+        )
         + AUTHOR_ALWAYS
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        132000,  # +4,500 (ADR 0050): the marks of the composed briefs
+        132750,  # +4,500 (ADR 0050): the marks of the composed briefs; +750 (#939): a rule of its own file
     ),
     (
         "Evidence checker of requested cards, or none composed (every option on)",
@@ -476,19 +482,22 @@ COMPOSED_LOAD = (
     (
         "Author, claims first, the revision",
         _author(USUAL_PLAN, "revise", back=USUAL_FAULTS),
-        25000,
+        # +250 (#939): the rule on what supports an action, for whoever mends a rubric
+        25250,
     ),
     (
         "Author, claims first, the revision for one fault of every kind",
         _author(FULLEST_PLAN, "revise", back=EVERY_FAULT),
-        47000,  # +500 (#930): rule 17, when the explanation is among what came back
+        # +500 (#930): rule 17, when the explanation is among what came back; +2,500 (#943): how an MCQ is
+        # designed, for one whose options or data do not hold; +500 (#939): what supports an action
+        50000,
     ),
     (
         "Author, claims first, the revision when what came back is not known by item",
         _author(USUAL_PLAN, "revise"),
-        73750,  # +250 (#931): how the concept is chosen, in rule 17
+        74250,  # +250 (#931): how the concept is chosen, in rule 17; +500 (#943): how such an MCQ is mended
     ),
-    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 61500),
+    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 61750),
     ("Author, a usual round", _author(USUAL_PLAN, "all", "author.md"), 83500),
     (
         "Author, the questions alone, while the learner waits",
@@ -504,17 +513,20 @@ COMPOSED_LOAD = (
     (
         "Round checker, claims first (one a round)",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None, True),
-        29500,  # +500 (#930), and the two below: the Under the hood explanation is a part of its own
+        # +500 (#930), and the two below: the explanation is a part of its own; +1,250 (#943): which wrong options
+        # tempt, named blind and then held against the key
+        30750,
     ),
     (
         "Round checker with a tag list",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}, True),
-        38750,
+        40000,  # +500 (#930), +1,250 (#943)
     ),
     (
         "Round checker, after the revision (no stem changed)",
         lambda b, d: b.round_check_files(d, {"claims", "item"}, None, True),
-        23750,  # +500 (#926): which items to check, in place of the part's two files
+        # +500 (#926): which items to check, in place of the part's two files
+        24500,  # +750 (#943): the item check's two kinds of finding on an MCQ
     ),
 )
 

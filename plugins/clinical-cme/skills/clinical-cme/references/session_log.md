@@ -67,10 +67,10 @@ the log alone, `prepared_words` (by kind of block: `blocks`, `words`, `offered`,
 `settled_web` (`new`, `bank_again`, `pages`: how many) and `claims_used` (#803): `other_branches`, how many claims from other
 branches the round cites, and `side_searches`, the author's searches (`{"find", "found"}`), of the
 parts in the record; sealed until this save; and `live` (#804), the examiner's while grading:
-`searches` (`{"find", "ids"}`), `ms`, their time in all, and `used` (`{"id", "why", "source_line"}`);
+`searches` (`{"find", "ids"}`), `ms`, their time, and `used` (`{"id", "why", "source_line"}`);
 both with any `demands` (#937); `claims_held`: `disputes.md`. `demands` (#938): of the rubrics'
 `elements` how many were `limited`, `kept` as marked down and `set_aside` (`which`, with
-why), and `search_ms`.
+why), `optional` and of those `credited`, and `search_ms`.
 
 When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
 items graded that the source check verified into the document's `cards` list (`round_forms.md`

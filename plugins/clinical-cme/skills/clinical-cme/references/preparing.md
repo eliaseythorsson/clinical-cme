@@ -94,7 +94,7 @@ is `done`:
   passages his alone (never show or quote them), and without page tools go on without them.
   `fetch.read` lists files of the store to save first (a claims bank on the page, ADR 0044), and `next.say` may hold one line on the bank at the end: send it.
 - **`read`**, **`fix`**: as in a round. A `fix` after a send-back is one pass only, never a
-  second retry; never open `<work>/next/lint.md` or the `send_back` files there: they name content. Never pass `--no-evidence`
+  second retry; never open `lint.md`, `demands.json` or `send_back.*` in `<work>/next`. Never pass `--no-evidence`
   to get past an evidence file `fix` names.
 - **`publish`**: every file, as in a round (`deck` as `deck_own.md` §2 step 4). When
   `then` asks for `--deck`, give the deck's summary as at the close (`deck.md` §2 step 1;
@@ -108,7 +108,7 @@ against the rulebook (`standards.md`; the lint: `standards_lint.md`): key header
 complete (rules 9 and 8) go back to the author, or to you without one. `result` gives counts only;
 warnings that begin "accepted" need nothing done.
 
-Say nothing about any of it. If anything here still fails, leave it: the next session writes or
+Say nothing of it. If anything still fails, leave it: the next session writes or
 checks what is missing (`unprepared.md`). With `testing` true, `next.read` names the store check
 last of all (`requests.md` §2).
 

@@ -62,7 +62,10 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
     second answer is defensible, make the key accept it, or change the stem so that it has one
     best answer (keeping the `present` block complete).<!--end--><!--if claims !mend|undefined_term--> Where a term has no content (`undefined_term`, rule 11),
     name what it holds from its claims, or say the source does not.<!--end--><!--if claims !mend|not_clinical--> Where an item asks how a
-    document is written (`not_clinical`), rewrite it on a clinical choice (rule 4.1).<!--end--><!--if claims--> A key
+    document is written (`not_clinical`), rewrite it on a clinical choice (rule 4.1).<!--end--><!--if claims !mend|weak_options--> Where too few wrong
+    options tempt (`weak_options`), replace those nobody would choose (`question_design.md` §6) and what the
+    key and the blocks say of them; the decision stays.<!--end--><!--if claims !mend|unreal_datum--> Where an answer
+    depends on a datum nobody would have (`unreal_datum`), rest it on one a team would have then.<!--end--><!--if claims--> A key
     marked "expert opinion, not yet signed" needs nothing: it stays so marked. After your "done" what you changed is checked once more
     (issue #423): each item that is another than it was, or rests on a claim that is, the claims you add or
     change against their pages, the solver if a stem changed. A teaching sentence still found beyond its claims is then narrowed, taken

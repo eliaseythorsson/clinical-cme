@@ -792,8 +792,10 @@ def cmd_save(args):
     sent_words = sent_feedback_words(feedback_questions, feedback)
     adapted = prepared_feedback(work, warnings)
     _flagged_sent(work, warnings)
-    hood = concept_given(work, st, rnd, warnings) or under_the_hood_note(work, rnd, warnings)
+    kept_off = []
+    hood = concept_given(work, st, rnd, kept_off) or under_the_hood_note(work, rnd, warnings)
     res = record_round(st, copy.deepcopy(rnd), today, again)
+    res.update({"under_the_hood": kept_off[0]} if kept_off else {})
     # the episodes given, each with its focus, for the learner's verdicts to come (#751)
     note_cases(st, sid, listening, matched)
     if (

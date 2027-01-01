@@ -30,10 +30,12 @@ from .keys import (
     check_key_headers,
     parse_key_headers,
     parse_rubrics,
+    support_cited,
 )
 from .library_format import fold_text
 from .readings import claim_holds, reading_digest, text_has_number, text_holds
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
+from .rubric import is_optional
 from .usage import KIT_BASIS
 from .utilities import CmeError, die, load_json, read_text
 from .work import CONCEPT_FILE, KIT_FOR, SEALED_FILES
@@ -208,10 +210,11 @@ D_DIMER_VALUE_RE = re.compile(
 # Claims first (spec #394, issue #402; references/author_claims.md, standards_lint_claims.md): with the
 # plan's `claims_first` true, every factual sentence of a prepared block ends with the ids of the
 # claims it rests on, in square brackets, "[qc3]" or "[qc3, cc1]", and every card names them on
-# a `claims:` line. A claim id is a claim's `id` (letters, digits, '.', '_' or '-', a letter in it:
-# "[12]" is no marker). A sentence is
+# a `claims:` line; so does every factual sentence of a key's prose (#939). A claim id is a claim's `id`
+# (letters, digits, '.', '_' or '-', a letter in it: "[12]" is no marker). A sentence is
 # factual, for the lint, when it holds a digit (outside a link or a marker) or one of the words of
-# CITATION_WORDS_RE; a heading, a source line and a reveal block are not checked. The draft strips
+# CITATION_WORDS_RE, and in a key also when it says that something settles or decides, is needed or should
+# be done (KEY_DEMAND_RE); a heading, a source line and a reveal block are not checked. The draft strips
 # the markers, so the examiner and the learner never see them; none may stand in a present block
 # or the results bank.
 CLAIM_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
@@ -222,6 +225,30 @@ CITATION_END_RE = re.compile(r"(?:%s)$" % CITATION_MARK_RE.pattern)  # a marker 
 CITATION_LIST_MARK_RE = re.compile(r"^[ \t>]*(?:[-*+]|[0-9]{1,3}[.)])[ \t]+")  # "1. ", "- "
 CITATION_WORDS_RE = re.compile(
     r"\b(?:recommend\w*|(?:contra)?indicated|first-line|second-line|guidelines?)\b", re.I
+)
+# What a key says of a test or a treatment without a figure (#939): `torvin settles the diagnosis`, in the
+# round of #936, had neither a digit nor a word of CITATION_WORDS_RE, so nobody asked for its source. Not what
+# an answer has to hold to score, which is the key's own business (_KEY_SCORING_RE)
+KEY_DEMAND_RE = re.compile(
+    r"\b(?:settl(?:e|es|ed|ing)|decid(?:e|es|ed|ing)|decisive|clinch(?:es|ed)?)\b"
+    r"|\b(?:is|are|was|were|be|been|not|still|also|always|never)\s+(?:\w+ly\s+)?"
+    r"(?:needed|required|necessary|essential|mandatory|warranted|called\s+for)\b"
+    r"|\b(?:needs?|requires?|should|must|ought\s+to|ha(?:s|ve)\s+to)\b",
+    re.I,
+)
+_ANSWERING = r"(?:the\s+)?(?:full\s+|half\s+)?(?:learners?|answers?|candidates?|examiners?|marks?|credit|scores?)"
+_KEY_SCORING_RE = re.compile(
+    r"\b%s\b[^.;:]{0,30}?\b(?:needs?|requires?|should|must|ought\s+to|ha(?:s|ve)\s+to)\b"
+    r"|\b(?:needs?|requires?|must\s+(?:give|name|state|say|mention|include|have))\s+(?:both\s+)?"
+    r"(?:the|a|an|its|his|her|their)?\s*(?:reasons?|reasoning|rationale|why)\b"
+    r"|\bscor(?:e|es|ed|ing)\s*(?:at\s+most\s+|at\s+least\s+|of\s+|:\s*)?[0-5](?:\.5)?\b(?:\s*(?:/|of|out\s+of)\s*5\b)?"
+    r"|(?<![\w.])[0-5](?:\.5)?\s*/\s*5\b(?!\s*\w*(?:mm|mg|mL))" % _ANSWERING,
+    re.I,
+)
+# the lines of a sealed file that stand after its last key and are none of it (author.md §3)
+_AFTER_KEYS_RE = re.compile(
+    r"^[ \t>#*_`.)0-9-]*(?:pre-?flight|novelty|verification\b|(?:guideline[ \t]+)?region[ \t*_`]*:)",
+    re.I | re.M,
 )
 CITATION_SOURCE_LINE_RE = re.compile(r"^[ \t>*_`-]*(?:sources?|references?)[ \t*_`]*:", re.I)
 CITATION_LINK_RE = re.compile(r"\]\([^)]*\)|https?://\S+|\bwww\.\S+", re.I)
@@ -249,13 +276,26 @@ def strip_citations(text):
     )
 
 
-def uncited_sentences(text):
+def _is_factual(bare, key):
+    """Whether a sentence, without its links and markers, states a fact (uncited_sentences)."""
+    if not key:
+        return bool(re.search(r"[0-9]", bare) or CITATION_WORDS_RE.search(bare))
+    bare = _KEY_NUMBER_RE.sub(" ", _KEY_SCORING_RE.sub(" ", bare))
+    return bool(
+        re.search(r"[0-9]", bare) or CITATION_WORDS_RE.search(bare) or KEY_DEMAND_RE.search(bare)
+    )
+
+
+def uncited_sentences(text, key=False):
     """How many factual sentences of a prepared block do not end with a claim marker (claims
     first): the lint's simple rule, so that it can be tested. A line is split into sentences at
     '.', '!' or '?' followed by a space and no lower-case letter ("e.g.", "vs." do not split); a
     marker after the full stop counts as before it. A sentence is factual when, without its links
     and markers, it holds a digit or a word of CITATION_WORDS_RE; headings and source lines are
-    not checked. A table row is one sentence: its marker may close its last cell."""
+    not checked. A table row is one sentence: its marker may close its last cell. `key`: the text is a
+    key's prose (key_says), where a sentence is factual too when it says that something settles or decides, is
+    needed or should be done, and where the number of a question, an option or a topic, and a score, are no
+    figures."""
     n = 0
     for line in (text or "").splitlines():
         if not line.strip() or HEADING_RE.match(line) or CITATION_SOURCE_LINE_RE.match(line):
@@ -267,7 +307,7 @@ def uncited_sentences(text):
         )
         for sentence in CITATION_SPLIT_RE.split(line):
             bare = strip_citations(CITATION_LINK_RE.sub(" ", sentence))
-            if not (re.search(r"[0-9]", bare) or CITATION_WORDS_RE.search(bare)):
+            if not _is_factual(bare, key):
                 continue
             tail = sentence.rstrip(" \t.!?:;|*_\"')")
             m = CITATION_END_RE.search(tail)  # the last marker: "a [qc1]; b [qc2]." is cited
@@ -320,6 +360,13 @@ def key_prose(sealed_text):
             "", KEY_RE.sub("", seg[: stop.start()] if stop else seg)
         )
     return out
+
+
+def key_says(prose):
+    """A key's prose (key_prose) without what stands after the last key of its file: the pre-flight line, the
+    novelty line and the verification list, which state no fact and hold no claim ids (author_claims.md §3)."""
+    after = _AFTER_KEYS_RE.search(prose or "")
+    return prose[: after.start()] if after else prose or ""
 
 
 # A word of rank or comparison (issue #423): with `claims_first`, a sentence that cites claims
@@ -496,13 +543,26 @@ def grade_problems(files):
 
 def citation_problems(files, plan=None, known=None):
     """Claims first (issue #402): with the plan's `claims_first` true, every factual sentence of a
-    prepared block (but a reveal) ends with its claim ids, every card has a `claims:` line, no
-    claim marker stands in the text to present or the results bank, and, with `known` (the claim
-    ids of the folder's claims files, `folder_claim_ids`), every id cited is one of them. Off:
-    nothing. File names, block ids, card numbers and counts only."""
+    prepared block (but a reveal) and of a key's prose (#939) ends with its claim ids, every card has a
+    `claims:` line, no claim marker stands in the text to present or the results bank, and, with `known` (the
+    claim ids of the folder's claims files, `folder_claim_ids`), every id cited is one of them, what supports
+    an item's main decision included. Off: nothing. File names, key and block ids, card numbers and
+    counts only."""
     if not (plan or {}).get("claims_first"):
         return []
     problems, cited = [], []
+    for sealed in SEALED_FILES:
+        for _, _, main, ids in support_cited(files.get(sealed)):
+            cited += ids if main else []  # another action without its claim becomes optional
+        for kid, prose in key_prose(files.get(sealed) or "").items():
+            cited += citation_ids(prose)
+            n = uncited_sentences(key_says(prose), key=True)
+            if n:
+                problems.append(
+                    "%s, key %s: %d factual sentence%s of the key without claim ids (end each with "
+                    "'[qc1, qc2]'; references/standards_lint_claims.md)"
+                    % (sealed, kid, n, "" if n == 1 else "s")
+                )
     for kit in KIT_FOR.values():
         text = files.get(kit)
         if not text:
@@ -619,6 +679,12 @@ def repeated_claims_problem(folder, plan):
     ]
 
 
+# what a key numbers of its own, and no figure: an item, an element, an option, a topic (`CARD-02a`)
+_KEY_NUMBER_RE = re.compile(
+    r"\b(?:Q\d+|case)(?:\.\d+)?\b|\b[A-Z]{2,8}-\d{1,2}[a-z]?\b"
+    r"|\b(?:topic|question|option|part|stage|element)\s+\d+\b|\A\s*\d\d?[.)]\s+(?=\S)",
+    re.I,
+)
 _NO_FIGURE = re.compile(  # the only numbers of a key that are no figure: the paper's own
     r"\bQ\d+\b|\b(?:topic|question|option|part)\s+\d+(?=\s*(?:[.,;:)](?!\d)|\Z|(?:is|and)\b))"
     r"|\A\s*\d\d?[.)]\s+(?=\S)",
@@ -1192,7 +1258,8 @@ def kit_marks(plan):
 
 def required_blocks(kid, typ, rubric, deep=False, marks=RUBRIC_MARKS):
     """The block ids rule 8 asks of the item `kid`: its own kinds, one per rubric element and mark
-    (a focused question and the case; `marks`, kit_marks), and `deeper` when the plan gives it a depth.
+    (a focused question and the case; `marks`, kit_marks), but none for an optional element, which nobody
+    misses (#939), and `deeper` when the plan gives it a depth.
     With teaching blocks (claims first) an MCQ has one `teach` block in place of `hit` and `missed`.
     With the default `marks`, every block a kit may hold for the item's elements (the `n hit`
     blocks of a kit written before issue #749 too)."""
@@ -1201,7 +1268,12 @@ def required_blocks(kid, typ, rubric, deep=False, marks=RUBRIC_MARKS):
         kinds = MCQ_TEACH_KINDS
     want = [block_id(kid, None, k) for k in kinds]
     if typ in RUBRIC_TYPES:
-        want += [block_id(kid, n, m) for n in range(1, len(rubric or []) + 1) for m in marks]
+        want += [
+            block_id(kid, n, m)
+            for n, e in enumerate(rubric or [], 1)
+            for m in marks
+            if not is_optional(e)
+        ]
     if deep:
         want.append(block_id(kid, None, BLOCK_DEEPER))
     return want
@@ -1223,10 +1295,13 @@ def block_problems(sealed, kit, sealed_text, kit_text, plan):
         want = required_blocks(
             kid, h.get("type"), rubrics.get(kid), h.get("topic") in deep, kit_marks(plan)
         )
-        # a `partial` block written all the same is no stray (claims first, issue #403)
+        # a `partial` block written all the same is no stray (claims first, issue #403), nor one of an
+        # element that is optional: the engine may have made it so once the block was written (#939)
+        every = [None] * len(rubrics.get(kid) or [])
         allowed.update(
             want
-            + required_blocks(kid, h.get("type"), rubrics.get(kid))
+            + required_blocks(kid, h.get("type"), every)
+            + [block_id(kid, n, m) for n in range(1, len(every) + 1) for m in kit_marks(plan)]
             + [block_id(kid, None, k) for k in BLOCK_ITEM_OPTIONAL.get(h.get("type"), ())]
             + [block_id(kid, None, BLOCK_DEEPER)]
         )
@@ -2178,12 +2253,12 @@ def write_lint_details(folder, lint):
     return os.path.abspath(path)
 
 
-def cmd_keys(args):
-    """The author's last step (`finish-prepare` runs the same checks before it stashes): check the
-    key headers of sealed files and, for a folder, the kits' sections and the lint's judgement
-    calls. Prints which keys each file has, `problems` (what would stop `finish-prepare`) and
+def author_check(args):
+    """The author's last step (`keys`, demands.py; `finish-prepare` runs the same checks before it stashes):
+    check the key headers of sealed files and, for a folder, the kits' sections and the lint's judgement
+    calls. Returns what is printed, which keys each file has, `problems` (what would stop `finish-prepare`) and
     `review` (counts of what the lint would send back; the findings themselves go to lint.md in
-    the folder); never a topic or any other value."""
+    the folder), never a topic or any other value; the folder (None: files alone), and the plan."""
     paths, folder = [], None
     for p in args.paths:
         if os.path.isdir(p):
@@ -2219,8 +2294,7 @@ def cmd_keys(args):
     notes = lint["notes"] + forms_note(folder, plan)
     if notes:
         out["warnings"] = notes
-    print(json.dumps(out, indent=1, ensure_ascii=False))
-    return 0 if not problems else 1
+    return out, folder, plan
 
 
 VERIFY_MARK_RE = re.compile(r"[ \t]*\(verify\)", re.I)

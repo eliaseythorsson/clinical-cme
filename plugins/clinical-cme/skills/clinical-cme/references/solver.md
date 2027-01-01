@@ -27,6 +27,12 @@ do. Then review the item:
 - **other answers**: every other answer a competent physician could defend from the stem as
   written, each in one line (none: an empty list). Do not list answers only a careless reader
   would give.
+- **tempting** (an MCQ alone): each wrong option that a competent physician might still choose, with
+  the reasoning that leads there. One you could defend as right goes under other answers, not here.
+  An honest short list is wanted, or an empty one: add no option to fill it.
+- **unrealistic** (an MCQ alone): a result or a finding in the stem that nobody would have at that point
+  (a test not made in that setting, an earlier value that is not measured in practice), and
+  whether the answer hangs on it; empty when none.
 - **give-away**: what in the wording tells the reader the answer (a cue list in sequence, a
   question that names its own answer, a value placed only to close off the alternative); empty
   when none.
@@ -40,7 +46,7 @@ One JSON object per line into the output path (write it as `<output path>.part`,
 one per item in the stems' order, then the end line:
 
 ```
-{"item": "Q1", "answer": "…", "other_answers": ["…"], "give_away": "…", "too_narrow": "…", "missing": "…"}
+{"item": "Q1", "answer": "…", "other_answers": ["…"], "tempting": [{"option": "C", "why": "…"}], "unrealistic": "…", "give_away": "…", "too_narrow": "…", "missing": "…"}
 {"end": true, "items": 3}
 ```
 

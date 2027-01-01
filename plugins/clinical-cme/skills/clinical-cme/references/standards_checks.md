@@ -12,9 +12,9 @@ means nothing does, so the rule rests on the author's pre-flight and the checker
 | 4 | Pitch | – (4.1, a decision on a document's form: the item check's `not_clinical`, claims first) |
 | 5 | Abbreviations | lint, judgement call; the simulation's standards check |
 | 6 | One time anchor per case | lint, judgement call; the simulation's standards check |
-| 7 | Crux tests are requested, not given | – (pre-flight line 16; the simulation's quality scorer) |
+| 7 | Crux tests are requested, not given | – (pre-flight line 16; the simulation's quality scorer); claims first, the test's support with the rubric (9) |
 | 8 | What a kit contains | lint, blocking (sections, prepared blocks, the listening keywords' form) |
-| 9 | Key headers | lint, blocking |
+| 9 | Key headers | lint, blocking; the rubric with `claims_first`: `keys` finds an action without support, without what goes wrong, or joined with another, and lists what limits each; only a main decision without support stops `finish-prepare` |
 | 10 | Results the learner did not see (in `feedback_guide.md` §6.2) | – (the simulation's quality scorer) |
 | 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns on the skill's machinery; the simulation's standards check fails the run; a term without its content: the item check's `undefined_term` (claims first). pointing back: `save` warns |
 | 12 | The learner's position notes | – (nothing a lint can check) |

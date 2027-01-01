@@ -3,10 +3,10 @@
 <!--if apart-->A rule of the rulebook (`standards.md`), kept in its own file because the checkers read it too.<!--end-->
 
 A kit holds the feedback's text that does not depend on the answers, written as **finished text
-for the learner** when the round is prepared, and checked with it (ADR 0009). It is sealed with
+for the learner** when the round is prepared, and checked with it (ADR 0009).<!--if apart|!claims--> It is sealed with
 the items and reaches the learner only through the examiner, once the answers are in: the
 examiner marks the answers first, then `cme.py draft` takes the blocks the marks call for, and
-the examiner adapts them (`grading.md` §2). Each part sits under a Markdown heading that
+the examiner adapts them (`grading.md` §2).<!--end--> Each part sits under a Markdown heading that
 starts with the name given here; the lint looks for the headings and the blocks.
 
 **Prepared blocks.** Each piece of finished text is one block, between
