@@ -63,7 +63,6 @@ from .usage import (
     listening_on,
     podcast_sources,
     speed_settings,
-    under_the_hood_this_round,
     usage_mode,
     usage_status,
 )
@@ -1096,8 +1095,8 @@ def _plan_doc(st, el, chosen, mix, fmt, basis, used_cases):
             if (rewrites := cards_rewrite(st, gated=False)) and not caps_off(card_caps(st))
             else {}
         ),
-        # the Under the hood note (rule 8): whether the last kit of the round holds one
-        "under_the_hood": under_the_hood_this_round(st, chosen, basis),
+        # the Under the hood explanation (rule 17): a round prepared ahead alone has one, so `prepare` says
+        "under_the_hood": False,
         # the basis question (rule 14): None, or {why, how} for one of the items marked basis_candidate
         "basis_question": basis,
         # what the author pitches to (standards.md rule 4): the learner's own paragraphs, never

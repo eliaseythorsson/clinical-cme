@@ -7,8 +7,7 @@
 
 Only the claims the keys rest on: for each item, the one fact that makes its key
 right (an MCQ's correct option; a focused question's or the case's decisive recommendation,
-threshold or dose), and the practice the Under the hood note's closing paragraph states (one
-claim), never the background, a pearl, a reading pointer or a figure the key does not turn on. At most **four searches and four fetches per list file**, each in one parallel
+threshold or dose), never the background, a pearl, a reading pointer or a figure the key does not turn on. At most **four searches and four fetches per list file**, each in one parallel
 batch; a claim whose source was not reached gets **one** other route (the first of §3 for its
 kind) before it is "not verified". The retry pass works within the same caps. Write the
 file exactly as §4 says, counting only the claims you checked. The kits' `## Listening`

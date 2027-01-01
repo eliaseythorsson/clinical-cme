@@ -19,15 +19,12 @@ now?"; ADR 0017). It **replaces** that item, never adds one, so the round's mix 
 3. **The rubric** (rule 9) has two to four elements, at least one for the **basis** (what the
    test measures, what the dose was derived from, in the words a clinician would use) and at
    least one for the **decision** it changes; each element can be marked against an answer.
-   The kit's blocks are those of a focused question (rule 8); the round has **no Under the
-   hood note** (the plan's `under_the_hood` is false).
+   The kit's blocks are those of a focused question (rule 8).
 4. **The key header** carries `basis: yes` (rule 9); no other item does.
 5. **Skipped** only when no candidate has a mechanism that changes its decision: then
    `kit_questions.md` gets a section `## Basis question` with the one line `none: <why>`, and no
    header carries `basis`. The engine owes the round's share and makes it up: the next round
-   that can have one has one for certain (`make_up`), still never in two rounds in a row. A
-   round that skips it has no basis question, so it has its Under the hood note as any round
-   does (rule 8; a `none:` line there too when no mechanism changes a decision).
+   that can have one has one for certain (`make_up`), still never in two rounds in a row.
 
 <!--if examiner-->Graded like any focused question (`grading.md` §2.1); a miss is a **gap on the item's own
 topic**, the clinical tag, not on a topic of lab methods or pharmacology: `save` opens it when the

@@ -189,6 +189,11 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     what a round gets -> claims-search
 #   claims_checks.py
 #     the three checks (issue #404)
+#   asides.py
+#     what was set aside, in the round's other texts
+#   concept.py
+#     how it reaches the learner (#930)
+#     which concepts the learner has had (#931)
 #   claims_used.py
 #     what a round took from the whole bank (issue #803)
 #   claims_wanted.py
@@ -214,8 +219,6 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     init, blueprint export, validate -> init, blueprint-export, validate
 #   backfill.py
 #     cards from past rounds (#110) -> backfill, finish-backfill
-#   asides.py
-#     what was set aside, in the round's other texts
 #   forms.py
 #     the grading and reflection forms
 #     the learner's record (issue #715)

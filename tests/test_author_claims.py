@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from examples import cme
+from examples import cme, concept_checked
 from test_finish_prepare import Next
 from test_guideline_tags import Learner
 from test_turn_prepare import turn
@@ -151,6 +151,7 @@ def test_keys_lints_a_round_written_claims_first(on):
         )
         for name in ("solver_%s.jsonl", "item_check_%s.jsonl"):
             on.write(os.path.join("next", name % part), '{"end": true}\n')
+    concept_checked(on.p("next"))
     _, done = on.finish()
     assert done["stashed"] is True
 

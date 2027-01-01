@@ -14,8 +14,9 @@ files), kept so that pointers stay stable; a § without a file name is a section
 
 Written by `finish-prepare` after a close; `payload` holds the next round's plan and everything
 written for it: the sealed short questions and the sealed case (keys, results bank,
-verification lists, `present` blocks), the two feedback kits and the two evidence files from
-the check, packed so that nobody reads
+verification lists, `present` blocks), the two feedback kits, the two evidence files from
+the check and, as the learner will read it, the Under the hood explanation (rule 17; `has` does not
+name it, and no file a round opens holds it before `save`), packed so that nobody reads
 them by accident: they are in the learner's own store. `{"v": 1, "empty": true}` means
 there is none, and the file always exists. With `claims_first`, `claims` packs the round's claims
 and readings as written to `data/claims/` (`store.md` §1); an emptied round keeps it, so a

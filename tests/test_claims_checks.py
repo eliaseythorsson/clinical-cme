@@ -14,7 +14,7 @@ import re
 import pytest
 
 from conftest import SKILL
-from examples import cme
+from examples import cme, concept_checked
 from second_reading import forms_of, reading_of, verdict_line, with_form
 from test_author_claims import cite
 from test_finish_prepare import Next
@@ -111,6 +111,7 @@ def checks(folder, verdicts=None, findings=None, solver=None):
             "item_check_%s.jsonl" % part,
             jsonl(found + [{"end": True, "findings": len(found)}]),
         )
+    concept_checked(folder, findings.get("concept") or ())
 
 
 def came_back(folder):
@@ -125,6 +126,8 @@ def mended(folder, *items):
     """The author mends each item that came back (or `items`): its key says something else, so that it is
     another item than the one checked. One that is as it was is not checked again (#926)."""
     for kid in items or came_back(folder):
+        if kid == "concept":  # the explanation: a test that mends it writes it
+            continue
         name = "sealed_case.md" if kid == "case" else "sealed_questions.md"
         text, n = re.subn(
             r"(<!-- key: %s -->\n.*?<!-- /key -->\n)" % kid,
@@ -170,6 +173,7 @@ def rechecked(folder, findings=None, verdicts=None, solver=None):
             "item_check_%s.jsonl" % part,
             jsonl(found + [{"end": True, "findings": len(found)}]),
         )
+    concept_checked(folder, findings.get("concept") or (), again=True)
     return ran
 
 
@@ -518,7 +522,8 @@ def test_a_new_plan_clears_the_checks_of_the_round_before(on):
     os.remove(os.path.join(folder, "plan.json"))
     turn(on)
     assert os.path.isfile(os.path.join(folder, "plan.json"))
-    assert not [n for n in os.listdir(folder) if n.endswith(".jsonl")]
+    left = [n for n in os.listdir(folder) if n.endswith(".jsonl")]
+    assert left == [cme.CONCEPTS_PAST]  # the new plan's own (#931)
 
 
 def test_which_repeats_are_two_claims(tmp_path):
@@ -640,7 +645,9 @@ def test_the_brief_says_which_kinds_send_the_round_back_as_the_engine_does():
     )
     m = re.search(r"the first (\w+) kinds, `(\w+)` or `(\w+)` sends", " ".join(brief.split()))
     named = set(bullets[: words[m.group(1)]]) | {m.group(2), m.group(3)}
-    assert named == set(cme.ITEM_SEND_BACK)
+    # and the one kind of the Under the hood explanation alone (#930), which says so itself
+    (own,) = re.findall(r"^- `(\w+)`:[^-]*it\s+goes back\.", section, re.M)
+    assert named | {own} == set(cme.ITEM_SEND_BACK) and own == "repeated_concept"
 
 
 def test_a_finding_of_a_kind_the_engine_does_not_know_is_kept_and_named(on):
@@ -762,6 +769,8 @@ def test_claims_added_or_changed_in_the_revision_are_read_at_the_re_check(on):
     on.finish()
     changed = claim("qc2", statement="Widgets are tuned once a month.")
     write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), changed, claim("qc3")]))
+    kit = read(folder, "kit_questions.md")
+    write(folder, "kit_questions.md", kit.replace("[qc1]", "[qc1, qc3]", 1))
     _, out = on.finish("--revised", ok=False)  # the re-check not begun: nothing kept unchecked
     assert cme.STOP_CHECKS in out["error"] and "not checked again" in out["error"]
     assert not on.stashed()
@@ -1295,6 +1304,7 @@ def test_turn_prepare_sends_back_once_then_publishes_with_the_findings(tmp_path)
     assert o["phase"] == "prepare_revising"
     assert roles(o["next"]) == [("checker", True, None)]  # no new claim, same stems: items only
     brief = o["next"]["helpers"][0]["brief"]
+    # the questions, the case and the Under the hood explanation
     assert "solve" not in brief and "claims " not in brief and brief.count("item (folder") == 2
     assert "not sent back again" in o["next"]["fix"][0]
     assert turn(w)["phase"] == "prepare_revising"  # not done yet: the same helpers again

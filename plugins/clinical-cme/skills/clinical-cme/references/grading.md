@@ -100,7 +100,7 @@ the reveal blocks; per item the **answer step by step as marked** (✓ ◐ ✗, 
 point's number), then its numbered points with the blocks their marks call for (none for an
 element answered well; `missed` also for an MCQ right but unsure or guessed;
 `deeper` only for an item answered well, `evidence_depth.md`); the kit's reading, listening and
-figure notes; the Under the hood block, last before the reflection prompt (§2 E3 there);
+figure notes;
 `[live: …]` where only you can write; a `<!-- check: … -->` line where a claim is not confirmed,
 a key was contradicted, or a sentence narrowed, taken out or left in doubt; and a
 `<!-- repeat: … -->` line above a block whose claims an earlier block carries.

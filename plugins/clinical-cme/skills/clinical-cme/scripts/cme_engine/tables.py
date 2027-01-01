@@ -108,7 +108,8 @@ COMMANDS = (
         " into the work folder, with `prepared.unchecked` naming the sealed files that came "
         "without "
         "an evidence file (start a checker for each), and the round's own claims, when it "
-        "carries any, as `round_claims.json` (never opened before the save, issue #498), and "
+        "carries any, as `round_claims.json`, with its Under the hood explanation, `sealed_concept.json` "
+        "(rule 17; neither is opened: they are for the save, issue #498), and "
         "`fetch_not_allowed` (`entries`: what to add, each host as it failed, or `*.name` for "
         "one under a listed tree; `say`: one line for the learner, word for word) when its "
         "checkers found sites "
@@ -393,8 +394,9 @@ COMMANDS = (
         "form as filled in (`W/round.json`, `round_forms.md` §2; a blank score stops it, nothing "
         "recorded), the session "
         "document is written (part A assembled in the order of the round from the sealed `present` "
-        "blocks, Stage 2 as sent, the answers, the questions' feedback and the final feedback), "
-        "with"
+        "blocks, Stage 2 as sent, the answers, the questions' feedback and the final feedback; the "
+        "Under the hood explanation the prepared round brought, once its item was played: "
+        "`under_the_hood`, rule 17), with"
         " the page file (`page_state.md` §7) and an emptied `data/prepared.json`. Everything is "
         "found by its fixed "
         "name (`work_folder.md` §6.1); the page settings given at the start are applied so the mix "
@@ -625,6 +627,10 @@ COMMANDS = (
     (
         "`prepare --work W [--if-needed] [--allow-unreflected]`",
         "Plan the next round (as of tomorrow) from the current ledger, into `W/next/plan.json`. "
+        "With an Under the hood explanation in the round (rule 17) the plan's `concepts` holds `recent`, "
+        "what was explained less than four calendar months ago, counted from the day it was given, and "
+        "`hints`, open gaps and repeated errors; `W/next/concepts_past.jsonl` holds every one so far, from "
+        "`data/concepts.json` and the page file's library (#931). "
         'Prints counts only, or `"prepare": false` with the reason (setting off, reflection pending,'
         " or — with `--if-needed` — a usable round is already prepared in the store). `--allow-"
         "unreflected` plans although the last session has no reflection yet (the scheduled task "
@@ -774,15 +780,15 @@ COMMANDS = (
         "(`revise`; the items only in `next/send_back.md`), never a checker (`recheck` empty); with "
         "`--revised` the round is kept, and "
         "every other finding is shown to the examiner in the draft, never a stop (warnings, counts only). "
+        "`under_the_hood` (rule 17): whether the round has its explanation, a part of its own "
+        "that is in no other count. "
         "When the round is stashed (#405), the round's own "
         "claims (`origin` `round`) that the claims checker confirmed as it read them are written "
         "out, "
         "standing `checked`, on the job's date, ids `rnd-<16 hex>` from their point, statement and "
         "url, "
-        "the author's own fields left out, `round` the round's HMAC name (below: the bank never "
-        "counts a reading by the round that wrote the claim), into "
-        "`data/claims/<round id>.jsonl` (`store.md` §1), for a "
-        "later step to submit to the claims bank; nothing is sent. A claim with another verdict or "
+        "the author's own fields left out, `round` the round's HMAC name (below), into "
+        "`data/claims/<round id>.jsonl` (`store.md` §1). A claim with another verdict or "
         "none, "
         "changed after it was read, a bank or library claim, or one the bank's entry check refuses "
         "is not "
@@ -941,7 +947,8 @@ COMMANDS = (
         "The author's check before finishing: the key headers and rubric blocks of sealed files "
         "(`standards.md` rule 9) and, for a folder, the kits' sections (rule 8; a kit not written "
         "yet is not a problem "
-        "here). Prints the key ids each file has and `problems`, naming file, key, field and "
+        "here) and the Under the hood explanation (rule 17). Prints the key ids each file has and "
+        "`problems`, naming file, key, field and "
         "section"
         " only, never a topic or a value; with `--plan`, also whether the number of headers of "
         "each "
@@ -1665,8 +1672,9 @@ WORK_FILES = (
         "`save` (it completes the round's `listening` entries)",
     ),
     (
-        "`round_claims.json`, `claims_submission.json`; `live_findings.json`",
-        "`start`: a prepared round's claims; `save`: what the round adds to the claims bank; "
+        "`round_claims.json`, `sealed_concept.json`, `claims_submission.json`; `live_findings.json`",
+        "`start`: a prepared round's claims, and its explanation; `save`: what the round "
+        "adds to the claims bank; "
         "the examiner: pages read",
         "`save`, `close`; the examiner after",
     ),
@@ -1729,7 +1737,8 @@ WORK_FILES = (
         "`next/`",
         "`prepare` (`plan.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline "
         "tags to "
-        "check), the author and the checkers (the next round's files; `tag_results_<n>.md`, "
+        "check; `concepts_past.jsonl`, #931), the author and the checkers (the next round's files; "
+        "`tag_results_<n>.md`, "
         "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`, "
         "for the author), the author's `keys` (`lint_seen.json`, `demands.json`), "
         "`turn --prepare` (`turn_prepare.json`: the round sent back once, the "

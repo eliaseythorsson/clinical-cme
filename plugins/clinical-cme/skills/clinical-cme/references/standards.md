@@ -9,9 +9,9 @@ SKILL.md) cite it by number ("rule 5") and do not restate it.
 Who reads what: the **author** all of it, with the parts a checker needs kept in their own
 files so that it reads them alone: rule 2 (`standards_region.md`), rule 8 (`standards_kits.md`,
 its Listening section in `standards_listening.md`), rule 12 (`standards_positions.md`), rules 13
-and 15 (`standards_cards.md`) and rule 16 (`standards_evidence.md`); and rule 14
-(`standards_basis.md`). Of these the author reads the Listening section, rules 12, 14 and 16
-only when the plan turns them on (`author.md` §1). The
+and 15 (`standards_cards.md`) and rule 16 (`standards_evidence.md`); and rules 14
+(`standards_basis.md`) and 17 (`standards_concept.md`). Of these the author reads the Listening section,
+rules 12, 14, 16 and 17 only when the plan turns them on (`author.md` §1). The
 **checker** reads the files of rules 2, 8, 12, 13, 15 and 16; the **examiner** none of it
 before grading, and all of it when it writes items itself. What binds the feedback is in
 `feedback_guide.md`: rules 5.3, 10 and 11 are written there, and the author reads them there for
@@ -36,6 +36,7 @@ it at any time.
 | 14 | Basis questions |
 | 15 | No pure-recall MCQs |
 | 16 | Topic cards: the author writes from the card, the checker confirms its rows |
+| 17 | The Under the hood explanation |
 
 Numbers are never reused or renumbered: a new rule gets the next number, a withdrawn one
 keeps its number with the word "withdrawn". How the lint works: last section (`standards_lint.md`);
@@ -356,7 +357,13 @@ is not written; the fact becomes a card and the MCQ tests a decision or an inter
 Written in `standards_evidence.md`, so that a checker reads it without the rest of the rulebook:
 with the learner's own library, the author writes from a row of a topic card that governs the
 decision and cites it by id; the checker reads each cited row by its id and settles the claim from
-it alone only when it is confirmed and says what the claim says.<!--end-->
+it alone only when it is confirmed and says what the claim says.
+
+## Rule 17. The Under the hood explanation
+
+Written in `standards_concept.md`, which the author reads only when the plan's `under_the_hood` is true:
+one explanation of 500 to 1,000 words in a round prepared ahead, of how something behind its items
+works, in a file of its own that the learner gets in the Library after the round.<!--end-->
 
 <!--if apart-->
 ## The lint

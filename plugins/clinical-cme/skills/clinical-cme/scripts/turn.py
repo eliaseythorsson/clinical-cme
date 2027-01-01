@@ -1351,8 +1351,7 @@ def drafted(E, work, part="questions", at=None):
         nxt["send"] = (
             "the final feedback without the case, written from the draft: its [live: …] parts written, "
             'without the draft\'s comment lines: %sone line: "%s" (never "sealed": rule 11), the round '
-            "summary, reading, Listening for the topics answered, the Under the hood note if the draft has "
-            "one, the reflection prompt (feedback_live.md §2)"
+            "summary, reading, Listening for the topics answered, the reflection prompt (feedback_live.md §2)"
             % (
                 "the feedback on %s, which has not gone out yet (nothing of the pieces that have), "
                 % " and ".join(left)
@@ -2757,17 +2756,20 @@ def early_checker(E, folder, sealed, flags, wait):
     return dict(helper, wait=wait, go_on=True)
 
 
+def checked_parts(E, folder, plan):
+    """Claims first: the files of the plan's round that are written and that its checker reads, the Under the
+    hood explanation last (rule 17), a part of its own."""
+    asked = prep_sealed(E, plan)[0]
+    return [s for s in asked if filled(os.path.join(folder, s))] + E.concept_parts(folder, plan)
+
+
 def unchecked(E, work, plan, revised=False):
     """The sealed files written whose evidence file is missing or empty; claims first (issue
     #404), whose three checks' files are not all whole (the evidence file is the engine's; after
     the one revision, `revised`, the re-check's files, issue #423)."""
     folder = os.path.join(work, E.NEXT_DIR)
     if plan.get("claims_first") is True:
-        return [
-            s
-            for s in prep_sealed(E, plan)[0]
-            if filled(os.path.join(folder, s)) and E.checks_missing(folder, s, revised)
-        ]
+        return [s for s in checked_parts(E, folder, plan) if E.checks_missing(folder, s, revised)]
     return [
         s
         for s in prep_sealed(E, plan)[0]
@@ -2970,6 +2972,8 @@ def planning(E, args, flags):
     work = args.work
     folder = os.path.join(work, E.NEXT_DIR)
     for name in E.PREPARED_FILES + (
+        E.CONCEPT_FILE,
+        E.CONCEPT_EVIDENCE,
         PREP_LINT,
         E.LINT_SEEN_FILE,
         PREP_MARK,
@@ -3320,7 +3324,10 @@ def round_checker(parts, flags, tags=None, folder=None, again=False):
     if tags:
         text += ("; " if text else "") + "Tags: %s -> %s" % (tags["list"], tags["results"])
     steps = {s.split(" ", 1)[0] for p in parts for s in p["steps"]}
-    one, after = BRIEFS.round_check_files(folder, steps, tags, again) if folder else (None, None)
+    hood = "concept" in [p["part"] for p in parts]
+    one, after = (
+        BRIEFS.round_check_files(folder, steps, tags, hood, again) if folder else (None, None)
+    )
     then = " Then, once every solver file is written and never before: %s." % after if after else ""
     return [
         {
@@ -3348,9 +3355,7 @@ def rechecking(E, args, flags, plan):
     Never a second send-back."""
     folder = next_folder(E, args.work)
     helpers = []
-    for sealed in prep_sealed(E, plan)[0]:
-        if not filled(os.path.join(folder, sealed)):
-            continue
+    for sealed in checked_parts(E, folder, plan):
         E.checks_recheck(folder, sealed)
         helpers += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed, True))
     helpers = round_checker(helpers, flags, folder=folder, again=True)

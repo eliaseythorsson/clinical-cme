@@ -53,8 +53,7 @@ How they are written:
    so the checker can name the blocks a correction touches. The examiner sees those flags in the
    draft.
 4. **Within the item**: blocks sit in their item's section (`## Q1` in `kit_questions.md`; the
-   case's sections below), and a block names no other item and nothing of the case. The one
-   exception is the Under the hood note (below), which sits in the kit of the round's last part.
+   case's sections below), and a block names no other item and nothing of the case.
 
 `kit_questions.md`: one section per question, headed with its key id (`## Q1`, `## Q2`, …),
 holding that question's blocks.
@@ -77,10 +76,7 @@ not a block. Up to two for the round, in the form of `feedback_guide.md` §2 E (
 section, why it fits, a reading time) with the document's link and the key id of the topic it
 serves, each marked `(verify)` until the checker has confirmed that the section exists.
 
-<!--if apart-->**Under the hood** (`## Under the hood`, only when the plan asks for the note; the block
-`<id> hood`): `standards_kits_hood.md`.
-
-**Listening** (`## Listening`, the last section of both kits; left out only when the plan
+<!--if apart-->**Listening** (`## Listening`, the last section of both kits; left out only when the plan
 has `listening` false): the keywords by which the round's podcast episodes are found once
 it is graded. What the section holds and the form of a topic line:
 `standards_listening.md`.

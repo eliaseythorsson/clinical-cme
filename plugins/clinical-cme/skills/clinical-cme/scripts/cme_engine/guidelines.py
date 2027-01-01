@@ -3,23 +3,20 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """Guideline tags (issue #90) and the central records (issue #91)."""
 
-import contextlib
 import copy
 import datetime as dt
 import json
 import math
 import os
 import re
-import shutil
 
 from .blueprint import blueprint_shape, bp_live_topics, bp_subtopics
 from .keys import KEY_EMPTY
 from .layout import GUIDELINES_KIND, GUIDELINES_PATH
 from .scheduling import review_status
-from .store import store_documents
+from .store import doc_copies
 from .usage import guideline_context, guideline_sweeps
-from .utilities import CmeError, clip, iso, load_json, parse_date, read_text
-from .work import PUBLISH_DIR, STEPS_DIR, in_work, store_copy_file
+from .utilities import CmeError, clip, iso, parse_date, read_text
 
 # ---------------------------------------------------------------- guideline tags (issue #90)
 #
@@ -308,26 +305,12 @@ def merge_guidelines(docs):
 def load_guidelines(work, info, st):
     """(records document, how) for this job: "job" (written in this job), "read" (the store's copy),
     "seeded" or "new" (the store has none yet); or (None, "not read") when the ledger says the store
-    holds a records file newer than any copy this job has: it was not read, and is never published over.
-    The store's copy is looked for at its place, under its bare name or by its content, and kept as
-    first read (<work>/steps/0/), so a rebase that does not read it again still builds on it. A
-    document kept for another guideline region counts as never checked (its overlays stay)."""
-    own = in_work(work, os.path.join(PUBLISH_DIR, *GUIDELINES_PATH.split("/")))
-    if own:
-        return load_json(own), "job"
-    store = info.get("store")
-    found = (info.get("found") or {}).get(GUIDELINES_PATH)
-    path = found if found and os.path.isfile(found) else store_copy_file(store, GUIDELINES_PATH)
-    if not path and store and os.path.isdir(store):
-        path = store_documents(store)[0].get(GUIDELINES_PATH)
-    first = os.path.join(work, STEPS_DIR, "0", *GUIDELINES_PATH.split("/"))
-    if path and not os.path.isfile(first):
-        os.makedirs(os.path.dirname(first), exist_ok=True)
-        shutil.copyfile(path, first)
-    docs = []
-    for p in dict.fromkeys(x for x in (path, first) if x and os.path.isfile(x)):
-        with contextlib.suppress(CmeError):
-            docs.append(load_json(p))
+    holds a records file newer than any copy this job has: it was not read, and is never published over
+    (store.doc_copies). A document kept for another guideline region counts as never checked (its
+    overlays stay)."""
+    own, docs = doc_copies(work, info, GUIDELINES_PATH)
+    if own is not None:
+        return own, "job"
     doc, flag = merge_guidelines(docs), int(st.get("guidelines_gen") or 0)
     if doc is None:
         return (None, "not read") if flag else seeded_guidelines(st)

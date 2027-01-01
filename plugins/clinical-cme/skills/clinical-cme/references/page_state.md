@@ -38,7 +38,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
              {"session": "S0004", "date": "2026-11-20", "kind": "figures", "topic": "GI-06", "label": "…",
               "title": "the finding", "link": "https://…", "minutes": null, "source": "…", "look": "…"},
              {"session": "S0004", "date": "2026-11-20", "kind": "under_the_hood", "topic": "GI-06", "label": "…",
-              "title": "…", "text": "the note, Markdown"}],
+              "title": "…", "text": "", "minutes": 4, "concept": "…", "also": ["…"]}],
  "positions": [{"id": "P0001", "topic": "GI-06", "label": "…", "point": "…", "text": "the learner's words",
                 "set": "2026-11-20", "confirmed": "2026-11-20"}],
  "settings": {"session_length": 35, "per_week": 3, "region": "International", "units": {"labs": "SI", "gases": "mmHg"},
@@ -91,11 +91,14 @@ the card files (`deck.md`), and the ledger when the learner exports.
   profile's paragraphs is in the file.
 - `library`: what the page's "Reading, listening & figures" view lists, the `reading` pointers,
   `listening` picks and `figures` of saved session documents (`round_forms.md` §2), newest session first and in
-  the order the feedback gave them, then the session's Under the hood note (`under_the_hood`):
+  the order the feedback gave them, then the session's Under the hood explanation (`under_the_hood`):
   the session and its date, the `kind`, the topic with its label, the title (a figure's finding),
   the link, the minutes (none for a figure), and the `section` (reading), the `show` and `apple` (listening)
-  or the `source` and `look` (figures); a note has no link and no minutes but its `text`, which
-  the page shows as safe Markdown under a "Read the note" toggle. The page makes a link only of
+  or the `source` and `look` (figures). An explanation has no link, its `text` is empty and its `minutes`
+  are its length at 200 words a minute: the page opens the session document for the text and its
+  sources (`session_log.md` §2), so that this file does not grow with them. `concept` and `also`, its names, are not shown: the next
+  preparation counts repeats by them (`data/concepts.json`). The note of an older round has
+  its `text` here. Both are shown as safe Markdown. The page makes a link only of
   an http(s) address. The
   reasons stay in the session document. It is carried on from the page file like `sessions`
   (`rebuild-page` reads it from the session files) and holds the last 400 entries. Nothing
@@ -216,7 +219,7 @@ switches the learner changed (any of `flashcards`, `listening`, `under_the_hood`
 `basis_questions`), and `cards_per_round` (1 to 100) when the learner changed it. It goes by its `updated` against `config.extras_set_at` as the usage does
 (applied once; a later change made in a chat wins). Only a switch whose value differs from the one
 in effect is applied, and it becomes the learner's own (`set_by_learner`). Podcast picks, Under
-the hood and basis questions change what a kit holds: `start` and `prepare` write them to the
+the hood and basis questions change what a prepared round holds: `start` and `prepare` write them to the
 ledger at once and set the prepared round aside (`prepared.why` "the extras changed on the
 page", `opening` ending "This round is written now, for the extras you switched on your page.").
 Flashcards alone do not (`prepared_round.md` §8): `start` plans with them and `save` keeps them. `save` and `prepare`

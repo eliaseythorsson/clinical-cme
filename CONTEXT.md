@@ -70,7 +70,7 @@ One piece of finished feedback text in a kit, written and source-checked at prep
 _Avoid_: template, canned feedback, snippet
 
 **Teaching block**:
-A prepared block that explains and decides no answer: the `teach` blocks that the feedback on an element is written from, and the decisive point, the differential and the deeper evidence. Not a model answer, the reasons against the other options, a reveal or the Under the hood note (ADR 0034, ADR 0051).
+A prepared block that explains and decides no answer: the `teach` blocks that the feedback on an element is written from, and the decisive point, the differential and the deeper evidence. Not a model answer, the reasons against the other options or a reveal (ADR 0034, ADR 0051). The Under the hood explanation is none either, though the engine mends its sentences by the same rules.
 _Avoid_: teaching point (a numbered part of the message)
 
 **Narrowed sentence**:
@@ -186,7 +186,7 @@ The ledger's settings with the usage preset filling each one the learner did not
 _Avoid_: overrides
 
 **Extras**:
-The on/off additions to a round: flashcards, podcast picks, the Under the hood note and basis questions; decided by the usage preset unless the learner set them.
+The on/off additions to a round: flashcards, podcast picks, the Under the hood explanation and basis questions; decided by the usage preset unless the learner set them.
 _Avoid_: add-ons, features, options (a plan option is a one-off)
 
 **Log**:
@@ -320,12 +320,16 @@ One of at most two further-reading items in the final feedback: a document, the 
 _Avoid_: reference, reading list
 
 **Library**:
-The page's list of past reading pointers, listening picks and figure links ("Reading, listening & figures").
+The page's list of past reading pointers, listening picks, figure links and Under the hood explanations ("Reading, listening & figures").
 _Avoid_: library for the learner's guidelines (that is the **evidence library**)
 
-**Under the hood note**:
-One short note per round on the knowledge behind a decision tested (how a test measures, how a dose was derived), ending with *How this changes what you do* (ADR 0017). Never becomes cards.
-_Avoid_: deeper block, mechanism card, background
+**Under the hood explanation**:
+One text of 500 to 1,000 words in a round prepared ahead on how something behind its items works (how a laboratory measures an ion, how a breakpoint is set), whether or not it changes a decision (ADR 0017, rule 17). Checked with the round, sealed with the item it belongs to, and in the Library once the round is saved; never in the chat and never a card. Until #930 a round had an **Under the hood note** instead, at most 150 words in the final feedback; those kept still show.
+_Avoid_: deeper block, mechanism card, background, lesson
+
+**Concept** (of an explanation):
+What an Under the hood explanation explains, under its usual name and its other names; not the explanation's title. None comes back within four calendar months of the day it was last given (rule 17, `data/concepts.json`).
+_Avoid_: topic (a blueprint topic), title
 
 **Basis question**:
 An unannounced item in about one round in five asking the basis of a decision inside a clinical setting; replaces a focused question, never adds one (rule 14). A round whose author found none to fit **owes** one to the next round that can have one.

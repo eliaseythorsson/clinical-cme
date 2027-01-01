@@ -12,6 +12,7 @@ import shutil
 from .constants import CLAIMS_SEARCHES_FILE, CLAIMS_SUBMISSION_FILE, ROUND_CLAIMS_FILE
 from .layout import (
     BLUEPRINT_PATH,
+    CONCEPTS_PATH,
     GUIDELINES_PATH,
     OLD_INDEX_PATH,
     PAGE_PATH,
@@ -87,6 +88,17 @@ LATE_KEY = "late_reflection"  # work.json: the last saved round's reflection off
 ANSWERS_FILE = "answers.md"  # written by answer, one block per part
 ANSWER_PARTS = ("questions", "case", "final", "notes", "reflection")
 SEALED_FILES = ("sealed_questions.md", "sealed_case.md")
+# The Under the hood explanation (rule 17, ADR 0017): a sealed file of its own in next/, with the evidence
+# file the engine writes for its author, and, once it is checked, packed with the round as the learner gets
+# it (CONCEPT_READY). In none of the lists above: what goes over the round's files by part (the draft, what the
+# examiner opens, the log) never meets it. CHECKED_FILES is for what the round's checker reads.
+CONCEPT_FILE = "sealed_concept.md"
+CONCEPT_EVIDENCE = "evidence_concept.md"
+CONCEPT_READY = "sealed_concept.json"
+CHECKED_FILES = SEALED_FILES + (CONCEPT_FILE,)
+CONCEPTS_PAST = (
+    "concepts_past.jsonl"  # in next/, written by prepare: every concept explained so far (#931)
+)
 STAGE2_FILE = "stage2.md"  # Stage 2 exactly as sent
 FEEDBACK_QUESTIONS_FILE = "feedback_questions.md"
 FEEDBACK_FILE = "feedback.md"
@@ -139,6 +151,7 @@ ROUND_FILES = (
         ROUND_CLAIMS_FILE,
         CLAIMS_SUBMISSION_FILE,
         CLAIMS_SEARCHES_FILE,
+        CONCEPT_READY,
     )
     + OLD_WORK_FILES
 )
@@ -156,7 +169,19 @@ ANSWER_MARK_RE = re.compile(r"<!--\s*/?\s*answers\b")
 # The write order of the publish set: log entries before the page file that lists them, the
 # ledger last, so an interrupted write never leaves a ledger that points at a missing file.
 PUBLISH_FIRST = ("data/sessions/", "data/reviews/", "data/testing/")
-PUBLISH_LAST = (PAGE_PATH, "index.html", GUIDELINES_PATH, PREPARED_PATH, STATE_PATH)
+PUBLISH_LAST = (
+    PAGE_PATH,
+    "index.html",
+    GUIDELINES_PATH,
+    CONCEPTS_PATH,
+    PREPARED_PATH,
+    STATE_PATH,
+)
+
+
+def text_file(sealed):
+    """The file that holds a checked part's prepared text: its kit; the explanation is its own."""
+    return KIT_FOR.get(sealed, sealed)
 
 
 def file_digest(path):
@@ -206,12 +231,19 @@ def store_kind(info):
 
 def store_signs(store):
     """The paths in the folder `store` that only a learner who is set up has: the ledger, the page
-    file, a prepared round, check records, or a session, review or card file."""
+    file, a prepared round, check records, the concepts explained, or a session, review or card file."""
     if not store or not os.path.isdir(store):
         return []
     found = [
         rel
-        for rel in (STATE_PATH, PAGE_PATH, OLD_INDEX_PATH, PREPARED_PATH, GUIDELINES_PATH)
+        for rel in (
+            STATE_PATH,
+            PAGE_PATH,
+            OLD_INDEX_PATH,
+            PREPARED_PATH,
+            GUIDELINES_PATH,
+            CONCEPTS_PATH,
+        )
         if any(
             os.path.isfile(os.path.join(store, *p.split("/"))) for p in (rel, os.path.basename(rel))
         )

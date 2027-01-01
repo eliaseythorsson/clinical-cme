@@ -83,6 +83,25 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   not to be waited for. It is the first part of a larger change (#936), after which a round takes marks for an action
   only when a source supports it for the patient in front of you. The
   bank's index is built anew once after the update, which takes a few seconds behind the scenes.
+- **Each round prepared ahead leaves an explanation in your Library** (#930, ADR 0017): 500 to 1,000 words on how
+  something behind its items works, such as how a laboratory measures an ion or how a breakpoint is set, whether or
+  not it changes a decision that day. It takes the place of the short Under the hood note and keeps that name and
+  setting. Every fact in it rests on a source that a second helper has read; a sentence that does not hold is
+  narrowed or taken out, or the explanation goes back to its author once, and what is still wrong then leaves
+  the round without one. It is sealed until the final feedback is saved, never in the chat, and if you stop before the
+  item it belongs to, it stays sealed with it. A round with a basis question has one too. A round written at the
+  session, without claims first or without helpers has none. The notes you have stay where they are.
+- **No explanation comes back within four calendar months, whatever it is called** (#931, ADR 0017). The author sees what
+  you have had and what you have missed, and prefers what is new. After four months a concept may return, written
+  afresh for the new case, with every source read again. What you have had is kept in a small file of its own in
+  your store, `data/concepts.json`, which starts from your Under the hood notes; only a preparation reads it.
+
+## Page update 6.5.0
+
+- **The Library holds the explanation of each round** (#930), newest first with the round's other reading: its title,
+  how long it takes to read, and its text with its sources as links when you open it. **Mark as read** keeps what is
+  left. Your older Under the hood notes show as before.
+- Settings says what Under the hood now is.
 - **You lose marks for an action only if leaving it out would have changed something for the patient in front of you**
   (#938). Before a missing test or treatment is marked down, the examiner now sees what your claims bank holds against
   it, and has to say what would have gone differently. If nothing would, it does not count: no lost score, no gap and

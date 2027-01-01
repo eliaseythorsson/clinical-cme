@@ -61,6 +61,7 @@ from twin import (
     Twin,
     checked,
     twin_claims,
+    with_its_note,
     written_twin,
 )
 
@@ -75,6 +76,7 @@ def stores(tmp_path_factory):
     for measured in (AS_DEMAND, AS_OPTIONAL):
         w = checked(written_twin(tmp_path_factory.mktemp("twin"), measured))
         assert w.finish()[1]["stashed"] is True
+        with_its_note(w)
         w.publish()
         w.forget_job()
         out[measured] = w.store()

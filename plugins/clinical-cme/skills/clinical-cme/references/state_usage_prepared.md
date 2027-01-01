@@ -33,7 +33,7 @@ Every part is optional, and a figure nobody gave is left out: never estimated, n
     report after the round is packed: their figures stay blank.
 - `sent_back`: how many findings of each kind sent the round back, each time it went (a call
   repeated on the same drafts counts once), `{}` when none did; no `sent_back`:
-  not noted. The item check's kinds (`item_check.md`), `either`, `claim_changed`,
+  not noted. The item check's kinds (`item_check.md`), `either`, `explanation` (its mending broke it, rule 17), `claim_changed`,
   `claim_overstated`, `claim_clash`, `claim_unread`, `claim_not_verified`, `key_contradicted`,
   `key_header`, `kit`, `guideline_tag`, `card`, `figure`, and the lint's `unit`, `abbreviation`,
   `time_anchor`, `known_fact`, `judgement_card`.

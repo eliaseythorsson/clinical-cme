@@ -11,9 +11,10 @@ round that was not prepared (in `unprepared.md`)
 ## 1. What is made ready, and when
 
 - **The whole round is prepared ahead.** After each close, the next round is planned and
-  written in full — short questions, case Stage 1 with its results bank, and the finished text
-  of both feedbacks (the kits' prepared blocks, `standards_kits.md` rule 8) — its evidence is
-  checked, and all of it is kept, packed, in the store
+  written in full — short questions, case Stage 1 with its results bank, the text
+  of both feedbacks (blocks, rule 8), an explanation
+  (rule 17) — its evidence is
+  checked, and all is kept, packed, in the store
   (`prepared_round.md` §8). The next session reads the store and presents; it writes and looks
   up nothing before the learner starts, before the case appears, or before either feedback.
 - **Evidence is never looked up while the learner waits.** Searches would show the topic, so
@@ -52,8 +53,8 @@ is planned from the ledger as `close` left it. Skip it for a store of files the 
 (`progress_review.md`, "After the review is saved"); `turn --prepare` then plans from the ledger
 the review wrote.
 
-On a page store, first read `data/guidelines.json` into `<work>/store/` (the guideline tags'
-check records, not read at the start of a round; a store without it → none yet). Then run
+On a page store, first read `data/guidelines.json` and `data/concepts.json` into `<work>/store/` (one the
+store lacks: none yet). Then run
 `python3 cme.py turn --work <work> --prepare` and act on its `next` as in a round, until `then`
 is `done`:
 
@@ -107,7 +108,7 @@ against the rulebook (`standards.md`; the lint: `standards_lint.md`): key header
 complete (rules 9 and 8) go back to the author, or to you without one. `result` gives counts only;
 warnings that begin "accepted" need nothing done.
 
-Say nothing about any of it. If anything here still fails, leave it: the next session writes or
+Say nothing of it. If anything still fails, leave it: the next session writes or
 checks what is missing (`unprepared.md`). With `testing` true, `next.read` names the store check
 last of all (`requests.md` §2).
 

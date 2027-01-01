@@ -18,9 +18,9 @@ one is there); one id on two claims. In a rubric ids stand only where they open 
   words **recommend** (and its forms), **indicated**, **contraindicated**, **first-line**,
   **second-line**, **guideline**;
 - in a **key's prose** it is factual too when it says that a test or a treatment **settles** or **decides**, is
-  **needed** (required, necessary) or **should** be done (must, has to), with a digit or without. Not so how the
-  item is marked (`At most 3 without the reason`), what is accepted (`Acceptable: …`) or what its own text says
-  of the patient (`her INR of 9.2`), but for a dose, a treatment's length or a bound (`above 65`);<!--if apart-->
+  **needed** (required, necessary) or **should** be done (must, has to), with a digit or not; not how the
+  item is marked (`at most 3 without it`), what is accepted (`Acceptable: …`) or its patient's data, but for
+  a dose, a duration or a bound;<!--if apart-->
   `keys` alone asks for the ids of a key's sentences, each named in `lint.md`;<!--end-->
 - it is cited when claim ids end it, before or after its closing punctuation (ids inside it may
   cite its clauses too); an id holds a letter (`[12]` is not one), and a link's text
@@ -36,7 +36,7 @@ line" the same; "at least" and "at most" are bounds, not ranks) that none of its
 statements holds ("only" before a figure, "only 38%", is not counted). In a key's prose it is
 **blocking** (the key is what the learner is graded against, and `keys` finds it before the round
 is handed in), but after the one revision it never stops the round: the sentence is shown to the
-examiner in the draft; in a prepared block a **warning**
+examiner in the draft; in a prepared block or the Under the hood explanation (rule 17) a **warning**
 (the item check reads the teaching, and a sentence it finds beyond its claims is narrowed or taken
 out). Off, none of this is checked, and the draft leaves brackets
 alone; on, the draft takes the ids out of the blocks it offers the examiner.

@@ -1,7 +1,7 @@
 # Item check: every sentence against its claims, and the solver against the key
 
 The item checker's brief, for a round prepared ahead with `claims_first` on (ADR 0031). You get
-this file's path, the **folder**, the **part** (`questions` or `case`) and an output
+this file's path, the **folder**, the **part** (`questions`, `case`<!--if hood-->, or `concept`, below<!--end-->) and an output
 path, after the part's solver. No web: no search, no fetch.
 
 ## Rules
@@ -63,6 +63,16 @@ One finding per fault and place, each with its `kind`:
 
 Say nothing of a sentence that is supported. A fact the author left out is no finding.
 
+<!--if hood-->**The part `concept`**: the round's Under the hood explanation, one block in `sealed_concept.md`, with
+no kit or solver; **nobody checks it after you**:
+
+- a sentence that states how something works needs its claims, or is `unsupported`; so is one on a
+  claim you found `unreachable`, with `narrowed`: the sentence on the claims that hold it, without that id;
+- its title and headings say no more than the text, or are `overstated`;
+- tied to a question, a sentence on the case is `unsupported`;
+- `repeated_concept`: it explains what the round's basis question asks (`basis: yes` in a key header), or
+  a concept marked `recent` in `concepts_past.jsonl`, under any name; it goes back.<!--end-->
+
 ## What to write
 
 One JSON object per finding into the output path (write it as `<output path>.part`, then rename
@@ -75,11 +85,11 @@ it), then the end line, which is written even when there is no finding:
 ```
 
 `sentence` is one sentence, copied word for word, claim ids included (a table row is one).
-`block` is the prepared block the finding is in (`Q1 model`, `Q4.2 teach`, `case model`), `Q1 model` for a
+`block` is the prepared block the finding is in (`Q1 model`, `Q4.2 teach`, `case model`<!--if hood-->, `case concept`<!--end-->), `Q1 model` for a
 key's prose or an item-level finding, `card <fact key>` for a card.
 
 **`narrowed`: a teaching sentence is mended from your line, and nobody reads it after you.** For an
-`unsupported` or `overstated` one in a `teach`, `decisive`, `differential` or `deeper` block, give the same
+`unsupported` or `overstated` one in a `teach`, `decisive`, `differential` or `deeper`<!--if hood--> or `concept`<!--end--> block, give the same
 sentence word for word, with the ids of the claims that hold it, but:
 
 - **praise or certainty they do not hold goes**: `always` in `is always given` or `Always give`, `clearly` before

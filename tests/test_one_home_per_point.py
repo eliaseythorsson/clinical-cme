@@ -285,7 +285,7 @@ def test_a_block_prepared_as_a_full_model_answer_is_cut_to_the_answer_line(rnd):
 
 
 def test_the_under_the_hood_note_is_flagged_when_a_point_already_states_its_claims(tmp_path):
-    from test_under_the_hood import NOTE, hood
+    from test_under_the_hood import NOTE, hood, older
 
     w = Round(tmp_path).setup(config={"claims_first": True})
     answered(w, "questions", "case", "final")
@@ -300,6 +300,7 @@ def test_the_under_the_hood_note_is_flagged_when_a_point_already_states_its_clai
     briefing = KIT_CASE.replace("## Briefing\n", "## Briefing\n" + teach)
     w.write("kit_case.md", briefing + hood("case", note))
     prepared_claims_first(w)
+    older(w)
     f = fill(form(w))
     item(f, "case")["rubric"][1].update(
         mark="missed",
