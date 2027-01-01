@@ -21,8 +21,8 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
     cards in `kit_<part>.md`, the claims it cites in `claims_<part>.jsonl`. You need not open the
     evidence files, `lint.md` or the tag results: what came back of them is in `send_back.md`.
   - The engine compares your files with the round as it stood. An item that is not named is put back as it
-    was, and so is the line of a claim that such an item rests on: what you need said otherwise is a new
-    claim, under a new id.
+    was, and so is the line of a sound claim that such an item rests on: what you need said otherwise is a new
+    claim, under a new id. One found wrong you may correct.
   - Mend with the least change that settles the fault, and follow it through the item: the key, its rubric, the
     blocks and the cards that say the same. A finding that is wrong you leave alone; the examiner then sees it.
   - **Left out of that brief**, though a part of the same file may stand in it, and opened before you change

@@ -777,7 +777,7 @@ def cmd_finish_prepare(args):
         "accepted as the author left it: %s" % line for line in lint_lines({"review": judged})
     ]
     if checks is not None and out["revise"]:  # which items, for the author alone (#926)
-        write_sent_back(folder, plan, checks["faults"], lint["review"], LINT_KINDS, moved_tags)
+        write_sent_back(folder, plan, checks, lint["review"], LINT_KINDS, moved_tags)
     elif not args.revised:
         clear_sent_back(folder)
     if put_back:
@@ -806,8 +806,8 @@ STOP_HEADERS = "the key headers are not complete"
 STOP_KITS = "the kits are not complete"
 STOP_EVIDENCE = "the evidence check is not complete"
 PUT_BACK = (
-    "%d item(s) or claim(s) that did not come back were changed in the revision: put back as they were "
-    "checked"
+    "%d item(s), claim(s) or file(s) were changed in the revision where nothing came back: put back as they "
+    "were"
 )
 
 

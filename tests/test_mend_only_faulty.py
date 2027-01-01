@@ -158,6 +158,7 @@ def test_a_claim_at_fault_names_every_item_that_rests_on_it_in_both_parts(tmp_pa
     assert "Claim qc3: its page gives it otherwise" in brief
     assert "widgets are tuned once a month" in brief  # what the page says, as the checker read it
     assert "Cited in: Q1.1 teach, case differential" in brief
+    assert brief.count("Claim qc3") == 1 and "settled without you" not in brief  # it is his
 
 
 def test_a_claim_at_fault_names_what_rests_on_the_claim_it_shares_a_fact_with(tmp_path):
@@ -185,25 +186,44 @@ def test_a_finding_of_the_lint_names_the_item_it_stands_in(tmp_path, plant, item
     assert named(w) == [item] and "## Rule " in brief
 
 
-@pytest.mark.parametrize("told", [True, False])
-def test_a_guideline_no_longer_in_force_names_the_items_written_on_it(tmp_path, told):
-    """The item whose sub-topic cites it, and one that rests on a claim of it."""
+@pytest.mark.parametrize("cited", [False, True])
+def test_a_guideline_no_longer_in_force_names_the_items_written_on_it(tmp_path, cited):
+    """The case's sub-topic cites it. Q2 rests on a claim of it, and Q1 on the other source of that fact."""
+    w = written(tmp_path)
+    tag = w.read_json("next", "plan.json")["tag_checks"]["items"][0]
+    if cited:
+        source = {"title": tag, "body": "Widget society", "year": 2025}
+        add_claims(w, claim("qc3", statement="Oil comes first.", source=source, fact="oil"))
+        add_claims(w, claim("qc4", statement="Oil comes first.", fact="oil"))
+        edit(w, "sealed_questions.md", KEY, KEY + " Oil it first [qc4].")
+        put(w, "Q2 distractors", "Widgets hum [qc1]. Oil comes first [qc3].")
+    moved_on(w, tag)
+    brief = brief_of(sent_back(w))
+    assert "%s: superseded by %s NEW" % (tag, tag) in brief and "# Rule 2." in brief
+    assert named(w) == (["Q1", "Q2", "case"] if cited else ["case"])
+
+
+def test_a_guideline_whose_item_cannot_be_told_names_them_all(tmp_path):
+    """The case is written on another topic than the plan's; that question 2 cites a claim of it says too little."""
     w = written(tmp_path)
     tag = w.read_json("next", "plan.json")["tag_checks"]["items"][0]
     source = {"title": tag, "body": "Widget society", "year": 2025}
     add_claims(w, claim("qc3", statement="Oil comes first.", source=source))
     put(w, "Q2 distractors", "Widgets hum [qc1]. Oil comes first [qc3].")
-    if not told:  # written on another topic than the plan's: nobody can say which item is meant
-        edit(w, "sealed_case.md", "type: case\ntopic: CARD-01\n", "type: case\ntopic: CARD-02\n")
-        q1 = "type: focused\ntopic: CARD-01\n"
-        edit(w, "sealed_questions.md", q1, q1 + "subtopic: CARD-01a\n")
+    edit(w, "sealed_case.md", "type: case\ntopic: CARD-01\n", "type: case\ntopic: CARD-02\n")
+    q1 = "type: focused\ntopic: CARD-01\n"
+    edit(w, "sealed_questions.md", q1, q1 + "subtopic: CARD-01a\n")
+    moved_on(w, tag)
+    sent_back(w)
+    assert named(w) == ["Q1", "Q2", "case"]
+
+
+def moved_on(w, tag):
+    """The tag checker finds that the guideline `tag` has a successor."""
     name = next(n for n in os.listdir(w.p("next")) if n.startswith("tag_results_"))
     rest = [x for x in read(w.p("next"), name).splitlines() if "Tag: %s |" % tag not in x]
     moved = lines([tag], "superseded", tag + " NEW")
     write(w.p("next"), name, "\n".join(rest) + "\n" + moved)
-    brief = brief_of(sent_back(w))
-    assert "%s: superseded by %s NEW" % (tag, tag) in brief and "# Rule 2." in brief
-    assert named(w) == (["Q2", "case"] if told else ["Q1", "Q2", "case"])
 
 
 def test_a_claim_id_the_learner_would_see_names_the_question_it_is_in(tmp_path):
@@ -211,6 +231,26 @@ def test_a_claim_id_the_learner_would_see_names_the_question_it_is_in(tmp_path):
     in_question(w, 2, "See qc1.")
     sent_back(w)
     assert named(w) == ["Q2"]
+
+
+@pytest.mark.parametrize("block", ["Q2 hood", "hood", "case hood"])
+def test_a_fault_of_the_note_under_the_hood_names_the_item_it_serves(tmp_path, block):
+    """The note on question 2 stands in the case's kit, and its checker may name it by its kind alone."""
+    w = written(tmp_path)
+    note = "**Under the hood: oil**\n\nOil clings [cc1].\n\n**How this changes what you do:** Oil it [cc1]."
+    text, n = re.subn(
+        r"<!-- block: case hood -->\n.*?\n<!-- /block -->",
+        "<!-- block: Q2 hood -->\n%s\n<!-- /block -->" % note,
+        read(w.p("next"), CASE),
+        flags=re.S,
+    )
+    assert n == 1
+    write(w.p("next"), CASE, text)
+    sent_back(w, finding("overstated", block, "Oil clings [cc1].", item="case"))
+    assert named(w) == ["Q2"]
+    edit(w, CASE, "Oil clings [cc1].", "Oil may cling [cc1].")
+    turn(w)
+    assert to_check(w, "case") == ["Q2"] and to_check(w) == []
 
 
 def test_a_fault_nobody_can_place_names_every_item_of_its_part(tmp_path):
@@ -363,7 +403,7 @@ def test_an_item_that_did_not_come_back_is_as_it_was_after_the_revision(tmp_path
         assert blank.sub("\n", files[n].replace(added, "")) == blank.sub("\n", before[n])
     assert added in files["sealed_questions.md"]  # what was his to mend stands
     (said,) = [x for x in o["next"]["result"]["warnings"] if "put back" in x]
-    assert said.startswith("1 item(s) or claim(s)") and "Q2" not in said
+    assert said.startswith("1 item(s), claim(s)") and "Q2" not in said
 
 
 def test_a_card_moved_to_the_item_that_came_back_is_the_others_again(tmp_path):
@@ -417,7 +457,7 @@ def test_a_claim_that_a_sound_item_rests_on_too_is_not_changed_for_the_faulty_on
     assert rows == [claim("qc1"), claim("qc2"), new]  # his new claim stays, and is what is read
     assert listed(w) == ["qc3"] and to_check(w) == ["Q1"]
     o = finished(w)
-    assert "1 item(s) or claim(s) that did not come back" in " ".join(
+    assert "1 item(s), claim(s) or file(s) were changed" in " ".join(
         o["next"]["result"]["warnings"]
     )
 
@@ -430,6 +470,190 @@ def test_a_shared_claim_taken_out_of_the_file_comes_back(tmp_path):
     turn(w)
     rows = cme.checks_lines(w.p("next", "claims_questions.jsonl"))
     assert sorted(c["id"] for c in rows) == ["qc1", "qc2"] and listed(w) == []
+
+
+def test_a_claim_that_shares_its_fact_with_a_sound_items_is_not_changed_either(tmp_path):
+    """Q2 cites one of two sources of a fact, Q1 the other. Q2 rests on both, so the other stays too."""
+    two = [claim(c, statement="Oil comes first.", fact="oil") for c in ("qc3", "qc4")]
+    w = written(tmp_path, *two)
+    put(w, "Q2 distractors", "Widgets hum [qc1]. Oil comes first [qc3].")
+    edit(w, "sealed_questions.md", KEY, KEY + " Oil it first [qc4].")
+    brief = brief_of(sent_back(w, second("Q1")))
+    assert named(w) == ["Q1"] and "qc1, qc3, qc4. Leave their lines" in brief
+    mine = claim("qc4", statement="Oil comes last.", fact="oil")
+    rows = [claim("qc1"), claim("qc2"), two[0]]
+    write(w.p("next"), "claims_questions.jsonl", jsonl(rows + [mine]))
+    key(w, "Q1", "Oil will do too.")
+    turn(w)
+    assert cme.checks_lines(w.p("next", "claims_questions.jsonl")) == rows + [two[1]]
+    assert listed(w) == [] and to_check(w) == ["Q1"]
+
+
+# ---- a wrong claim that only teaching or a card cites is settled without the author, and he may correct it
+
+WRONG = "Oil comes first."
+RIGHT = "Oil comes last."
+
+
+def settled(tmp_path, *others):
+    """Q1 is to be mended for a second answer. It taught what qc3 says, which its page gives otherwise, and the
+    engine took that out; `others`: what else of the round cites qc3, each put there by a function."""
+    w = written(tmp_path, claim("qc3", statement=WRONG))
+    put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil comes first [qc3].")
+    for other in others:
+        other(w)
+    brief = brief_of(sent_back(w, second("Q1"), qc3="changed"))
+    assert named(w) == ["Q1"]
+    return w, brief
+
+
+def corrected(w):
+    """The author corrects qc3 from its page, teaches it again, and keys Q1 on it."""
+    rows = [claim("qc1"), claim("qc2"), claim("qc3", statement=RIGHT)]
+    write(w.p("next"), "claims_questions.jsonl", jsonl(rows))
+    put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil comes last [qc3].")
+    edit(w, "sealed_questions.md", KEY, KEY + " Oil it last [qc3].")
+
+
+CITES_IT_TOO = {
+    "nobody": (),
+    "another item's card": (lambda w: add_card(w, "Q2", "two", claims="qc3"),),
+    "a limit left in another item": (
+        lambda w: put(w, "Q2 teach", "Widgets hum [qc1]. Never oil first in frost [qc3]."),
+    ),
+    "the case's table": (
+        lambda w: put(w, "case differential", "Widgets hum [cc1]. Never oil first in frost [qc3]."),
+    ),
+}
+
+
+@pytest.mark.parametrize("who", CITES_IT_TOO)
+def test_a_wrong_claim_the_author_corrects_is_read_again_and_not_put_back(tmp_path, who):
+    w, brief = settled(tmp_path, *CITES_IT_TOO[who])
+    assert "Claim qc3: its page gives it otherwise" in brief and WRONG in brief
+    assert "widgets are tuned once a month" in brief  # what its page says, to correct it by
+    assert "open its page again and correct" in " ".join(brief.split())
+    shared = re.search(r"^(.*)\. Leave their lines", brief, re.M)
+    assert shared and "qc3" not in shared.group(1)
+    corrected(w)
+    turn(w)
+    assert listed(w) == ["qc3"]  # his line stands, and is what is read
+    (row,) = cme.checks_lines(w.p("next", "claims_to_check_questions.jsonl"))
+    assert row["statement"] == RIGHT
+    # whoever rests on it is checked against what it now says, its words the same
+    questions = ["Q1", "Q2"] if "another" in who else ["Q1"]
+    assert to_check(w) == questions
+    assert to_check(w, "case") == (["case"] if "case" in who else [])
+    o = finished(w)
+    files = unpacked(w)["files"]
+    assert "Oil comes last [qc3]." in block_text(files[QUESTIONS], "Q1.1 teach")
+    assert o["next"]["result"]["checks"]["keys_not_signed"] == 0
+    assert not [x for x in o["next"]["result"].get("warnings") or [] if "put back" in x]
+
+
+def test_a_wrong_claim_left_as_it_is_stays_settled(tmp_path):
+    w, _ = settled(tmp_path)
+    key(w, "Q1", "Oil will do too.")
+    turn(w)
+    assert listed(w) == [] and to_check(w) == ["Q1"]
+    finished(w)
+    assert block_text(unpacked(w)["files"][QUESTIONS], "Q1.1 teach") == "Widgets hum [qc1]."
+
+
+def test_a_wrong_claim_of_an_item_that_did_not_come_back_is_not_named_to_the_author(tmp_path):
+    w = written(tmp_path, claim("qc3", statement=WRONG))
+    put(w, "Q2 teach", "Widgets hum [qc1]. Oil comes first [qc3].")
+    brief = brief_of(sent_back(w, second("Q1"), qc3="changed"))
+    assert named(w) == ["Q1"] and "qc3" not in brief.split("<!-- author_revise.md -->")[0]
+
+
+def test_a_line_of_the_authors_under_an_id_of_the_bank_is_still_taken_out(tmp_path):
+    """A bank claim found wrong is no line of his to correct: another claim under its id is none of the bank's."""
+    w = written(tmp_path)
+    held = dict(claim("b1", statement=WRONG), standing="corroborated", reread=True)
+    held["uses"] = held["if_confirmed"] = {"key": True, "teach": True, "card": True, "why": []}
+    plan = w.read_json("next", "claims_plan.json")
+    plan.setdefault("items", []).append({"item": 2, "slot": "mcq", "claims": [held]})
+    write(w.p("next"), "claims_plan.json", json.dumps(plan))
+    allow(w, "claims_plan.json")
+    put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil comes first [b1].")
+    put(w, "Q2 teach", "Widgets hum [qc1]. Never oil first in frost [b1].")
+    brief = brief_of(sent_back(w, second("Q1"), b1="changed"))
+    assert "Claim b1: its page gives it otherwise" in brief
+    mine = claim("b1", statement=RIGHT)
+    write(w.p("next"), "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), mine]))
+    key(w, "Q1", "Oil will do too.")
+    turn(w)
+    rows = cme.checks_lines(w.p("next", "claims_questions.jsonl"))
+    assert rows == [claim("qc1"), claim("qc2")]
+
+
+def allow(w, name):
+    """The engine's note of the file that a test wrote itself is taken off."""
+    info = w.read_json("work.json")
+    info.get(cme.ENGINE_FILES, {}).pop(name, None)
+    w.write("work.json", json.dumps(info))
+
+
+# ---- what is nobody's stays too
+
+
+NOBODYS = {
+    "a reading pointer": ("The handbook, section 9.", "The leaflet, page 1."),
+    "the podcasts": ("Sources | trusted: none", "Sources | trusted: A Show"),
+}
+
+
+@pytest.mark.parametrize("what", NOBODYS)
+@pytest.mark.parametrize("stopped", [False, True])
+def test_a_line_that_is_no_items_is_as_it_was(tmp_path, what, stopped):
+    """No item check reads it, so the author's change to it would reach the learner unread; also after the lint."""
+    w = written(tmp_path)
+    edit(w, QUESTIONS, "## Listening", "## Reading\nThe handbook, section 9.\n\n## Listening")
+    sent_back(w, second("Q1"))
+    key(w, "Q1", "Oil will do too.")
+    if stopped:
+        put(w, "Q1 model", "Tune it 3 times a day.")
+        turn(w)
+        checker(w)
+        assert "Parts: headers" in turn(w)["next"]["helpers"][0]["brief"]
+        put(w, "Q1 model", "Tune it 3 times a day [qc1].")
+    edit(w, QUESTIONS, *NOBODYS[what])
+    turn(w)
+    old, new = NOBODYS[what]
+    kit = read(w.p("next"), QUESTIONS)
+    assert kit.count(old) == 1 and new not in kit and to_check(w) == ["Q1"]
+    said = finished(w)["next"]["result"]["warnings"]
+    assert any("put back" in x for x in said)
+
+
+def test_a_section_taken_out_comes_back_and_a_line_added_to_one_goes(tmp_path):
+    w = written(tmp_path)
+    edit(w, QUESTIONS, "## Listening", "## Reading\nThe handbook, section 9.\n\n## Listening")
+    sent_back(w, second("Q1"))
+    drop(w, QUESTIONS, r"## Reading\nThe handbook, section 9\.\n\n")
+    edit(w, "sealed_questions.md", "<!-- /present -->", "<!-- /present -->\nA word more.")
+    turn(w)
+    kit = read(w.p("next"), QUESTIONS)
+    assert kit.index("## Reading\nThe handbook, section 9.") < kit.index("## Listening")
+    assert "A word more." not in read(w.p("next"), "sealed_questions.md")
+
+
+def test_the_first_card_and_the_first_figure_of_an_item_bring_their_headings(tmp_path):
+    """A heading says nothing, and `none:` only that there was no figure: the author's stand."""
+    w = written(tmp_path)
+    sent_back(w, second("Q1"))
+    add_card(w, "Q1", "one")
+    text, n = re.subn(
+        r"## Figures\nnone: [^\n]*\n",
+        "## Figures\nQ1 decisive | must show: a loose widget\n",
+        read(w.p("next"), QUESTIONS),
+    )
+    assert n == 1
+    write(w.p("next"), QUESTIONS, text)
+    o = turn(w)
+    assert read(w.p("next"), QUESTIONS) == text and to_check(w) == ["Q1"]
+    assert roles(o["next"]) == [("checker", True, None)]
 
 
 # ---- the re-check covers what changed, as the files have it
@@ -605,6 +829,23 @@ def test_what_changed_between_its_check_and_the_send_back_is_checked_again(tmp_p
     assert "seldom" in read(w.p("next"), QUESTIONS)
 
 
+def test_an_item_changed_while_the_solver_was_still_at_work_is_checked_again(tmp_path):
+    """The item check is whole and the blind solve is not, so the checker is started again for that alone: what the
+    item check read is what it was given before, not what stands now."""
+    w = written(tmp_path)
+    turn(w)
+    checker(w, {}, [second("Q1")])
+    solved = read(w.p("next"), "solver_questions.jsonl")
+    write(w.p("next"), "solver_questions.jsonl", "")
+    put(w, "Q2 distractors", "Widgets seldom hum [qc1].")
+    (helper,) = turn(w)["next"]["helpers"]
+    assert "solve " in helper["brief"] and "item (" not in helper["brief"]
+    write(w.p("next"), "solver_questions.jsonl", solved)
+    assert turn(w)["phase"] == "prepare_revising" and named(w) == ["Q1"]
+    turn(w)
+    assert to_check(w) == ["Q2"]
+
+
 def test_a_claim_changed_while_the_lint_was_answered_is_read_again(tmp_path):
     w = written(tmp_path, claim("qc3", statement="Oil comes first."))
     edit(w, "sealed_questions.md", KEY, KEY + " Oil it first [qc3].")
@@ -673,7 +914,8 @@ def test_an_item_owns_what_names_it_wherever_it_stands():
         "## Q1\nnotes\n<!-- block: Q1 model -->\nA.\n<!-- /block -->\n\n## Q2\n"
         "<!-- block: Q2 model -->\nB.\n<!-- /block -->\nmore of 2\n## Cards\n\n"
         "<!-- card: Q1 -->\nfact: a/b/c\n<!-- /card -->\n<!-- card: rewrite -->\nfact: a/b/d\n"
-        "<!-- /card -->\n## Figures\nQ2 decisive | must show: x\n- none found\n"
+        "<!-- /card -->\n<!-- suggestion: declined -->\nfact: a/b/e\nreason: no\n<!-- /suggestion -->\n"
+        "## Figures\nQ2 decisive | must show: x\n- none found\n"
         "## Listening\nSources | trusted: none\nQ1 | points: p\nQ2 | points: q\n"
     )
     pieces = cme.file_pieces("kit_questions.md", kit)
@@ -682,7 +924,10 @@ def test_an_item_owns_what_names_it_wherever_it_stands():
     for text in ("B.", "more of 2", "Q2 decisive", "none found", "Q2 | points"):
         assert text in mine
     assert "Q1" not in mine and "Sources" not in mine and "## Cards" not in mine
-    assert [n for owner, n, _ in pieces if owner == "REWRITE"] == ["card a/b/d"]
+    assert [n for owner, n, _ in pieces if owner == "REWRITE"] == [
+        "card a/b/d",
+        "suggestion declined",
+    ]
     nobody = "".join(t for owner, _, t in pieces if owner is None)
     assert "Sources" in nobody and "fact" not in nobody
     # the note under the hood sits in the case's kit, and is the question's it serves

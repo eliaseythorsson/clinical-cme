@@ -10,9 +10,12 @@ from .cards import REWRITE_ITEM
 from .claims_checks import (
     CHECKS_NEW,
     checks_cited,
+    checks_mended,
+    checks_new_claims,
     checks_part,
     checks_text,
     claim_rows_held,
+    finding_text,
 )
 from .clock import SENT_BACK_KINDS
 from .guidelines import point_tags
@@ -39,9 +42,10 @@ from .work import SEALED_FILES
 # A round goes back once (mending.py says for what). This names the items that are to be mended, with what was
 # found in each, and writes two files into next/, which no command prints and only the author reads:
 #
-#   SENT_BACK_TEXT  for the author: each item that came back, its faults, and the claims he may not touch,
-#                   since an item that is not named rests on them too. scripts/turn_briefs.py puts it into his
-#                   brief, with the rules that its kinds of fault call for
+#   SENT_BACK_TEXT  for the author: each item that came back, its faults, the claims he may not touch, since
+#                   an item that is not named rests on them too, and those found wrong that were settled
+#                   without him, which he may correct. scripts/turn_briefs.py puts it into his brief, with
+#                   the rules that its kinds of fault call for
 #   SENT_BACK       for the engine: those items, the kinds, and the round as it stood (round_items.hold)
 #
 # **Every item a fault touches is named.** A claim at fault names each item that rests on it, or on the claim
@@ -107,6 +111,14 @@ class Round:
         """The blocks and cards that cite a claim, in both parts."""
         return [b for s in self.parts for b in checks_cited(self.folder, s).get(cid) or []]
 
+    def mended_on(self, cid):
+        """The blocks where a sentence on a claim was narrowed or taken out (claims_checks.checks_mended)."""
+        mended = [e for s in self.parts for e in checks_mended(self.folder, s).values()]
+        return [e["cut"][2] for e in mended if mentions(e.get("was") or "", (cid,))]
+
+    def alike_all(self, ids):
+        return set(ids).union(*[self.alike(cid) for cid in ids])
+
     def stems_with(self, sealed, rx):
         return [
             kid
@@ -159,24 +171,22 @@ def lint_faults(rnd, review, kinds):
 
 def tag_faults(rnd, plan, tags):
     """The guideline tags of the items that are no longer in force, as faults: {tag: result} (None for one
-    named twice). The items: those written on a sub-topic whose points cite it, and those on a claim of it;
+    named twice). The items: those written on a sub-topic whose points cite it, and those on a claim of it, or on
+    the claim that shares its fact;
     where the plan's item cannot be told among those written, all."""
     headers = {}
     for name in SEALED_FILES:
         headers.update(parse_key_headers(rnd.files.get(name) or "", name)[0])
     out = []
     for tag, result in tags.items():
-        of = rnd.resting_on(
-            [
-                cid
-                for cid, rows in rnd.claims.items()
-                if any(
-                    tag == (c.get("source") or {}).get("title")
-                    for c in rows
-                    if isinstance(c.get("source"), dict)
-                )
-            ]
-        )
+        theirs = [
+            cid
+            for cid, rows in rnd.claims.items()
+            if any(
+                tag == c["source"].get("title") for c in rows if isinstance(c.get("source"), dict)
+            )
+        ]
+        of = rnd.resting_on(rnd.alike_all(theirs))
         for it in plan.get("items") or []:
             points = (it.get("subtopic") or {}).get("points") or []
             if tag not in [t for p in points for t in point_tags(p)]:
@@ -215,10 +225,12 @@ def _fault_line(rnd, f):
         said = ['"%s"' % _quoted(c.get("statement")) for c in rnd.claims.get(cid) or []]
         page = "The page, as the checker read it: " if kind in CLAIM_FAULTS else ""
         where = ", ".join(dict.fromkeys(rnd.cited_in(cid)))
+        mended = ", ".join(dict.fromkeys(rnd.mended_on(cid)))
         parts = ["- **Claim %s: %s** (`%s`)." % (cid, CLAIM_TITLES[kind], kind)]
         parts += [_closed("It says: " + " and: ".join(said))] if said else []
         parts += [_closed(page + note)] if note else []
-        return " ".join(parts + (["Cited in: %s." % where] if where else []))
+        parts += ["Cited in: %s." % where] if where else []
+        return " ".join(parts + (["Narrowed or taken out in: %s." % mended] if mended else []))
     known = ITEM_FINDINGS.get(kind) or ENGINE_FINDINGS.get(kind)
     title = f.get("title") or (known[1] if known else "a guideline that is no longer in force")
     return "- **%s** (`%s`)%s%s%s" % (
@@ -234,9 +246,10 @@ def _items_named(items):
     return ", ".join("the cards written again" if x == REWRITE_ITEM else x for x in items)
 
 
-def came_back_text(named, groups, shared):
+def came_back_text(named, groups, shared, wrong=()):
     """SENT_BACK_TEXT: `named`, the items to mend; `groups`, {the items a fault touches: [its line]};
-    `shared`, the claims among theirs that an item not named rests on too."""
+    `shared`, the claims among theirs that an item not named rests on too; `wrong`, the lines on those that
+    were found wrong and settled without the author."""
     out = [
         "# What came back",
         "",
@@ -254,16 +267,28 @@ def came_back_text(named, groups, shared):
             % ", ".join(shared),
             "",
         ]
+    if wrong:
+        out += [
+            "## Claims found wrong, and settled without you",
+            "",
+            "Only teaching or a card said this, and it is mended. Leave it so; or correct the claim from its page, "
+            "in its own line, and then say it in an item above. A claim of the bank's has no line of yours: what "
+            "you need is a new one.",
+            "",
+            *wrong,
+            "",
+        ]
     return "\n".join(out)
 
 
-def write_sent_back(folder, plan, faults, review, kinds, tags):
-    """Write both files for a round that goes back for `faults` (claims_checks), `review` (the lint's, lint_faults)
-    and `tags` (tag_faults). Returns the items named; with no fault known nothing is written, so the author
-    has the whole brief and nothing is put back: what he changes is checked again all the same."""
+def write_sent_back(folder, plan, checks, review, kinds, tags):
+    """Write both files for a round that goes back for the `faults` of `checks` (claims_checks.checks_compose),
+    `review` (the lint's, lint_faults) and `tags` (tag_faults). Returns the items named; with no fault known
+    nothing is written, so the author has the whole brief and nothing is put back: what he changes is checked
+    again all the same."""
     clear_sent_back(folder)
     rnd = Round(folder)
-    faults = list(faults) + lint_faults(rnd, review, kinds) + tag_faults(rnd, plan, tags)
+    faults = checks["faults"] + lint_faults(rnd, review, kinds) + tag_faults(rnd, plan, tags)
     if not faults:
         return []
     groups, touched = {}, set()
@@ -281,14 +306,24 @@ def write_sent_back(folder, plan, faults, review, kinds, tags):
             for x in rnd.parts.values()
             for cid in item_claims(x.get(kid) or [], rnd.claims)
         ]
-        return set(ids).union(*[rnd.alike(cid) for cid in ids])
+        return rnd.alike_all(ids)
 
-    kept = claims_of(rest)
-    own = {c for text in rnd.claim_files.values() for c in mentions(text, rnd.claims)}
+    # a claim found wrong is no sound item's support, and its line, where it is his, is his to correct
+    own = {c["id"] for s in SEALED_FILES for c in checks_new_claims(folder, s)}
+    kept = claims_of(rest) - (set(checks["wrong"]) & own)
+    back, settled = {f.get("claim") for f in faults}, []
+    for cid, v in checks["wrong"].items():
+        where = set(rnd.resting_on([cid]))
+        for block in rnd.mended_on(cid):
+            where.update(finding_items({"block": block}, rnd.parts.values()))
+        if cid not in back and where & touched:
+            note = finding_text(v, "says")
+            settled.append({"kind": "claim_" + v["verdict"], "claim": cid, "note": note})
+    shared, lines = sorted(kept & claims_of(named) & own), [_fault_line(rnd, f) for f in settled]
     with open(os.path.join(folder, SENT_BACK_TEXT), "w", encoding="utf-8") as fh:
-        fh.write(came_back_text(named, groups, sorted(kept & claims_of(named) & own)))
+        fh.write(came_back_text(named, groups, shared, lines))
     counts = dict.fromkeys(SENT_BACK_KINDS, 0)
-    for f in faults:
+    for f in faults + settled:  # how a claim is corrected goes with both
         counts[f["kind"]] = counts.get(f["kind"], 0) + 1
     blocks = [str(f.get("block") or "") for f in faults]
     blocks += [b for f in faults if f.get("claim") for b in rnd.cited_in(f["claim"])]

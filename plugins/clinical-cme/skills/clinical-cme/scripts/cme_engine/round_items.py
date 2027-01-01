@@ -8,9 +8,10 @@ import json
 import os
 import re
 
-from .cards import CARD_OPEN_RE, CARD_RE
+from .cards import CARD_OPEN_RE, CARD_RE, REWRITE_ITEM, SUGGESTION_RE
 from .keys import KEY_ID_RE, RUBRIC_RE
 from .lint import (
+    BLOCK_HOOD,
     BLOCK_OPEN_RE,
     BLOCK_RE,
     FIGURE_SLOT_RE,
@@ -42,8 +43,10 @@ from .work import KIT_FOR, SEALED_FILES
 #   a kit                each block, card, listening line and figure line by the id it names, wherever it
 #                        stands; what else stands under a question's heading is that question's, and in the
 #                        case's kit the case's. Headings, `Sources |` and the questions' reading pointers
-#                        are nobody's. A card that rewrites one the learner has names no item: it is one
-#                        by itself (cards.REWRITE_ITEM)
+#                        are nobody's. The cards that rewrite one the learner has, and his suggestions
+#                        declined, name no item: they are one by themselves (cards.REWRITE_ITEM)
+#
+# What is nobody's goes into no item check, so no revision changes it (`hold`).
 #
 # A doubt makes no guess: a file that cannot be cut so (a question's number that no key has, a marker not
 # closed, a line that is nobody's and cites a claim) is not cut at all. Each item of that part then owns all
@@ -83,7 +86,7 @@ def _cut(text, cuts):
 
 def _named_apart(pieces):
     """The pieces with each name given once: a second one of a name is `<name>#2`. A block and a card have
-    names of their own; any other piece is named with its owner."""
+    names of their own, and what is nobody's that of its section; any other piece is named with its owner."""
     seen, out = {}, []
     for owner, name, text in pieces:
         name = name if " " in name or not owner else "%s %s" % (name, owner)
@@ -151,14 +154,17 @@ def _kit_pieces(name, text):
                 "card %s" % (fact.group(1).strip() if fact else ""),
             )
         )
+    for m in SUGGESTION_RE.finditer(text):
+        spans.append((m.start(), m.end(), REWRITE_ITEM, "suggestion declined"))
     heads, turns = list(HEADING_RE.finditer(text)), []  # where another section begins: whose
     for i, m in enumerate(heads):
         said, q = m.group(1).strip("*_` \t").lower(), KIT_QUESTION_HEADING_RE.match(text, m.start())
         end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
+        section = next((x for x in _SECTIONS if said.startswith(x)), None)
         if q and default is None:
-            turns.append((m.start(), key_id(q.group(1))))
-        elif said.startswith(_SECTIONS):
-            turns.append((m.start(), default))
+            turns.append((m.start(), key_id(q.group(1)), "text"))
+        elif section:
+            turns.append((m.start(), default, "text" if default else section))
         for title, rx, on in (
             (KIT_LISTENING, LISTEN_TOPIC_RE, False),
             (KIT_FIGURES, FIGURE_SLOT_RE, True),
@@ -171,12 +177,15 @@ def _kit_pieces(name, text):
     spans.sort()
     if any(a[1] > b[0] for a, b in zip(spans, spans[1:])):
         return None  # one inside another
-    pieces, at, owner = [], 0, default
+    pieces, at, owner, title = [], 0, default, "text"
     for a, b, whose, what in spans + [(len(text), len(text), None, None)]:
-        for start, next_owner in [t for t in turns if at <= t[0] < a] + [(a, None)]:
+        for start, next_owner, next_title in [t for t in turns if at <= t[0] < a] + [
+            (a, None, None)
+        ]:
             if start > at:
-                pieces.append((owner, "text", text[at:start]))
-            at, owner = start, next_owner if start < a else owner
+                pieces.append((owner, title, text[at:start]))
+            at = start
+            owner, title = (next_owner, next_title) if start < a else (owner, title)
         if what is not None:
             pieces.append((whose, what, text[a:b]))
             at = b
@@ -269,10 +278,17 @@ def holds_card(pieces, fact):
 
 def finding_items(row, parts):
     """The items a finding is about: of the block it names, or of its card, or else its `item`; [] when that
-    cannot be told. `parts`: part_items' dicts, the older ones last (a card may have left the kit since)."""
+    cannot be told. The note under the hood, of which a round has one, is found by its kind alone: it may serve a
+    question and stand in the case's kit. `parts`: part_items' dicts, the older ones last (a card may have
+    left the kit since)."""
     block, item = (
         x.strip() if isinstance(x, str) else "" for x in (row.get("block"), row.get("item"))
     )
+    if block.lower().split(" ")[-1] == BLOCK_HOOD:
+        for items in parts:
+            for kid, pieces in items.items():
+                if any(name.endswith(" " + BLOCK_HOOD) for _, name, _ in pieces):
+                    return [kid]
     if block.lower().startswith("card "):
         for items in parts:
             own = [kid for kid, pieces in items.items() if holds_card(pieces, block[5:])]
@@ -287,13 +303,20 @@ def finding_items(row, parts):
 #
 # `finish-prepare` writes SENT_BACK when it sends a round prepared claims first back (send_back.py): the items
 # it names, and the round as it then stood. `hold` compares the author's files with that and **puts back** what
-# he changed in an item that is not named, and the line of any claim that such an item rests on: that item was
-# checked as it stood, and nobody reads it again. What he needs in place of a shared claim is a new claim,
-# which the named item cites. A correction that changes what a sound item says is therefore not possible in
-# silence: either the claim itself was found at fault, and then every item on it is named, or it stays.
+# he changed in an item that is not named, and the line of any sound claim that such an item rests on: that item
+# was checked as it stood, and nobody reads it again. What he needs in place of a shared claim is a new claim,
+# which the named item cites.
 #
-# Once the lint stops the revised round (a key header, a kit), the author may have to change more, and the hold
-# is lifted: what then changes, in whatever item, is checked again (claims_checks.checks_recheck).
+# **A claim found wrong is never put back.** One that an answer or a dose rests on comes back itself, and every
+# item on it is named. One that only teaching or a card cites is settled without the author (mending.py) and
+# names no item; but he is told of it where an item of his rests on it, and may correct it. What he makes of it
+# is read again, and so is every item that names it, though its words are put back as they were.
+#
+# What is nobody's (a reading pointer, the podcasts) is put back always: no item check would read it. Its headings
+# and a `none:` line say nothing, and are the author's to add or leave.
+#
+# Once the lint stops the revised round (a key header, a kit), the author may have to change any item or claim, and
+# the hold on those is lifted: what then changes is checked again (claims_checks.checks_recheck).
 
 SENT_BACK = "send_back.json"  # in next/: the engine's
 SENT_BACK_TEXT = "send_back.md"  # in next/: the same for the author, in words
@@ -316,32 +339,46 @@ def clear_sent_back(folder):
             os.remove(os.path.join(folder, name))
 
 
+def _tells(text):
+    """What a piece that is nobody's says: its lines but for blank ones, headings and `none:`, in order."""
+    lines = [line.strip() for line in text.split("\n")]
+    return [x for x in lines if x and not HEADING_RE.match(x) and not x.lower().startswith("none:")]
+
+
 def _put_back(now, was, mine):
     """(the text, the owners touched): `now` (pieces) with every piece whose owner `mine` says is to stay as it
-    is in `was`: changed ones as they were, ones added taken out, ones taken out back where they stood."""
+    is in `was`: changed ones as they were, ones added taken out, ones taken out back where they stood. Of
+    what is nobody's only what it says counts (_tells)."""
+
+    def same(owner, a, b):
+        return _tells(a) == _tells(b) if owner is None else _compared(a) == _compared(b)
+
     old = {(owner, name): text for owner, name, text in was if mine(owner)}
     out, touched = [], []
     for owner, name, text in now:
         if mine(owner):
-            if (owner, name) not in old:
+            before = old.get((owner, name), "")
+            if (owner, name) not in old and owner is not None:
                 touched.append(owner)
                 continue
-            if _compared(old[owner, name]) != _compared(text):
+            if not same(owner, before, text):
                 touched.append(owner)
-                text = old[owner, name]
+                text = before or "".join(
+                    line + "\n" for line in text.split("\n") if HEADING_RE.match(line)
+                )
         out.append(((owner, name), text))
-    before = None
+    last = None
     for owner, name, text in was:
         there = [k for k, _ in out]
-        if mine(owner) and (owner, name) not in there:
+        if mine(owner) and (owner, name) not in there and (owner is not None or _tells(text)):
             touched.append(owner)
-            at = there.index(before) + 1 if before else 0
+            at = there.index(last) + 1 if last else 0
             if at and not out[at - 1][1].endswith("\n"):
                 out[at - 1] = (out[at - 1][0], out[at - 1][1] + "\n")
             out.insert(at, ((owner, name), text if text.endswith("\n") else text + "\n"))
             there.insert(at, (owner, name))
-        if owner and (owner, name) in there:
-            before = (owner, name)
+        if (owner, name) in there:
+            last = (owner, name)
     return "".join(text for _, text in out), touched
 
 
@@ -379,13 +416,16 @@ def _write(folder, name, text):
 
 def hold(folder):
     """Put back what the revision changed outside the items that came back (the comment above). Counts each
-    item and claim once in the record (`put_back`: names, the engine's alone). Returns how many so far."""
+    item, claim and file once in the record (`put_back`: names, the engine's alone). Returns how many so far."""
     doc = sent_back(folder)
     if not doc:
         return 0
-    if doc.get("lifted") is True:
-        return len(doc.get("put_back") or [])
+    free = doc.get("lifted") is True  # every item and claim is the author's
     named, touched = set(doc["items"]), []
+
+    def stays(owner):
+        return owner is None or not (free or owner in named)
+
     for sealed in SEALED_FILES:
         files = {
             n: doc["files"][n] for n in part_files(sealed) if isinstance(doc["files"].get(n), str)
@@ -398,15 +438,15 @@ def hold(folder):
                 continue
             a, b = file_pieces(name, now), file_pieces(name, was)
             if a is None or b is None:  # nothing can be told apart: all of it, or none
-                if own & named:
+                if free or own & named:
                     continue
                 text, got = was, sorted(own)
             else:
-                text, got = _put_back(a, b, lambda owner: owner is not None and owner not in named)
+                text, got = _put_back(a, b, stays)
             if got:
                 _write(folder, name, text)
-                touched += got
-    kept = [cid for cid in doc.get("claims") or [] if isinstance(cid, str)]
+                touched += [name if owner is None else owner for owner in got]
+    kept = [] if free else [cid for cid in doc.get("claims") or [] if isinstance(cid, str)]
     for name, was in (doc.get("claim_files") or {}).items() if kept else ():
         path = os.path.join(folder, os.path.basename(name))
         text, got = _claims_back(read_text(path) if os.path.isfile(path) else "", was, kept)
@@ -420,8 +460,8 @@ def hold(folder):
 
 
 def lift_hold(folder):
-    """The lint stopped the revised round, so its author may have to change any item: each that he changes is
-    checked again, and nothing is put back any more."""
+    """The lint stopped the revised round, so its author may have to change any item or claim: each that he
+    changes is checked again, and none is put back any more."""
     doc = sent_back(folder)
     if doc and doc.get("lifted") is not True:
         save_json(dict(doc, lifted=True), os.path.join(folder, SENT_BACK))
