@@ -616,6 +616,10 @@ COMMANDS = (
     (
         "`prepare --work W [--if-needed] [--allow-unreflected]`",
         "Plan the next round (as of tomorrow) from the current ledger, into `W/next/plan.json`. "
+        "With an Under the hood explanation in the round (rule 17) the plan's `concepts` holds `recent`, "
+        "what was explained less than four calendar months ago, counted from the day it was given, and "
+        "`hints`, open gaps and repeated errors; `W/next/concepts_past.jsonl` holds every one so far, from "
+        "`data/concepts.json` and the page file's library (#931). "
         'Prints counts only, or `"prepare": false` with the reason (setting off, reflection pending,'
         " or — with `--if-needed` — a usable round is already prepared in the store). `--allow-"
         "unreflected` plans although the last session has no reflection yet (the scheduled task "
@@ -1702,7 +1706,8 @@ WORK_FILES = (
         "`next/`",
         "`prepare` (`plan.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline "
         "tags to "
-        "check), the author and the checkers (the next round's files; `<part>` below: `concept` too, "
+        "check; `concepts_past.jsonl`, #931), the author and the checkers (the next round's files; "
+        "`<part>` below: `concept` too, "
         "rule 17; `tag_results_<n>.md`, "
         "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint "
         "found, "

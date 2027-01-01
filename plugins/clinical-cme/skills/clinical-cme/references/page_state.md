@@ -38,7 +38,7 @@ the card files (`deck.md`), and the ledger when the learner exports.
              {"session": "S0004", "date": "2026-11-20", "kind": "figures", "topic": "GI-06", "label": "…",
               "title": "the finding", "link": "https://…", "minutes": null, "source": "…", "look": "…"},
              {"session": "S0004", "date": "2026-11-20", "kind": "under_the_hood", "topic": "GI-06", "label": "…",
-              "title": "…", "text": "", "minutes": 4}],
+              "title": "…", "text": "", "minutes": 4, "concept": "…", "also": ["…"]}],
  "positions": [{"id": "P0001", "topic": "GI-06", "label": "…", "point": "…", "text": "the learner's words",
                 "set": "2026-11-20", "confirmed": "2026-11-20"}],
  "settings": {"session_length": 35, "per_week": 3, "region": "International", "units": {"labs": "SI", "gases": "mmHg"},
@@ -96,7 +96,8 @@ the card files (`deck.md`), and the ledger when the learner exports.
   the link, the minutes (none for a figure), and the `section` (reading), the `show` and `apple` (listening)
   or the `source` and `look` (figures). An explanation has no link, its `text` is empty and its `minutes`
   are its length at 200 words a minute: the page opens the session document for the text and its
-  sources (`session_log.md` §2), so that this file does not grow with them. The note of an older round has
+  sources (`session_log.md` §2), so that this file does not grow with them. `concept` and `also`, its names, are not shown: the next
+  preparation counts repeats by them (`data/concepts.json`). The note of an older round has
   its `text` here. Both are shown as safe Markdown. The page makes a link only of
   an http(s) address. The
   reasons stay in the session document. It is carried on from the page file like `sessions`

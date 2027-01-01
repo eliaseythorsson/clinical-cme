@@ -53,8 +53,8 @@ is planned from the ledger as `close` left it. Skip it for a store of files the 
 (`progress_review.md`, "After the review is saved"); `turn --prepare` then plans from the ledger
 the review wrote.
 
-On a page store, first read `data/guidelines.json` into `<work>/store/` (the guideline tags'
-check records, not read at the start of a round; a store without it → none yet). Then run
+On a page store, first read `data/guidelines.json` and `data/concepts.json` into `<work>/store/` (one the
+store lacks: none yet). Then run
 `python3 cme.py turn --work <work> --prepare` and act on its `next` as in a round, until `then`
 is `done`:
 

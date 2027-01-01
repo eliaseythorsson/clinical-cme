@@ -461,6 +461,9 @@ CONCEPT_PLACES = [  # one a sentence, four a paragraph
 ]
 
 
+CONCEPT_NAMES = "<!-- concept: escapement | also: deadbeat; tooth release -->"
+
+
 def concept_sentence(paragraph, n, cid="hc1"):
     """The n-th sentence of a paragraph of concept_text, both from 1, as it is written there."""
     return (
@@ -475,7 +478,8 @@ def concept_text(kid, cid="hc1", paragraphs=7, title="how an escapement keeps ti
     out = ["An escapement is what this round's item turns on, seen from the inside."]
     for p in range(1, paragraphs + 1):
         out.append(" ".join(concept_sentence(p, n, cid) for n in range(1, 5)))
-    return "<!-- block: %s concept -->\n**Under the hood: %s**\n\n%s\n<!-- /block -->\n" % (
+    return "%s\n<!-- block: %s concept -->\n**Under the hood: %s**\n\n%s\n<!-- /block -->\n" % (
+        CONCEPT_NAMES,
         kid,
         title,
         "\n\n".join(out),

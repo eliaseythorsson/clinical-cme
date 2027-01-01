@@ -51,13 +51,13 @@ One finding per fault and place, each with its `kind`:
 
 Say nothing of a sentence that is supported. A fact the author left out is no finding.
 
-<!--if hood-->**The part `concept`** is the round's Under the hood explanation: one block in `sealed_concept.md`, with
-no kit, log or solver. The learner reads it on his page, and **nobody checks it after you**:
+<!--if hood-->**The part `concept`**: the round's Under the hood explanation, one block in `sealed_concept.md`, with
+no kit or solver; **nobody checks it after you**:
 
 - a sentence that states how something works needs its claims, or is `unsupported`; so is one on a
   claim you found `unreachable`, with `narrowed`: the sentence on the claims that hold it, without that id;
-- `repeated_concept`: it explains what the round's basis question asks (`basis: yes` in a key header); it
-  goes back.<!--end-->
+- `repeated_concept`, which goes back: it explains what the round's basis question asks (`basis: yes` in a
+  key header), or one marked `recent` in `concepts_past.jsonl`, by any name.<!--end-->
 
 ## What to write
 

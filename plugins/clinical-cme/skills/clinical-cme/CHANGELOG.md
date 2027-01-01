@@ -75,6 +75,10 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   the round without one. It is sealed until the final feedback is saved, never in the chat, and if you stop before the
   item it belongs to, it stays sealed with it. A round with a basis question has one too. A round written at the
   session, without claims first or without helpers has none. The notes you have stay where they are.
+- **No explanation comes back within four calendar months, whatever it is called** (#931, ADR 0017). The author sees what
+  you have had and what you have missed, and prefers what is new. After four months a concept may return, written
+  afresh for the new case, with every source read again. What you have had is kept in a small file of its own in
+  your store, `data/concepts.json`, which starts from your Under the hood notes; only a preparation reads it.
 
 ## Page update 6.5.0
 

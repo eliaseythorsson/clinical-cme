@@ -44,7 +44,7 @@ with `cme.py answer`, `feedback_questions.md` and `feedback.md`. The
 tags, topics, score, format, drill), the reading pointers as the document's `reading` list,
 when the round had a Listening section the picks as its `listening` list, with figures on
 the figure links the feedback gave as its `figures` list, and the Under the hood explanation as its
-`under_the_hood` (`{"item", "topic", "title", "text", "sources"}`), which `save` adds when its item
+`under_the_hood` (`{"item", "topic", "title", "text", "sources", "concept", "also"}`), which `save` adds when its item
 was played (rule 17; an older round's note has no `sources`)
 (`round_forms.md` §2; the page shows all four under
 "Reading, listening & figures"). Each figure is listed with its item and rubric

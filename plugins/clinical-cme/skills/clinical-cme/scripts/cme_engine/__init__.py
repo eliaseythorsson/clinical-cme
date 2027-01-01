@@ -182,6 +182,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the three checks (issue #404)
 #   concept.py
 #     how it reaches the learner (#930)
+#     which concepts the learner has had (#931)
 #   claims_used.py
 #     what a round took from the whole bank (issue #803)
 #   claims_wanted.py

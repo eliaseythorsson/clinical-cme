@@ -67,6 +67,15 @@ laboratory measures an ion or how a breakpoint is set, and 150 words cannot hold
   What is still wrong then leaves the round without one (ADR 0051).
 - **So a round has none where nobody would have read it**: written at the session, without claims first, or without
   helpers.
+- **The author chooses, and the plan helps** (#931). It gives the learner's open gaps and repeated errors as hints, and
+  the concepts of the last four calendar months with their other names. None of those comes back, counted by
+  concept and not by title, from the day it was given: the engine refuses it by any name it has, and the
+  checker says when it is one of them under another. After that it may return, written afresh: the author never sees
+  the earlier text, and every bank claim it cites is read against its page again. Of two that fit equally, the one not
+  had before.
+- **What was given is in a store file of its own**, `data/concepts.json`, one row a round, read only when a round is
+  prepared. It starts from the notes in the page's library. The ledger holds its generation and nothing else, so
+  that a preparation that did not read it never writes over it.
 - **What stands**: two tracks, never mixed. It never becomes a card, for the reason given above. The notes kept so far
   stay in the Library, and a round prepared with one is played as it was written.
 
@@ -76,4 +85,6 @@ Considered:
   would be written at the preparation and typed again at the session.
 - **Showing the examiner a doubtful sentence**, as for teaching. He would correct a text he is not to see before the
   round is over, and the learner would get it from him and not from the page.
+- **The concepts in the ledger.** It is read at every step of a round, and would grow for thirty years.
+- **Refusing by meaning in the engine.** It compares names; what a concept is, the checker judges.
 - **Keeping it, unchecked, in a round no checker reads.** The learner could not tell it from the others.

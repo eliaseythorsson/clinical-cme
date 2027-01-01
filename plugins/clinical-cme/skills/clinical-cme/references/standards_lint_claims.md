@@ -1,7 +1,7 @@
 # The lint with `claims_first`
 
-Part of the lint (`standards_lint.md`), read only when the plan has `claims_first`: by that
-author and by the round checker's item check (`item_check.md`).
+<!--if apart-->Part of the lint (`standards_lint.md`), read only when the plan has `claims_first`: by that
+author and by the round checker's item check (`item_check.md`).<!--end-->
 
 **Claims first** (blocking, only with the plan's `claims_first` true: a round prepared ahead with
 the setting on, written to `author_claims.md`). A prepared block (every kind but `reveal`) whose

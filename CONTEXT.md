@@ -307,6 +307,10 @@ _Avoid_: library for the learner's guidelines (that is the **evidence library**)
 One text of 500 to 1,000 words in a round prepared ahead on how something behind its items works (how a laboratory measures an ion, how a breakpoint is set), whether or not it changes a decision (ADR 0017, rule 17). Checked with the round, sealed with the item it belongs to, and in the Library once the round is saved; never in the chat and never a card. Until #930 a round had an **Under the hood note** instead, at most 150 words in the final feedback; those kept still show.
 _Avoid_: deeper block, mechanism card, background, lesson
 
+**Concept** (of an explanation):
+What an Under the hood explanation explains, under its usual name and its other names; not the explanation's title. None comes back within four calendar months of the day it was last given (rule 17, `data/concepts.json`).
+_Avoid_: topic (a blueprint topic), title
+
 **Basis question**:
 An unannounced item in about one round in five asking the basis of a decision inside a clinical setting; replaces a focused question, never adds one (rule 14). A round whose author found none to fit **owes** one to the next round that can have one.
 _Avoid_: basic science question, extra question
