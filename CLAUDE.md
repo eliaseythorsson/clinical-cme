@@ -4,6 +4,22 @@ Source repo for the `clinical-cme` skill (currently version 8.16.0): blinded cli
 self-assessment rounds for physicians — MCQs, focused questions and a full case, with
 evidence-based feedback, reflection-informed spaced repetition and periodic reasoning review.
 
+## Two standing rules from Elías (2027-01-01)
+
+They apply in every session on any product in the family (clinical-cme, clinical-modules, his private
+claims bank and its library). He should never have to repeat them.
+
+1. **Whatever a session reads goes into his private claims bank.** When work here reads a guideline, trial,
+   review or product text, turn the facts worth keeping into claims in the bank, have someone other than
+   their writer (a helper agent) read them against the source, and then work from those claims. Spend the
+   extra tokens: every product gains from it.
+2. **What Elías reads and accepts in chat is signed.** Show him each claim in full, with its source, place
+   and link. When he accepts, sign them in the bank the same day; he does not have to open the signing page.
+   Only claims he was shown in full count, and only his own message in the chat.
+
+The details are in the bank's own `CLAUDE.md`.
+Claims, and the list of their sources, never go into this public repository, an issue or a pull request.
+
 ## Boundaries
 
 - **Guideline wording and PDFs live only on the owner's Mac and in the private `cme-library`
@@ -14,8 +30,10 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
 - Related repos: `clinical-cme-stable` (public: the version colleagues install),
   `cme-library` (private: the library's text, branch `index`) and the owner's private claims bank,
   whose name is written in no public file. `clinical-cme-claims`, the public bank before it, is
-  retired: nothing reads or writes it (#846). `clinical-modules`, `fallaskoli` and `phd_thesis` have
-  nothing to do with this project: never list, query or attach them.
+  retired: nothing reads or writes it (#846). `clinical-modules` (private: the
+  open textbook and its tutor) shares this project's topic list and claims: a session on either may read the
+  other when the work calls for it (owner, 2027-01-01). The scheduled tasks still never attach it.
+  `fallaskoli` and `phd_thesis` have nothing to do with this project: never list, query or attach them.
 - Changes reach `main` only by pull request. No release action (release tags, catalog
   submissions) from an agent session: releasing is the owner's. A session moves no
   tag: the library update keeps its way back on the branch `index-backup` in `cme-library`
