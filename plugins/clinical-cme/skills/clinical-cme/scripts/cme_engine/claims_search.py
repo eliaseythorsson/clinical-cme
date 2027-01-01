@@ -83,11 +83,13 @@ from .work import NEXT_DIR, PLAN_FILE, current_ledger, job, work_info
 # of what is done (SEARCH_ACTIONS: repletion stands for replacement and supplement), or a plain
 # word. Words are compared by their stems, in either spelling (subject_words). An abbreviation
 # that is also an everyday word (AS, ALL, IT) or a single letter (K) is a subject only when it is
-# written in capitals, and is never looked for in a claim's text, where it would find everything.
+# written in capitals, and is never looked for in a claim's text, where it would find everything; nor
+# is one whose stem is such a word (ORS is `or`).
 #
 # A claim holds a subject (`_held`): 4 by its own `subjects`; 3 by its statement or fact label, in
-# any of the subject's names; for a label under it (hypokalaemia for potassium) 3 and 2; and 1 more
-# when it is filed under it, by its source's title or its point's words in the blueprint, which
+# any of the subject's names; for a label under it (hypokalaemia for potassium) 3 and 2; 1 more when
+# it has both, the label and the words; and 1 more when it is filed under it, by its source's title
+# or its point's words in the blueprint, which
 # alone count 1. A label the subject falls under counts 1, and only beside another of the search's
 # subjects, held well. A word: 3 in the statement, 1 in the title or the point. A subject written
 # in several words (`transfusion threshold`, a synonym of transfusion) also counts each of them
@@ -100,7 +102,8 @@ from .work import NEXT_DIR, PLAN_FILE, current_ledger, job, work_info
 # In order: the sum of each part's strength times its rarity in the bank (a claim that holds two
 # parts comes before one that holds either), and once more the rarest part's when two of them
 # stand within SEARCH_NEAR words of each other (`replace potassium`, not `renal replacement` and
-# potassium elsewhere). A second claim of one document counts for three quarters of that, a third
+# potassium elsewhere), or when its labels name two of them: who labelled it read it as on both. A
+# second claim of one document counts for three quarters of that, a third
 # for three fifths (_picked), so hundreds of claims that say as much are given a document each. At a tie: the
 # sub-topic asked for (`--subtopic`, or the item's own), then the standing, the tier, the newer
 # source and the id. Whole numbers only: the database says which claims hold a phrase and never
@@ -133,6 +136,11 @@ SEARCH_ACTIONS = (
 )
 
 
+def _findable(words):
+    """Whether a subject's name (folded words) is looked for in a claim's text: the index keeps stems."""
+    return sayable(words) and (len(words) > 1 or fts_words(words[0])[0] not in SEARCH_STOP)
+
+
 def search_parts(text, index, whole=True):
     """The parts of one search: [{"name", "labels" (a subject's; none for a word), "phrases":
     {words: strength}, "tags": {label: strength}, "weak": {words}, "weak_tags": {label}, "echo":
@@ -150,7 +158,8 @@ def search_parts(text, index, whole=True):
             labels = index.named.get(run) or []
             if n == len(words) and not whole:
                 labels = []
-            if labels and (sayable(run) or (words[at][2] and not plain)):
+            said = tuple(w for w, _, _, _ in words[at : at + n])
+            if labels and (_findable(said) or (words[at][2] and not plain)):
                 break
             labels = []
         word, stem, _, raw = words[at]
@@ -203,13 +212,13 @@ def _subject_part(labels, index):
         for label in some:
             for name in subject_names(label, index.subjects):
                 words = folded_words(name)
-                if sayable(words):
+                if _findable(words):
                     phrases.setdefault(words, strength)
     tags.update({x: 3 for x in below})
     for label in above:
         for name in subject_names(label, index.subjects):
             words = folded_words(name)
-            if sayable(words) and words not in phrases:
+            if _findable(words) and words not in phrases:
                 weak[words] = 1
     return {
         "name": " / ".join(labels),
@@ -227,8 +236,8 @@ def _subject_part(labels, index):
 
 def _held(part, bank):
     """({claim: strength}, {claims held only by a broader subject}, {claims whose own words hold
-    it}) of one part of a search, over `bank` (BankIndex)."""
-    held, says = {}, set()
+    it}, {claims labelled with it}) of one part of a search, over `bank` (BankIndex)."""
+    held, says, tagged = {}, set(), set()
 
     def put(claims, strength):
         for n in claims:
@@ -236,25 +245,29 @@ def _held(part, bank):
                 held[n] = strength
 
     for strength in sorted(set(part["tags"].values())):
-        put(bank.tagged(x for x, s in part["tags"].items() if s == strength), strength)
+        some = bank.tagged(x for x, s in part["tags"].items() if s == strength)
+        tagged |= some
+        put(some, strength)
     for strength in sorted(set(part["phrases"].values())):
         some = bank.holding("says", [p for p, s in part["phrases"].items() if s == strength])
         says |= some
         put(some, strength)
     inner = [_held(p, bank) for p in part["inner"]]
     if inner:
-        every = set.intersection(*({n for n, s in got.items() if s > 1} for got, _, _ in inner))
+        every = set.intersection(*({n for n, s in got.items() if s > 1} for got, _, _, _ in inner))
         todo = sorted(n for n in every if held.get(n, 0) < 3)
         near = _near(part["inner"], todo[:SEARCH_LOOK], bank)
         says |= every
         put(todo, 2)
         put(near, 3)
+    for n in tagged & says:
+        held[n] += 1
     for n in bank.holding("place", part["phrases"]):  # filed under it, or its document's subject
         held[n] = held.get(n, 0) + 1
     weak = bank.holding("says", part["weak"]) | bank.tagged(part["weak_tags"])
     weak.difference_update(held)
     put(weak, 1)
-    return held, weak, says
+    return held, weak, says, tagged
 
 
 def _near(parts, claims, bank):
@@ -304,7 +317,7 @@ def search_claims(bank, parts, prefer=None):
     lacks)]) for one search (search_parts) over `bank` (BankIndex); `prefer`: a sub-topic."""
     held = [_held(p, bank) for p in parts]
     subjects = [i for i, p in enumerate(parts) if p["labels"]]
-    firm = [{n for n, s in strengths.items() if s > 1} for strengths, _, _ in held]
+    firm = [{n for n, s in strengths.items() if s > 1} for strengths, _, _, _ in held]
     hits = set()
     if subjects:
         for i, p in enumerate(parts):
@@ -312,11 +325,11 @@ def search_claims(bank, parts, prefer=None):
                 hits |= firm[i]
         beside = set().union(*(firm[i] for i in subjects))
         for i in subjects:
-            strengths, weak, _ = held[i]
+            strengths, weak, _, _ = held[i]
             hits.update(n for n in strengths if n not in weak or n in beside)
     else:
         counts = {}
-        for strengths, _, _ in held:
+        for strengths, _, _, _ in held:
             for n in strengths:
                 counts[n] = counts.get(n, 0) + 1
         hits = {n for n, k in counts.items() if 2 * k >= len(parts)}
@@ -325,7 +338,7 @@ def search_claims(bank, parts, prefer=None):
         most = max(rarity[i] for i in subjects)
         rarity = [r if p["labels"] else max(1, min(r, most - 1)) for p, r in zip(parts, rarity)]
     scores = dict.fromkeys(hits, 0)
-    for (strengths, _, _), r in zip(held, rarity):
+    for (strengths, _, _, _), r in zip(held, rarity):
         for n, s in strengths.items():
             if n in scores:
                 scores[n] += s * r
@@ -337,17 +350,22 @@ def search_claims(bank, parts, prefer=None):
                 scores[n] += r
     if len(parts) > 1:  # two parts near each other: only for those it could bring into the pool
         worth = max(rarity)
+        labelled = {n for n in scores if sum(n in tagged for _, _, _, tagged in held) > 1}
+        for n in labelled:
+            scores[n] += worth
         least = (sorted(scores.values(), reverse=True)[SEARCH_POOL - 1 :] or [0])[0] - worth
         both = [
             n
             for n in sorted(scores, key=lambda n: (-scores[n], n))
-            if scores[n] >= least and sum(n in says for _, _, says in held) > 1
+            if scores[n] >= least
+            and n not in labelled
+            and sum(n in says for _, _, says, _ in held) > 1
         ]
         for n in _near(parts, both[:SEARCH_LOOK], bank):
             scores[n] += worth
     prefer = bank.sub_names.index(prefer) if prefer in bank.sub_names else None
     return len(hits), [
-        (n, [p["name"] for p, (s, weak, _) in zip(parts, held) if n not in s or n in weak])
+        (n, [p["name"] for p, (s, weak, _, _) in zip(parts, held) if n not in s or n in weak])
         for n in _picked(scores, bank, prefer)
     ]
 

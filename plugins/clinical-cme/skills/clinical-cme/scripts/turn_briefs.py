@@ -22,6 +22,7 @@ A brief that cannot be written is no stop: the reader is sent to the references,
 Standard library, Python 3.8+.
 """
 
+import json
 import os
 import re
 
@@ -83,10 +84,11 @@ def parts_of(names, on):
     return ["\n".join(p) for p in parts]
 
 
-def compose(folder, stem, names, on, later=None):
+def compose(folder, stem, names, on, later=None, first=None):
     """Write the brief `<stem>.md` into `folder` and return its path, or None when it cannot be
     written. The same round gives the same text, so a call run again changes nothing. `later`: (the
-    path of a second brief, its references), named here so that they are not looked for elsewhere."""
+    path of a second brief, its references), named here so that they are not looked for elsewhere.
+    `first`: a text of the round's own, which stands before the references."""
     on = dict(on, apart=False)
     path = os.path.join(folder, stem + ".md")
     try:
@@ -103,6 +105,7 @@ def compose(folder, stem, names, on, later=None):
             )
         if rest:
             head += "It goes on in %s: read that too before you start.\n" % ", ".join(rest)
+        head += "\n" + first.strip() + "\n" if first else ""
         for to, text in zip([path] + rest, [head + "\n" + texts[0]] + texts[1:]):
             with open(to, "w", encoding="utf-8") as fh:
                 fh.write(text)
@@ -128,6 +131,7 @@ def author_on(folder, plan, mode, claims):
         "claims": claims,
         "write": mode in ("write", "fast"),
         "fix": mode in ("revise", "headers"),
+        "mend": False,  # mend_on
         "fast": fast,
         "kit": not fast,
         "mcq": bool(counts.get("mcqs")),
@@ -197,30 +201,115 @@ def author_mode(plan, parts):
     return "fast" if parts == "questions" and plan.get("item_order") != "case_first" else "write"
 
 
+def came_back(folder):
+    """What the engine wrote of a round it sent back (#926, cme_engine/send_back.py): ({kind of fault: how
+    often}, is a card at fault, the same in words for the author), or None: none, or not to be read."""
+    try:
+        with open(os.path.join(folder, "send_back.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+        with open(os.path.join(folder, "send_back.md"), encoding="utf-8") as fh:
+            text = fh.read()
+        kinds = {k: int(n) for k, n in doc["kinds"].items()}
+        kinds["hood"] = int("concept" in doc["items"])  # the explanation is among them (rule 17)
+        return (kinds, bool(doc["cards"]), text) if text.strip() else None
+    except (OSError, UnicodeDecodeError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
+# the conditions of an author's brief that are for writing an item anew
+WRITING = (
+    "write",
+    "kit",
+    "mcq",
+    "focused",
+    "case",
+    "listening",
+    "figures",
+    "one_figure",
+    "basis",
+    "hood",
+)
+WRITING += (
+    "subtopic",
+    "retest",
+    "point",
+    "positions",
+    "depth",
+    "drill",
+    "new",
+    "keys_only",
+    "rewrite",
+)
+
+
+def mend_on(on, kinds, cards):
+    """The conditions of the brief for mending what came back, from an author's (`author_on`): what is for
+    writing an item anew is off, and each kind of fault is a condition of its own, so that a rule comes with
+    the faults it bears on. A kind nobody counted is met, as ever."""
+    on = dict(on, mend=True, **dict.fromkeys(WRITING, False))
+    on.update((k, n > 0) for k, n in kinds.items() if k not in WRITING or k == "hood")
+    return dict(on, cards=cards or any(on.get(k, True) for k in ("known_fact", "judgement_card")))
+
+
+SOURCED = (
+    "claim_changed",
+    "claim_overstated",
+    "missing_fact",
+    "guideline_tag",
+)  # another source may be needed
+
+
+def mend_files(on):
+    """The references of that brief: how to mend, how a claim is read and written, the rules every text keeps and
+    those the faults call for. What it leaves out it names (author_revise.md)."""
+    chosen = (
+        ("author_revise.md", True),
+        ("author.md", True),
+        ("author_claims.md", True),
+        ("figure_form.md", True),
+        ("standards.md", True),
+        ("standards_region.md", any(on.get(k, True) for k in SOURCED)),
+        ("standards_kits_claims.md", True),
+        ("standards_concept.md", on["hood"]),
+        ("standards_cards.md", on["cards"]),
+        ("standards_cards_writing.md", on.get("known_fact", True)),
+        ("feedback_guide.md", on.get("undefined_term", True)),
+    )
+    return [name for name, wanted in chosen if wanted]
+
+
 def author_brief_file(folder, parts, brief):
-    """The author's composed brief, or None (no plan to cut it by, or no place to write it)."""
+    """The author's composed brief, or None (no plan to cut it by, or no place to write it). One sent back
+    with his faults known item by item gets the short one; without them the whole of a pass back."""
     plan = T.plan_in(folder)
     if not plan:
         return None
     mode = author_mode(plan, parts)
     on = author_on(folder, plan, mode, brief == "author_claims.md")
+    back = came_back(folder) if mode == "revise" and on["claims"] else None
+    if back:
+        kinds, cards, text = back
+        on = mend_on(on, kinds, cards)
+        return compose(folder, "brief_author_mend", mend_files(on), on, first=text)
     return compose(folder, "brief_author_" + mode, author_files(on, mode), on)
 
 
 # ---------------------------------------------------------------- the checkers
 
 
-def round_check_files(folder, steps, tags, hood=False):
+def round_check_files(folder, steps, tags, hood=False, again=False):
     """The round checker's composed briefs: the blind solve's in one file, everything after it in
     another, which is opened only once every solver file is written (round_check.md, ADR 0034).
     `steps`: the kinds of steps asked for (`solve`, `claims`, `item`); `hood`: the Under the hood explanation
-    is among the parts. Cards of earlier rounds bring their own reference, named in the helper's brief
-    (turn.py's `with_card_readings`)."""
+    is among the parts; `again`: after a revision. Cards of earlier rounds bring their own reference, named
+    in the helper's brief (turn.py's `with_card_readings`)."""
     on = {
         "author": False,
         "examiner": False,
         "checker": True,
         "claims": True,
+        "mend": False,
+        "again": again,
         "solve": "solve" in steps,
         "hood": hood,
         "tags": bool(tags),
@@ -255,6 +344,7 @@ def evidence_check_file(folder, sealed, kit, scope):
         "author": False,
         "examiner": False,
         "checker": True,
+        "mend": False,
         "claims": False,
         "scope_full": scope == "full",
     }
@@ -294,6 +384,7 @@ def examiner_file(work, flags, shape, folder_store):
         "author": False,
         "examiner": True,
         "checker": False,
+        "mend": False,
         "claims": flags["claims_first"],
         "figures": flags["figures"],
         "listening": flags["listening"],

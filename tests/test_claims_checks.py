@@ -114,13 +114,41 @@ def checks(folder, verdicts=None, findings=None, solver=None):
     concept_checked(folder, findings.get("concept") or ())
 
 
+def came_back(folder):
+    """The items the engine sent back to the author (#926); none of a round that did not go back."""
+    return cme.sent_back(folder).get("items") or []
+
+
+MENDED = "Looked at again.\n"  # a line of `mended`'s
+
+
+def mended(folder, *items):
+    """The author mends each item that came back (or `items`): its key says something else, so that it is
+    another item than the one checked. One that is as it was is not checked again (#926)."""
+    for kid in items or came_back(folder):
+        if kid == "concept":  # the explanation: a test that mends it writes it
+            continue
+        name = "sealed_case.md" if kid == "case" else "sealed_questions.md"
+        text, n = re.subn(
+            r"(<!-- key: %s -->\n.*?<!-- /key -->\n)" % kid,
+            r"\1" + MENDED,
+            read(folder, name),
+            count=1,
+            flags=re.S,
+        )
+        assert n == 1
+        write(folder, name, text)
+
+
 def rechecked(folder, findings=None, verdicts=None, solver=None):
-    """After the author's revision: the re-check begun for every part (issue #423), and its
+    """After the author's revision (`mended`): the re-check begun for every part (issue #423), and its
     helpers' files written as their briefs ask: a verdict for each claim to read again (confirmed
     unless `verdicts` says otherwise), the solver's file when the stems changed, the item check
     with `findings` (per part). Returns {part: what checks_recheck said runs again}."""
     findings, verdicts, solver = findings or {}, verdicts or {}, solver or {}
     ran = {}
+    if not any(cme.checks_rechecking(folder, s) for s in cme.SEALED_FILES):
+        mended(folder)
     for sealed in cme.SEALED_FILES:
         if not os.path.isfile(os.path.join(folder, sealed)):
             continue
@@ -703,10 +731,11 @@ def test_an_item_that_is_not_text_still_settles_the_sentence_it_cut(on):
     (["Q1"]) has its sentence taken out and is settled: the cut's key and the shown finding's key
     both drop the item, so a sentence no longer in the kit is neither shown nor counted."""
     folder = on.p("next")
-    taught(folder)
+    taught(folder, "Widgets hum when cold [qc1]. Widgets always rattle [qc1].")
+    on_facts(folder)
     checks(folder, findings={"questions": [finding("overstated", "Q1 teach", "x")]})
     on.finish()
-    odd = dict(finding("unsupported", "Q1 teach", "Widgets never rattle."), item=["Q1"])
+    odd = dict(finding("unsupported", "Q1 teach", "Widgets always rattle."), item=["Q1"])
     rechecked(folder, findings={"questions": [odd]})
     _, out = on.finish("--revised")
     assert out["stashed"] is True and out["checks"]["cut"] == 1
@@ -774,6 +803,7 @@ def test_the_solver_runs_again_only_on_stems_the_revision_changed(on):
     text = read(folder, "sealed_case.md")
     at = re.search(r"<!-- present:[^>]*-->\n", text).end()
     write(folder, "sealed_case.md", text[:at] + "A widget rattles.\n" + text[at:])
+    mended(folder, "Q1")
     assert cme.checks_recheck(folder, "sealed_questions.md")["solver"] is False
     assert cme.checks_recheck(folder, "sealed_case.md")["solver"] is True
     assert cme.checks_missing(folder, "sealed_questions.md", revised=True) == ["item"]
@@ -804,6 +834,16 @@ def taught(folder, body=TEACHING, kind="teach"):
     write(folder, "kit_questions.md", text)
 
 
+def on_facts(folder):
+    """The questions' claims give no advice, and no `Q1` stands in their kit, which reads as a dose (`q1h`): only
+    then may a sentence be taken out (ADR 0051). Returns the claims by id."""
+    claims = [claim(c, kind="mechanism") for c in ("qc1", "qc2")]
+    write(folder, "claims_questions.jsonl", jsonl(claims))
+    kit = read(folder, "kit_questions.md")
+    write(folder, "kit_questions.md", kit.replace("prepared text for Q", "prepared text for item "))
+    return {c["id"]: c for c in claims}
+
+
 def finding(kind, block, sentence):
     return {
         "kind": kind,
@@ -817,7 +857,12 @@ def finding(kind, block, sentence):
 
 def test_a_teaching_sentence_still_beyond_its_claims_is_taken_out_a_key_is_shown(on):
     folder = on.p("next")
-    taught(folder)
+    taught(
+        folder,
+        "A tuned widget is quiet [qc1]. Widgets are always tuned in frost [qc1]. "
+        "Widgets hum when cold [qc1]. Widgets always rattle [qc1].",
+    )
+    on_facts(folder)
     checks(folder, findings={"questions": [finding("overstated", "Q1 teach", "x")]})
     on.finish()
     rechecked(
@@ -825,8 +870,8 @@ def test_a_teaching_sentence_still_beyond_its_claims_is_taken_out_a_key_is_shown
         findings={
             "questions": [
                 # as written, ids and all; the other quoted without its ids: both are taken out
-                finding("overstated", "Q1 teach", "Widgets are always tuned on Mondays [qc1]."),
-                finding("unsupported", "Q1 teach", "Widgets never rattle."),
+                finding("overstated", "Q1 teach", "Widgets are always tuned in frost [qc1]."),
+                finding("unsupported", "Q1 teach", "Widgets always rattle."),
                 finding("unsupported", "Q1 teach", "A sentence the block does not hold."),
                 finding("overstated", "Q1 model", "Tune the widget by hand [qc1]."),
             ]
@@ -1254,12 +1299,13 @@ def test_turn_prepare_sends_back_once_then_publishes_with_the_findings(tmp_path)
     assert "Parts: revise" in o["next"]["helpers"][0]["brief"]
     # issue #496: the claims-first author fetches its pages, so it starts as the type that can
     assert o["next"]["helpers"][0]["agent"] == "clinical-cme:cme-author-claims"
+    mended(w.p("next"))
     o = turn(w)  # the author is done: the round is checked again, never sent back again
     assert o["phase"] == "prepare_revising"
     assert roles(o["next"]) == [("checker", True, None)]  # no new claim, same stems: items only
     brief = o["next"]["helpers"][0]["brief"]
     # the questions, the case and the Under the hood explanation
-    assert "solve" not in brief and "claims " not in brief and brief.count("item (folder") == 3
+    assert "solve" not in brief and "claims " not in brief and brief.count("item (folder") == 2
     assert "not sent back again" in o["next"]["fix"][0]
     assert turn(w)["phase"] == "prepare_revising"  # not done yet: the same helpers again
     rechecked(w.p("next"))
@@ -1287,10 +1333,11 @@ def test_a_claim_added_in_the_revision_does_not_lose_the_checks_at_turn(tmp_path
     checks(w.p("next"), **FAULTS)
     assert turn(w)["phase"] == "prepare_revising"
     write(w.p("next"), "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), claim("qc3")]))
-    o = turn(w)  # the re-check, one checker: the claims of the questions (qc3), every part's items
+    mended(w.p("next"))
+    o = turn(w)  # the re-check, one checker: the claims of the questions (qc3), both items
     assert roles(o["next"]) == [("checker", True, None)]
     brief = o["next"]["helpers"][0]["brief"]
-    assert "Part questions: claims" in brief and brief.count("item (folder") == 3
+    assert "Part questions: claims" in brief and brief.count("item (folder") == 2
     rechecked(w.p("next"))
     o = turn(w)  # finish-prepare --revised, with the three checks' files (never --no-evidence)
     result = o["next"]["result"]
@@ -1333,28 +1380,30 @@ def test_an_overstated_claim_sends_the_round_back_once(on):
 def test_a_cut_leaves_no_empty_list_mark_and_counts_once_when_run_again(on):
     folder = on.p("next")
     taught(
-        folder, "Widgets hum when cold [qc1].\n- Widgets never rattle [qc1].\n1. Oil is best [qc1]."
+        folder,
+        "Widgets hum when cold [qc1].\n- Widgets always rattle [qc1].\n1. Oil is best [qc1].",
     )
+    claims = on_facts(folder)
     checks(folder, verdicts={"qc2": "changed"})
     on.finish()
     rechecked(
         folder,
         findings={
             "questions": [
-                finding("unsupported", "Q1 teach", "Widgets never rattle [qc1]."),
+                finding("unsupported", "Q1 teach", "Widgets always rattle [qc1]."),
                 finding("overstated", "Q1 teach", "Oil is best."),
             ]
         },
     )
     sealed = "sealed_questions.md"
-    cut, kept = cme.checks_cut(folder, sealed)
+    cut, kept = cme.checks_cut(folder, sealed, claims)
     assert len(cut) == 2 and kept == 0
     block = re.search(
         r"<!-- block: Q1 teach -->\n(.*?)<!-- /block -->", read(folder, "kit_questions.md"), re.S
     ).group(1)
     assert block.strip() == "Widgets hum when cold [qc1]."  # no "-" or "1." left behind
     # a second run (a `finish-prepare --revised` stopped after the cut): the same two, still cut
-    assert cme.checks_cut(folder, sealed) == (cut, 0)
+    assert cme.checks_cut(folder, sealed, claims) == (cut, 0)
     _, out = on.finish("--revised")
     assert out["stashed"] is True and out["checks"]["cut"] == 2
     assert out["checks"]["findings"] == {}

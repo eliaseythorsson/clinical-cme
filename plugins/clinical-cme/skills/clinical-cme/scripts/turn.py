@@ -2593,8 +2593,8 @@ def card_request(E, args, ph, message):
 #   prepare_finishing  written and checked (or no checker runs): `finish-prepare` runs, or its error is fixed
 #   prepare_revising   sent back once (the one pass back): `finish-prepare --revised` runs; claims first
 #                      with helpers (issue #423), first the re-check of each part (checks_recheck: the
-#                      item checker again, the claims checker on claims added or changed in the
-#                      revision, the solver only on stems that changed), waited for
+#                      items, the claims and the stems that changed since they were checked, #926), waited for;
+#                      again for what the author changes once the lint has stopped the revised round
 #   prepare_sweep      stashed; the review sweep's results to file (`tag-checks --results`)
 #   prepared           stashed, the sweep filed or none: nothing left
 #
@@ -3294,7 +3294,9 @@ def tag_lists(E, work, plan, kind):
 def claims_checkers(E, folder, sealed, flags, which):
     """Claims first (issue #404): what a written part's checks still need (`which`, as
     `checks_missing` names them), as one part of the round checker's brief (round_checker): the
-    blind solve, the claims, the item check. Paths only; the solve reads only the stems."""
+    blind solve, the claims, the item check; after a revision the item check is of the items in a file of
+    the engine's (#926), which the brief names without saying which they are. Paths only; the solve reads only
+    the stems."""
     part = E.checks_part(sealed)
     path = lambda kind: os.path.join(folder, kind % part)  # noqa: E731 (a short local helper)
     steps = []
@@ -3303,15 +3305,18 @@ def claims_checkers(E, folder, sealed, flags, which):
     if "claims" in which:
         steps.append("claims %s -> %s" % (path(E.CHECKS_LIST), path(E.CHECKS_VERDICTS)))
     if "item" in which:
-        steps.append("item (folder %s) -> %s" % (folder, path(E.CHECKS_ITEM)))
+        again = (
+            "; the items: %s" % path(E.CHECKS_ITEMS) if E.checks_rechecking(folder, sealed) else ""
+        )
+        steps.append("item (folder %s%s) -> %s" % (folder, again, path(E.CHECKS_ITEM)))
     return [{"part": part, "steps": steps}] if steps else []
 
 
-def round_checker(parts, flags, tags=None, folder=None):
+def round_checker(parts, flags, tags=None, folder=None, again=False):
     """Claims first (issue #452): ONE checker for the whole round in place of a claims checker, a
     solver and an item checker a part (every helper costs its fixed start-up, about 60k tokens):
     it solves blind first, then checks the claims of all parts in one batch, then the items, and
-    the round's tag list last (round_check.md). [] when nothing is left to check."""
+    the round's tag list last (round_check.md). [] when nothing is left to check. `again`: the re-check."""
     if not parts and not tags:
         return []
     text = "; ".join("Part %s: %s" % (p["part"], ", ".join(p["steps"])) for p in parts)
@@ -3319,7 +3324,9 @@ def round_checker(parts, flags, tags=None, folder=None):
         text += ("; " if text else "") + "Tags: %s -> %s" % (tags["list"], tags["results"])
     steps = {s.split(" ", 1)[0] for p in parts for s in p["steps"]}
     hood = "concept" in [p["part"] for p in parts]
-    one, after = BRIEFS.round_check_files(folder, steps, tags, hood) if folder else (None, None)
+    one, after = (
+        BRIEFS.round_check_files(folder, steps, tags, hood, again) if folder else (None, None)
+    )
     then = " Then, once every solver file is written and never before: %s." % after if after else ""
     return [
         {
@@ -3342,20 +3349,21 @@ def round_checker(parts, flags, tags=None, folder=None):
 
 def rechecking(E, args, flags, plan):
     """Claims first, after the one revision (issue #423): each written part's re-check begun
-    (checks_recheck), its helpers started until their files are whole, then `finish-prepare
-    --revised`, which shows only what is still found. Never a second send-back."""
+    (checks_recheck: only what changed), its helpers started until their files are whole, then
+    `finish-prepare --revised`, which shows what is still found. With nothing changed no helper starts.
+    Never a second send-back."""
     folder = next_folder(E, args.work)
     helpers = []
     for sealed in checked_parts(E, folder, plan):
         E.checks_recheck(folder, sealed)
         helpers += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed, True))
-    helpers = round_checker(helpers, flags, folder=folder)
+    helpers = round_checker(helpers, flags, folder=folder, again=True)
     if not helpers:
         return finishing(E, args, flags, revised=True)
     return {
         "helpers": helpers,
         "fix": [
-            "the round is checked once more after its revision: wait for the checker, then run "
+            "what the revision changed is checked once more: wait for the checker, then run "
             "`turn --prepare`, which keeps what is still found; the round is not sent back again"
         ],
     }
@@ -3516,8 +3524,8 @@ def finishing(E, args, flags, revised=False):
         ]
     nxt["fix"] = [
         "the round goes back once: the helpers in order (the checkers' retry, then the author's revision), "
-        "then `turn --prepare`, which stashes what is still found. Never open %s: it names content"
-        % os.path.join(folder, PREP_LINT)
+        "then `turn --prepare`, which stashes what is still found. Never open %s or the `send_back` files beside "
+        "it: they name content" % os.path.join(folder, PREP_LINT)
     ]
     return nxt
 
@@ -3536,7 +3544,7 @@ def finish_error(E, work, flags, error, revised=False):
             else:
                 E.checks_inputs(folder, s)
             helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s, revised))
-        helpers = round_checker(helpers, flags, folder=folder)
+        helpers = round_checker(helpers, flags, folder=folder, again=revised)
         return {
             "helpers": helpers,
             "fix": [error + " — start those helpers once more, then `turn --prepare`"],

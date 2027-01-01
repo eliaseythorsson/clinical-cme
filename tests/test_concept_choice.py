@@ -10,7 +10,7 @@ import os
 import pytest
 
 from conftest import CME
-from examples import CONCEPT_NAMES, cme, concept_checked, concept_text
+from examples import CONCEPT_NAMES, cme, concept_checked, concept_sentence, concept_text
 from test_claims_checks import bank, checks, cited_round, read, rechecked, write
 from test_claims_out import POINT
 from test_concept_explanation import FILE, ON, explain, given, learner, new_session, prepare
@@ -216,10 +216,11 @@ def test_a_recent_concept_under_another_name_goes_back_and_is_then_left_out(tmp_
 @pytest.mark.parametrize("day, again", [("2026-01-05", True), (None, False)])
 def test_one_that_comes_back_has_every_bank_claim_read_against_its_page_again(tmp_path, day, again):
     nxt = planned(tmp_path, [row("S0001", day, "escapement")] if day else None)
-    held = bank("b1", "checked", statement="A wheel has a rim.", point=POINT)
+    last = concept_sentence(7, 4)  # which nothing leans on, so that it can be taken out
+    held = bank("b1", "checked", statement="A wheel has a rim.", kind="mechanism", point=POINT)
     held["uses"] = {"key": False, "teach": True, "card": False, "why": []}
     doc = {"kind": "claims_plan", "items": [{"item": 1, "slot": "mcq", "claims": [held]}]}
-    written(nxt, concept_text("case").replace("turns evenly [hc1].", "turns evenly [hc1, b1].", 1))
+    written(nxt, concept_text("case").replace(last, last.replace("[hc1]", "[hc1, b1]")))
     folder = nxt.p("next")
     write(folder, "claims_plan.json", json.dumps(doc))
     cme.checks_inputs(folder, FILE)

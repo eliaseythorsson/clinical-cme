@@ -17,7 +17,16 @@ import examples
 from examples import cme
 from test_card_check import carded
 from test_cards import verdicts
-from test_claims_checks import FAULTS, checks, claim, drafted, finding, jsonl, rechecked
+from test_claims_checks import (
+    FAULTS,
+    checks,
+    claim,
+    drafted,
+    finding,
+    jsonl,
+    mended,
+    rechecked,
+)
 from test_claims_reread import bank_claim, with_rereads
 from test_fetch_source import HTML, Web, fs
 from test_figures import FINDING, with_finding
@@ -243,17 +252,22 @@ def test_claims_first_counts_each_kind_and_what_was_settled_without_the_author(t
     head = "<!-- block: Q2 teach -->\n"
     assert head in kit
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write(kit.replace(head, head + "Widgets never rattle [qc1].\n"))
+        fh.write(kit.replace(head, head + "A widget always hums [qc1].\n"))
     check = turn(w)
     checks(w.p("next"), **FAULTS)
     back = turn(w, *figures(ids(check)[0] + "=150000"))
     assert back["phase"] == "prepare_revising"
+    mended(w.p("next"))
     again = turn(w, *figures(ids(back)[0] + "=250000"))
     rechecked(
         w.p("next"),
         findings={
             "questions": [
-                dict(finding("unsupported", "Q2 teach", "Widgets never rattle."), item="Q2")
+                dict(
+                    finding("unsupported", "Q2 teach", "A widget always hums."),
+                    item="Q2",
+                    narrowed="A widget hums [qc1].",
+                )
             ]
         },
     )
@@ -266,7 +280,7 @@ def test_claims_first_counts_each_kind_and_what_was_settled_without_the_author(t
         ("checker", "recheck"),
     ]
     assert got["sent_back"] == {"claim_changed": 1, "overstated": 1, "second_answer": 1}
-    assert got["settled"] == 1  # the sentence the engine took out after the re-check
+    assert got["settled"] == 1  # the sentence the engine narrowed after the re-check
 
 
 def test_a_changed_claim_under_a_key_is_one_fault_and_nothing_is_said_of_settling(tmp_path):

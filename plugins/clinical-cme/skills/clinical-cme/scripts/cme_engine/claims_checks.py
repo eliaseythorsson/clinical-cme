@@ -89,6 +89,7 @@ from .mending import (
     ITEM_SEND_BACK,
     WRONG,
     claim_mended_by,
+    figures_not_held,
     is_card,
     mend,
     mended_by,
@@ -106,9 +107,22 @@ from .readings import (
     reading_problem,
     reading_text,
 )
+from .round_items import (
+    ADD_IF_RE,
+    clear_sent_back,
+    finding_items,
+    hold,
+    item_digest,
+    item_stems,
+    note_engine_change,
+    part_files,
+    part_items,
+    sent_back,
+    text_digest,
+)
 from .round_text import BANK_RE, key_id, present_blocks
 from .subjects import subject_list
-from .utilities import die, iso, read_text, save_json
+from .utilities import CmeError, die, iso, load_json, read_text, save_json
 from .work import (
     CHECKED_FILES,
     CONCEPT_EVIDENCE,
@@ -150,13 +164,12 @@ from .work import (
 # verdicts from their claims (`## Cards`), and the two end lines. Which fault sends the round back to
 # the author, once, and which is mended without him: mending.py alone says it (ADR 0051). A sentence
 # of a teaching block beyond its claims, or on a claim its page does not bear out, is narrowed or taken
-# out of the kit here, at this check and at the next (checks_cut), or left in where the rest would then
-# say something else; the evidence file and the draft tell the examiner of each. After the one revision the part is
-# checked again (issue #423; checks_recheck): the first pass's files are set aside (FIRST: the
-# list, the verdicts and the item check, and the solver's when the stems changed), the item checker
-# runs again, the claims checker on the claims the revision added or changed (checks_reread), the
-# solver only on stems that changed; `finish-prepare --revised` then reads those files, merged with
-# the first pass's verdicts, so that only what is still found is shown: each finding to the examiner, in
+# out of the kit here, at this check and at the next (checks_cut), or left in where neither is shown to be
+# safe; the evidence file and the draft tell the examiner of each. After the one revision what
+# changed is checked again (issues #423, #926; checks_recheck): what the first pass said of the rest is set
+# aside and stands (FIRST), the item checker runs again on the items that are another than they were, the
+# claims checker on the claims added or changed, the solver on the stems that changed; `finish-prepare
+# --revised` then reads both, so that what is still found is shown: each finding to the examiner, in
 # the draft, as a `<!-- check: … -->` line above the block it names (never to the learner). Never a second
 # send-back. A key that cites a claim a round may not key on (claim_uses: a dose or
 # threshold not signed, a tier 3 claim without a second independent source) is marked "expert
@@ -184,6 +197,8 @@ CHECKS_VERDICTS = "claims_verdicts_%s.jsonl"
 CHECKS_ITEM = "item_check_%s.jsonl"
 CHECKS_SOLVER = "solver_%s.jsonl"
 CHECKS_STEMS = "stems_%s.md"
+CHECKS_ITEMS = "items_to_check_%s.md"  # the re-check's: the items that changed, whole
+CHECKS_GIVEN = "items_given_%s.json"  # the engine's: what each item was when it was given to check
 CHECKS_LOG = "claims_log_%s.md"  # the author's (author_claims.md §2): the item checker reads it
 CHECKS_CUT = (
     "cut_%s.jsonl"  # the teaching sentences narrowed or taken out, at either check (checks_cut)
@@ -212,15 +227,20 @@ MENDED_OUT = "the block says it no more"
 LEFT_FIELD = "Left in"  # why it could be neither narrowed nor taken out (mending.hangs_on)
 LEFT_WHY = {
     "all": "it is all the block says",
-    "limit": "it limits a treatment",
-    "leans": "what follows leans on it",
+    "limit": "it may limit a treatment",
+    "leans": "what follows may lean on it",
     "list": "a heading or a lead-in brings it in",
 }
 TOLD_FIELD = (
     "Told by sentence"  # of a claim: the blocks where each sentence on it has a line of its own
 )
-# and what he does. Never `nothing to correct`: a sentence less, or half a one, can change what the rest says
-DO_IN = "%s: say no more than that, and see that every limit still stands with it"
+NO_FIGURE = 'nothing of "%s" as it stands here'  # of a figure that no claim of a sentence gives
+# and what he does. Never `nothing to correct`: a sentence less, or half a one, can change what the rest says; and
+# nobody has read a narrowed one after the checker
+DO_IN = (
+    "%s: read it against what its claims say, every figure and every limit, and correct it here where they do not "
+    "hold it"
+)
 DO_OUT = "read what is left: it must be true and whole without this. Say it only as its claims do, or not at all"
 DO_LEFT = "left in, as %s: correct it here from what its claims say; never drop it in silence"
 # a kind the item checker wrote that ITEM_FINDINGS does not hold (#584 review): kept, shown to the
@@ -238,7 +258,6 @@ def kind_name(kind):
     return NOT_A_NAME
 
 
-ADD_IF_RE = re.compile(r"^[ \t]*(?:[-*][ \t]*)?\**add if not ordered\b.*\n?", re.I | re.M)
 CHECKS_NOTE_MAX = 400  # characters of a helper's text shown in the evidence file and the draft
 # a claim of tier 3 is expert opinion, signed or not (#794). The engine says so, never the author: the
 # evidence file names the source under the claim (EXPERT_FIELD), the draft ends each block the claim is
@@ -518,11 +537,14 @@ def _form_no(folder, claim, add=False):
 # ---- what the helpers are given
 
 
-def checks_stems(folder, sealed):
+def checks_stems(folder, sealed, only=None):
     """A part's stems as the solver is given them (CHECKS_STEMS): the learner's region, the present
-    blocks and the results bank, never a key."""
+    blocks and the results bank, never a key. `only`: the questions whose stem changed, for the re-check."""
     text = read_text(os.path.join(folder, sealed))
     stems = [body for _, body in sorted(present_blocks(text).items())]
+    apart = item_stems(text, sealed) if only is not None and sealed == SEALED_FILES[0] else {}
+    if set(only or ()) < set(apart):
+        stems = [body for kid, body in apart.items() if kid in only]
     stems += [  # never the line that names the decisive test (case_design.md §4, unfolding)
         "After the first answers: the results the learner may ask for, and what follows:\n\n"
         + ADD_IF_RE.sub("", b).strip()
@@ -537,24 +559,32 @@ def checks_stems(folder, sealed):
 
 
 def checks_inputs(folder, sealed, claims=None):
-    """Write a part's list of claims to read (CHECKS_LIST; `claims`, else checks_to_read) and its
-    stems (checks_stems); with no claim to read, the empty verdict file too. Returns how many
-    claims are to be read.
-
-    The list is also the record of what the checker was given: a verdict counts only for the claim as
-    it stands there (checks_read). So a claim on it keeps its text when the list is written again,
-    whatever the author made of it since, and only claims with a new id are added."""
+    """Write what the first check is given of a part: the list of claims to read (_write_list; `claims`, else
+    checks_to_read), the stems (checks_stems) and, until the item check is whole, what each item now is
+    (CHECKS_GIVEN): the re-check covers the items that are another by then. Returns how many claims are to
+    be read."""
     claims = checks_to_read(folder, sealed) if claims is None else claims
-    given = checks_lines(checks_file(folder, CHECKS_LIST, sealed))
-    ids = {c.get("id") for c in given}
-    claims = given + [c for c in claims if c.get("id") not in ids]
-    with open(checks_file(folder, CHECKS_LIST, sealed), "w", encoding="utf-8") as fh:
-        fh.write("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in claims))
+    n = _write_list(folder, sealed, claims)
     if sealed == CONCEPT_FILE:  # nothing in it to solve
         _concept_given(folder)
     else:
         with open(checks_file(folder, CHECKS_STEMS, sealed), "w", encoding="utf-8") as fh:
             fh.write(checks_stems(folder, sealed))
+    if not _ended(folder, CHECKS_ITEM, sealed):
+        save_json(_items_now(folder, sealed)[0], checks_file(folder, CHECKS_GIVEN, sealed))
+    return n
+
+
+def _write_list(folder, sealed, claims):
+    """Write a part's list of claims to read (CHECKS_LIST); with none, the empty verdict file too.
+
+    The list is also the record of what the checker was given: a verdict counts only for the claim as
+    it stands there (checks_read). So a claim on it keeps its text when the list is written again,
+    whatever the author made of it since, and only claims with a new id are added."""
+    given = checks_lines(checks_file(folder, CHECKS_LIST, sealed))
+    ids = {c.get("id") for c in given}
+    claims = given + [c for c in claims if c.get("id") not in ids]
+    _write_lines(checks_file(folder, CHECKS_LIST, sealed), claims)
     verdicts = checks_file(folder, CHECKS_VERDICTS, sealed)
     if not claims and not os.path.isfile(verdicts):
         open(verdicts, "w", encoding="utf-8").close()
@@ -612,6 +642,46 @@ def _concept_given(folder):
         os.remove(path)
     given = {"text": _concept_digest(folder), "flaws": sorted(_concept_flaws(folder))}
     save_json(given, os.path.join(folder, CONCEPT_GIVEN))
+
+
+def _write_lines(path, rows):
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows))
+
+
+def _ended(folder, kind, sealed):
+    """Has a helper written this file to its end line?"""
+    return any(x.get("end") is True for x in checks_lines(checks_file(folder, kind, sealed)))
+
+
+def claim_rows_held(folder):
+    """{claim id: everything the files hold under it}: the bank's claim, then each line of the author's, without
+    its standing. Two lines of one id are both there."""
+    keep = [k for k in CLAIM_FIELDS + CLAIM_OPTIONAL if k not in ("standing", "checked")]
+    out = {cid: [c] for cid, c in checks_bank_claims(folder).items()}
+    for sealed in CHECKED_FILES:
+        for c in checks_new_claims(folder, sealed):
+            out.setdefault(c["id"], []).append(c)
+    return {
+        cid: [{k: c[k] for k in keep + ["reading"] if k in c} for c in v] for cid, v in out.items()
+    }
+
+
+def _items_now(folder, sealed, kit=None):
+    """({"items": {item: what it is}, "stems": {item: what the solver is given of it}}, as digests; part_items)
+    of a part as its files stand (`kit`: its kit's text, if another)."""
+    texts = {}
+    for name in part_files(sealed):
+        path = os.path.join(folder, name)
+        texts[name] = read_text(path) if os.path.isfile(path) else ""
+    if kit is not None:
+        texts[text_file(sealed)] = kit
+    items, claims = part_items(texts, sealed)[0], claim_rows_held(folder)
+    stems = item_stems(texts[sealed], sealed)
+    return {
+        "items": {kid: item_digest(pieces, claims) for kid, pieces in items.items()},
+        "stems": {kid: text_digest(stem) for kid, stem in stems.items()},
+    }, items
 
 
 def checks_verdicts(folder, sealed, first=True):
@@ -727,7 +797,7 @@ def checks_clear(folder):
     """Remove the claims and the checks' files of an earlier plan's round: the next one names its
     claims by the same ids."""
     kinds = (CHECKS_NEW, CHECKS_LIST, CHECKS_VERDICTS, CHECKS_ITEM, CHECKS_SOLVER, CHECKS_STEMS)
-    for kind in kinds + (CHECKS_LOG, CHECKS_CUT):
+    for kind in kinds + (CHECKS_LOG, CHECKS_CUT, CHECKS_ITEMS, CHECKS_GIVEN):
         for sealed in CHECKED_FILES:
             for first in (False, True):
                 path = checks_file(folder, kind, sealed, first=first)
@@ -736,6 +806,7 @@ def checks_clear(folder):
     for name in (CLAIMS_FOUND_FILE, CHECKS_FORMS, CONCEPT_GIVEN, CONCEPTS_PAST):
         if os.path.isfile(os.path.join(folder, name)):
             os.remove(os.path.join(folder, name))
+    clear_sent_back(folder)
 
 
 def checks_listed(folder, sealed):
@@ -749,7 +820,16 @@ def checks_listed(folder, sealed):
     return out
 
 
-# ---- the re-check after the one revision (issue #423)
+# ---- the re-check after the one revision (issues #423, #926)
+#
+# The checker checks again only what changed, and the engine says what that is, from the files: never the
+# author's word, nor which items came back. An item is what it says and what every claim it names says
+# (round_items.item_digest), compared with what it was when it was given to the checker (CHECKS_GIVEN), so a
+# sound item whose claim was corrected is checked again too. What the engine itself mended in between is no
+# change. What changed is given whole (CHECKS_ITEMS), its stem to the solver when that changed, and each claim
+# that is not the one read before. What the first check found of an item that is as it was still stands, beside
+# the re-check's (FIRST). An item changed after its re-check (the lint stopped the revised round) is given again
+# in the same way.
 
 
 def checks_rechecking(folder, sealed):
@@ -765,32 +845,128 @@ def checks_reread(folder, sealed):
     return [c for c in checks_to_read(folder, sealed) if first.get(c["id"]) != c]
 
 
+def _items_given(folder, sealed):
+    """What the items were when they were given to check; {} when nobody noted it (an older preparation)."""
+    try:
+        doc = load_json(checks_file(folder, CHECKS_GIVEN, sealed))
+    except (CmeError, OSError, UnicodeDecodeError):
+        return {}
+    ok = isinstance(doc, dict) and all(isinstance(doc.get(k), dict) for k in ("items", "stems"))
+    return doc if ok else {}
+
+
 def checks_recheck(folder, sealed):
-    """Begin the re-check of a part after the one revision, once (the module's comment): the first
-    pass's item check, list and verdicts set aside (FIRST), the solver's too when the stems
-    changed, and the re-check's list (checks_reread) and stems written. Called again, it changes
-    nothing. Returns what is to run again: {"claims": n, "solver": bool, "item": True}."""
-    if checks_rechecking(folder, sealed):
-        if sealed == CONCEPT_FILE:
-            _concept_given(folder)  # changed again since: it is read again
-        return {
-            "claims": len(checks_lines(checks_file(folder, CHECKS_LIST, sealed))),
-            "solver": os.path.isfile(checks_file(folder, CHECKS_SOLVER, sealed, first=True)),
-            "item": True,
-        }
-    stems, changed = checks_file(folder, CHECKS_STEMS, sealed), False
-    if sealed != CONCEPT_FILE:
-        was = read_text(stems) if os.path.isfile(stems) else None
-        changed = was != checks_stems(folder, sealed)
-    kinds = [CHECKS_LIST, CHECKS_VERDICTS] + ([CHECKS_SOLVER] if changed else [])
-    for kind in kinds + [CHECKS_ITEM]:  # the item check last: it marks the re-check begun
-        path, aside = checks_file(folder, kind, sealed), checks_file(folder, kind, sealed, True)
-        if os.path.isfile(path):
+    """Begin the re-check of a part after the one revision (the comment above), what the revision changed
+    outside the items that came back put back first (round_items.hold). Called again it changes nothing while
+    the checker is at work, nor after him unless something changed again. Returns what runs again:
+    {"claims": n, "solver": bool, "item": bool}."""
+    hold(folder)
+    begun, given = checks_rechecking(folder, sealed), _items_given(folder, sealed)
+
+    def asked():
+        said = given.get("asked") or {}
+        n = len(checks_lines(checks_file(folder, CHECKS_LIST, sealed)))
+        return {"claims": n, "solver": bool(said.get("stems")), "item": bool(said.get("items"))}
+
+    another = sealed == CONCEPT_FILE and concept_unread(
+        folder
+    )  # he may be at work on a text that is gone
+    if begun and not another and checks_missing(folder, sealed, revised=True):
+        return asked()
+    now, items = _items_now(folder, sealed)
+    changed, stems = (
+        [kid for kid, what in now[k].items() if (given.get(k) or {}).get(kid) != what]
+        for k in ("items", "stems")
+    )
+    if not given:  # nobody noted them: the stems are compared as one
+        path = checks_file(folder, CHECKS_STEMS, sealed)
+        if stems and os.path.isfile(path) and read_text(path) == checks_stems(folder, sealed):
+            stems = []
+    unread = _claims_unread(folder, sealed, begun)
+    if begun and not (changed or stems or unread):
+        return asked()
+    was = {n: t for n, t in (sent_back(folder).get("files") or {}).items() if isinstance(t, str)}
+    known = (items, part_items(was, sealed)[0] if was else {})
+    found = [(x, finding_items(x, known)) for x in _checker_lines(folder, sealed)]
+    if changed and not all(of for _, of in found):
+        changed = list(now["items"])  # a finding nobody can place: it may be settled in any of them
+    if unread or not begun:
+        _claims_aside(folder, sealed, unread)
+    if stems:
+        _solver_aside(folder, sealed, stems)
+    if changed:
+        with open(checks_file(folder, CHECKS_ITEMS, sealed), "w", encoding="utf-8") as fh:
+            fh.write(_items_text({kid: items[kid] for kid in changed}))
+    stands = [x for x, of in found if not (changed and not of) and not set(of) & set(changed)]
+    end = [] if changed else [{"end": True, "findings": 0}]  # nothing to check: written for him
+    _write_lines(checks_file(folder, CHECKS_ITEM, sealed, first=True), stands)
+    _write_lines(checks_file(folder, CHECKS_ITEM, sealed), end)
+    doc = dict(now, asked={"items": changed, "stems": stems})
+    save_json(doc, checks_file(folder, CHECKS_GIVEN, sealed))
+    if sealed == CONCEPT_FILE:
+        _concept_given(folder)
+    given = doc
+    return asked()
+
+
+def _claims_unread(folder, sealed, begun):
+    """The claims of a part that no list gave the checker as they now stand. Once the re-check has `begun`, not
+    one whose id still names two: no reading settles that (_claim_clashes)."""
+    rows = checks_to_read(folder, sealed)
+    lists = [_checks_given(folder, sealed, first) or {} for first in (True, False)]
+    twice = {a["id"] for a in rows for b in rows if begun and a["id"] == b["id"] and a != b}
+    return [c for c in rows if c["id"] not in twice and all(x.get(c["id"]) != c for x in lists)]
+
+
+def _items_text(items):
+    """CHECKS_ITEMS: the items to check again, each whole, from both files of its part."""
+    out = ["# The items to check again", ""]
+    for kid, pieces in items.items():
+        for name in dict.fromkeys(name for name, _, _ in pieces):
+            out += ["# %s, in `%s`" % (kid, name), ""]
+            out += [text.strip("\n") + "\n" for n, _, text in pieces if n == name]
+    return "\n".join(out)
+
+
+def _claims_aside(folder, sealed, unread):
+    """Set the claims list and its verdicts beside (FIRST), with those set there before, the later one of a
+    claim in place of the earlier; then write the list of what is to be read now."""
+    listed = {
+        c.get("id") for c in checks_lines(checks_file(folder, CHECKS_LIST, sealed)) if c.get("id")
+    }
+    for kind in (CHECKS_LIST, CHECKS_VERDICTS):
+        path, aside = (checks_file(folder, kind, sealed, first) for first in (False, True))
+        before = [x for x in checks_lines(aside) if finding_text(x, "id") not in listed]
+        if before:
+            _write_lines(aside, before + checks_lines(path))
+            os.remove(path)
+        elif os.path.isfile(path):
             os.replace(path, aside)
-        elif kind == CHECKS_ITEM:
-            open(aside, "w", encoding="utf-8").close()
-    n = checks_inputs(folder, sealed, checks_reread(folder, sealed))
-    return {"claims": n, "solver": changed, "item": True}
+    _write_list(folder, sealed, unread)
+
+
+def _solver_aside(folder, sealed, stems):
+    """Set beside (FIRST) what the solver answered to the stems that are as they were, for the item check, and
+    write the stems that changed for him to solve."""
+    path, aside = (checks_file(folder, CHECKS_SOLVER, sealed, first) for first in (False, True))
+    rows = [x for p in (aside, path) for x in checks_lines(p) if "end" not in x]
+    kept = [x for x in rows if finding_text(x, "item") and key_id(x["item"]) not in stems]
+    _write_lines(aside, kept)
+    if os.path.isfile(path):
+        os.remove(path)
+    with open(checks_file(folder, CHECKS_STEMS, sealed), "w", encoding="utf-8") as fh:
+        fh.write(checks_stems(folder, sealed, stems))
+
+
+def _note_mended(folder, sealed, before, after):
+    """The engine mended the part's kit: an item that was as the checker had been given it still is."""
+    given = _items_given(folder, sealed)
+    if given:
+        was, now = (_items_now(folder, sealed, kit)[0]["items"] for kit in (before, after))
+        same = [kid for kid in now if given["items"].get(kid) == was.get(kid)]
+        given["items"].update({kid: now[kid] for kid in same})
+        save_json(given, checks_file(folder, CHECKS_GIVEN, sealed))
+    note_engine_change(folder, text_file(sealed), before, after)
 
 
 def checks_missing(folder, sealed, revised=False):
@@ -819,8 +995,7 @@ def checks_missing(folder, sealed, revised=False):
         out.append("claims")
     explains = sealed == CONCEPT_FILE
     for name, kind in (("solver", CHECKS_SOLVER), ("item", CHECKS_ITEM))[explains:]:
-        ended = any(x.get("end") is True for x in checks_lines(checks_file(folder, kind, sealed)))
-        if not ended or (explains and concept_unread(folder)):
+        if not _ended(folder, kind, sealed) or (explains and concept_unread(folder)):
             out.append(name)
     return out
 
@@ -1225,9 +1400,9 @@ def checks_compose(
     #756). Read the three checks' files of every written part and write its evidence file from them
     (the module's comment), its kit mended first (checks_cut). Stops (STOP_CHECKS) on a file not whole;
     after the one revision (`revised`), on a re-check not begun or not whole. `back`, what sends the
-    round back, as counts per kind of the usage record; `settled`, how many faults were settled without
-    the author: sentences `narrowed` or `cut` at either check that he has not written anew since, cards
-    beyond their claims held back now. `signing`: the learner has a signing page, so each
+    round back, as counts per kind of the usage record; `faults`, each of them, for the author; `settled`,
+    how many were settled without him: sentences `narrowed` or `cut` at either check that he has not written
+    anew since, cards beyond their claims held back now. `signing`: the learner has a signing page, so each
     card that may be released gets its claims (card_claim_lines, #757). `signed_only`: as in
     checks_uses; `helpers`, `forms`: as in checks_read; `kept`: {claim id: the form two earlier
     readers gave of a bank claim} (readings.kept_readings). A claim read in both parts counts by its worse
@@ -1305,6 +1480,8 @@ def checks_compose(
         "unknown_kinds": {},
         "keys_not_signed": 0,
         "back": {},
+        "faults": [],  # the same, each with what it says: written for the author, never printed
+        "wrong": wrong,  # the claims whose page does not bear them out, his or not: for the same
         "contradicted": {},
         "narrowed": 0,
         "cut": 0,
@@ -1312,7 +1489,17 @@ def checks_compose(
         "shown": 0,  # findings and claims not confirmed that the examiner reads beside a block
     }
     for cid in author:  # one that two parts cite is one
-        _count_back(out, "claim_" + wrong[cid]["verdict"])
+        _count_back(
+            out, "claim_" + wrong[cid]["verdict"], claim=cid, note=finding_text(wrong[cid], "says")
+        )
+    told = [str(e.get("was")) for e in checks_mended(folder, CONCEPT_FILE).values()]
+    told = set(citation_ids("\n".join(told))) | set(
+        checks_cited(folder, CONCEPT_FILE) if aside else ()
+    )
+    for cid in sorted(
+        set(aside) - told
+    ):  # listed nowhere, as no file names it; counted all the same
+        out["claims"][checks_status(cid, bank, verdicts, revised)[0]] += 1
     for s in parts:
         part = _compose_part(
             folder,
@@ -1393,7 +1580,6 @@ def _compose_concept(folder, every, bank, claims, verdicts, uses, revised, out, 
     theirs = () if revised else author  # never a second time
     was, left = _concept_as_given(folder), []
     found = _item_lines(folder, CONCEPT_FILE, every, claims)
-    cut, _ = checks_cut(folder, CONCEPT_FILE, claims, wrong, theirs, found, left)
     unsure = {}
     for cid in checks_cited(folder, CONCEPT_FILE):
         status, _, says = checks_status(cid, bank, verdicts, revised)
@@ -1401,11 +1587,17 @@ def _compose_concept(folder, every, bank, claims, verdicts, uses, revised, out, 
         if cid not in wrong and (status != "confirmed" or may.get("teach") is not True):
             why = says if status != "confirmed" else (may.get("why") or ["may not teach"])[0]
             unsure[cid] = {"verdict": "not_verified", "says": why}
+    # only by a claim that stands, or that the page was read for, is a change shown to be safe
+    sound = {cid: c for cid, c in claims.items() if cid not in unsure}
+    cut, _ = checks_cut(folder, CONCEPT_FILE, sound, wrong, theirs, found, left)
     checks_cut(folder, CONCEPT_FILE, claims, unsure, theirs, [], left, stands=False)
     path = os.path.join(folder, CONCEPT_FILE)
-    text = concept_headed(read_text(path))  # a heading goes with what stood under it
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(text)
+    before = read_text(path)
+    text = concept_headed(before)  # a heading goes with what stood under it
+    if text != before:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        _note_mended(folder, CONCEPT_FILE, before, text)
     _concept_mended(folder)
     body, now = concept_block(text)[1], _concept_flaws(folder)
     broken = [k for k in now if k not in was]
@@ -1430,9 +1622,12 @@ def _compose_concept(folder, every, bank, claims, verdicts, uses, revised, out, 
         if (f["kind"], f["item"], f["block"], f["sentence"]) not in cut
     ]
     stays = {sentence_key(f["stands"]): f for f in left}
+    here = {"part": CONCEPT_FILE, "block": "the explanation %s" % BLOCK_CONCEPT}
     for f in findings:
         known = f["kind"] in ITEM_SEND_BACK
-        _count_back(out, f["kind"] if known else CONCEPT_FAULT)
+        kind = f["kind"] if known else CONCEPT_FAULT
+        label = ITEM_FINDINGS[kind][1] if known else "the explanation is at fault"
+        _count_back(out, kind, title=label, sentence=f["sentence"], note=f["note"], **here)
         stuck = stays.pop(sentence_key(said_in(body or "", f["sentence"] or "") or ""), None)
         n += 1
         quoted = '"%s" — ' % checks_text(f["sentence"]) if f["sentence"] else ""
@@ -1445,7 +1640,10 @@ def _compose_concept(folder, every, bank, claims, verdicts, uses, revised, out, 
             "",
         ]
     for f in stays.values():
-        _count_back(out, f["cut"][0])
+        kind = f["cut"][0]
+        label = CLAIM_FAULTS.get(kind) or ITEM_FINDINGS[kind][1]
+        said = {"sentence": f["stands"], "note": "left in: %s" % LEFT_WHY.get(f["left"])}
+        _count_back(out, kind, title=label, **dict(here, **said))
         lines += [
             "### Left in",
             "**Status:** %s" % (CLAIM_FAULTS.get(f["cut"][0]) or ITEM_FINDINGS[f["cut"][0]][1]),
@@ -1458,7 +1656,8 @@ def _compose_concept(folder, every, bank, claims, verdicts, uses, revised, out, 
         out["settled"] += bool(said)
         lines += said
     if broken:
-        _count_back(out, CONCEPT_FAULT)
+        note = "; ".join(now[k] for k in broken)
+        _count_back(out, CONCEPT_FAULT, title="what the mending left of it", note=note, **here)
         lines += ["### What the mending left: %s" % "; ".join(now[k] for k in broken), ""]
     with open(os.path.join(folder, CONCEPT_EVIDENCE), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
@@ -1467,16 +1666,17 @@ def _compose_concept(folder, every, bank, claims, verdicts, uses, revised, out, 
     return {"kept": not (findings or stays or spent), "broken": broken}
 
 
-def _count_back(out, kind):
-    """One more fault of `kind` that is the author's to mend."""
+def _count_back(out, kind, **fault):
+    """One more fault of `kind` that is the author's to mend, and what it is, for him alone (send_back.py)."""
     out["back"][kind] = out["back"].get(kind, 0) + 1
+    out["faults"].append(dict(fault, kind=kind))
 
 
 def _authors_claims(folder, parts, claims, wrong):
     """The ids of the claims of `wrong` that go back to the author (mending.claim_mended_by), by every
-    place the round's parts cite them in. A line that is no block, key or card (a rubric's, against
-    author_claims.md §3) decides as a key does; and what rests on a claim rests on its second source
-    too, the claim that shares its `fact`."""
+    place the round's parts cite them in; never one that nothing cites. A line that is no block, key or card (a
+    rubric's, against author_claims.md §3) decides as a key does; and what rests on a claim rests on its second
+    source too, the cited claim that shares its `fact`."""
     places = {}
     for s in parts:
         for cid, blocks in checks_cited(folder, s).items():
@@ -1497,7 +1697,8 @@ def _authors_claims(folder, parts, claims, wrong):
     return {
         cid
         for cid, v in wrong.items()
-        if claim_mended_by(claims[cid], alike.get(fact(cid)), v.get("says")) == BY_AUTHOR
+        if cid in places
+        and claim_mended_by(claims[cid], alike[fact(cid)], v.get("says")) == BY_AUTHOR
     }
 
 
@@ -1518,7 +1719,11 @@ def keyed_figures(folder, sealed, claims, uses, waits, bank):
 
 
 def _checker_lines(folder, sealed):
-    rows = [x for x in checks_lines(checks_file(folder, CHECKS_ITEM, sealed)) if "end" not in x]
+    """The item checker's findings of a part that stand: the re-check's, and the first check's on the items
+    that are as they were (checks_recheck)."""
+    paths = [checks_file(folder, CHECKS_ITEM, sealed, first) for first in (True, False)]
+    rows = [x for path in paths for x in checks_lines(path) if "end" not in x]
+    rows = [x for i, x in enumerate(rows) if x not in rows[:i]]
     if sealed == CONCEPT_FILE:  # it has one block, whatever he called it
         kid, path = None, os.path.join(folder, sealed)
         if os.path.isfile(path):
@@ -1613,7 +1818,8 @@ def checks_cut(
     claims, narrowed as its line says or taken out; and each of the rest that rests on a claim of
     `wrong` ({id: its verdict line}), taken out. One on a claim of `author` too is left to him, as the
     claim is. Run again, it changes nothing. Returns ({(kind, item, block, sentence)} of the findings
-    settled, now or by an earlier run, how many were not). `claims`: {id: claim}; `lines`: _item_lines; `stands`:
+    settled, now or by an earlier run, how many were not). `claims`: {id: claim}, those that stand and those of
+    `wrong`, by which alone a change is shown to be safe; `lines`: _item_lines; `stands`:
     a sentence that the checker narrowed stands, though it rests on a claim of `wrong`, whose page he read;
     `left`, a list when given, gets the faults that could be neither narrowed nor taken out: each with its
     `cut`, that key, the sentence as it `stands`, and `left`, why it could not go (LEFT_WHY)."""
@@ -1652,6 +1858,7 @@ def checks_cut(
         with open(kit, "w", encoding="utf-8") as fh:
             fh.write(text)
         note_lint_mended(folder, text_file(sealed), unmended, text)
+        _note_mended(folder, sealed, unmended, text)
         with open(checks_file(folder, CHECKS_CUT, sealed), "a", encoding="utf-8") as fh:
             for f, was, now, why in done:
                 row = {"cut": list(f["cut"]), "was": was, "now": now, "note": f.get("note")}
@@ -1722,7 +1929,10 @@ def _compose_part(
     all of the round, whose findings may be on words that this one has too."""
     author = () if revised else author  # never a second time
     found, left = _item_lines(folder, sealed, parts, claims), []  # before the kit is mended
-    cut, _ = checks_cut(folder, sealed, claims, wrong, author, found, left)
+    stand = {c for c in claims if checks_status(c, bank, verdicts, revised)[0] == "confirmed"}
+    stand -= {c for c in stand if (uses.get(c) or {}).get("why") == [CLASH_WHY]}  # two under one id
+    known = {c: claims[c] for c in claims if c in stand or c in (wrong or {})}
+    cut, _ = checks_cut(folder, sealed, known, wrong, author, found, left)
     kit = os.path.join(folder, KIT_FOR[sealed])
     kit_text = read_text(kit) if os.path.isfile(kit) else ""
     told = _told_by_sentence(folder, sealed, kit_text, wrong or {}, left)
@@ -1789,7 +1999,8 @@ def _compose_part(
         if revised or why not in settle:
             continue  # after the revision it is shown at the key that rests on it, if one does
         # the author settles it, and what changes is read again
-        _count_back(out, "claim_clash" if why == CLASH_WHY else "claim_unread")
+        kind = "claim_clash" if why == CLASH_WHY else "claim_unread"
+        _count_back(out, kind, claim=cid, note=settle[why])
         n += 1
         lines += [
             "### %d. Claim %s: %s" % (n, cid, why),
@@ -1827,7 +2038,8 @@ def _compose_part(
             why = stays.get((block.lower(), sentence_key(stands))) if stands else None
             more = _left_fields(held(stands), why) if why else []
         if who == BY_AUTHOR:
-            _count_back(out, kind)
+            of = {k: f.get(k) for k in ("item", "block", "sentence", "note")}
+            _count_back(out, kind, part=sealed, **of)
         n += 1
         note = checks_text(f.get("note"))
         if f.get("sentence"):
@@ -1908,16 +2120,17 @@ def _compose_part(
 
 
 def _claims_say(sentence, bank, claims, verdicts, wrong, revised):
-    """What the claims a sentence cites say, for whoever corrects it (HELD_FIELD)."""
-    said = []
+    """What the claims a sentence cites say, for whoever corrects it (HELD_FIELD): first which of its figures none
+    that stands gives."""
+    stand = {c for c in claims if checks_status(c, bank, verdicts, revised)[0] == "confirmed"}
+    known = {c: claims[c] for c in claims if c in stand or c in wrong}
+    said = [NO_FIGURE % x for x in figures_not_held(sentence, known, wrong)]
     for cid in citation_ids(sentence):
         if cid in wrong:
             said.append("the page: %s" % (wrong[cid].get("says") or "it does not bear that out"))
         elif cid in claims:
-            sound = checks_status(cid, bank, verdicts, revised)[0] == "confirmed"
-            said.append(
-                '"%s"%s' % (claims[cid].get("statement"), "" if sound else " (not verified)")
-            )
+            sound = "" if cid in stand else " (not verified)"
+            said.append('"%s"%s' % (claims[cid].get("statement"), sound))
     return checks_text("; ".join(said))
 
 
@@ -1953,11 +2166,11 @@ def _left_fields(held, why):
 def _mended_lines(e, kit_text, findings, held):
     """The evidence file's block on one sentence that `checks_cut` mended (`e`, of checks_mended): for the
     examiner, who writes from the block, and for the author, who has nothing left to do there. None for one
-    that stands as it did, that he has written anew since, or that one of the `findings` left is on
-    again. `held`: what a sentence's claims say."""
+    that stands as it did, on all its claims, that he has written anew since, or that one of the `findings` left
+    is on again. `held`: what a sentence's claims say."""
     (kind, _, block, quoted), now = e["cut"], e.get("now")
     was = e.get("was") or quoted
-    if sentence_key(now) == sentence_key(was):
+    if sentence_key(now) == sentence_key(was) and citation_ids(now) == citation_ids(was):
         return []
     stands = sentence_in(kit_text, block, now or was) is not None
     again = [
