@@ -652,7 +652,9 @@ def test_an_action_made_optional_is_not_brought_back_by_asking_for_it_again(tmp_
         assert cme.is_optional(case_rubric(w)[MEASURED - 1]) is not counts
         assert ("case.2 teach" in blocks(w)) is counts
         assert result["checks"].get("made_optional", 0) == (0 if counts else 1)
-        assert fates(w)["optional"] == 1
+        assert (
+            fates(w)["optional"] == 1 and fates(w)["demands"] == 5
+        )  # asked for twice, counted once
 
 
 def test_a_finding_in_a_block_written_anew_is_read(tmp_path, drafted):
