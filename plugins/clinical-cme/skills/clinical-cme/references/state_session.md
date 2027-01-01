@@ -23,7 +23,7 @@ A session entry:
  "why": {"RENAL-02": "repeat", "CARD-03": "gap"}, "self_performance": 3, "self_comfort": {"RENAL-02": 5},
  "reflection": {"solid": "…", "gaps": "…", "skipped": false}, "key_learning": ["…"],
  "case": {"topic": "RENAL-02", "patient": "34M", "setting": "ED", "presentation": "…", "diagnosis": "…", "twist": "…"},
- "grade_changes": [{"item": "Case stage 2", "topic": "RENAL-02", "from": 3, "to": 3.5, "outcome": "both_defensible"}],
+ "grade_changes": [{"item": "Case stage 2", "topic": "RENAL-02", "from": 3, "to": 3.5, "outcome": "both_defensible", "fault": "claim"}],
  "drill": null, "errata": ["E0003"],
  "undo": {"topics": {"RENAL-02": {"was": {"step": 2, "due": "2026-10-20", "mastery": 3, "last": "2026-10-05", "attempts": 1},
                                   "row": true, "gap": [0, {"id": "G0003", "topic": "RENAL-02", "gap": "…"}], "in": [{"gap": "…", "source": "graded"}]},

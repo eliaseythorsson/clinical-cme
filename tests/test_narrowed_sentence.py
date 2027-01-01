@@ -1844,6 +1844,7 @@ def drafted_feedback(w, *blocks):
     for it in form["items"]:
         for e in it.get("rubric") or []:
             e.update(mark="missed", note="not said", cause="knowledge:missing")
+            e.update(asks="action", changes="something", without="the harm goes on")
         it["mastery"], it["confidence"] = 2, "sure"
         if it["type"] == "mcq":
             it["correct"] = True

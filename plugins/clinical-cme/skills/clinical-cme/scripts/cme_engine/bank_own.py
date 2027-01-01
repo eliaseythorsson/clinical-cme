@@ -14,6 +14,7 @@ from .bank_merge import (
     BANK_CANDIDATES,
     BANK_DISPUTED,
     BANK_OUT_KIND,
+    BANK_OUT_LINKS,
     BANK_REFUSED_SIGNATURES,
     BankFileRefused,
     bank_merge,
@@ -37,11 +38,14 @@ from .bank_place import (
 from .claims_bundle import bundle_lines, bundle_row, claims_bundle_path
 from .claims_format import (
     BANK_FOLDER,
+    BANK_LINKS,
     bank_path,
     bank_readings_path,
     bank_text_known,
+    claim_subtopic,
     read_bank_file,
 )
+from .claims_links import link_met, links_beside, links_elsewhere, links_of
 from .claims_signing import (
     IN_USE_HELD,
     SIGNING_JOB,
@@ -113,6 +117,8 @@ BANK_WHOLE_DIR = "whole"  # there: every file of the bank, for a move or an expo
 BANK_WHOLE = "whole.json"
 BANK_CALL_BYTES = 4194304  # the files one read call of the page's tool gives in all (ADR 0044)
 BANK_CALL_FILES = 32
+BANK_LINKS_DOC = "link-"  # how the id of a round's document of links begins (claims_disputes.py)
+BANK_LINKS_PART = "links"  # the page's part that holds the bank's links (#942), and nothing else
 BANK_OK, BANK_EMPTY = "ok", "empty"
 BANK_UNREACHABLE, BANK_PUBLIC = "unreachable", "public"
 BANK_UNREADABLE = "refused"  # of the whole bank: a file of it cannot be read
@@ -165,11 +171,29 @@ def bank_leave(st, doc):
     parts = {bank_part(sid) for sid in bank_out_subtopics(doc)}
     if doc["findings"] or doc["disputed"]:
         parts.add(bank_part(BANK_CANDIDATES))
+    if doc.get(BANK_OUT_LINKS):
+        # with the claims they name: the preparation that merges them may be on one already
+        parts |= {BANK_LINKS_PART, *(bank_part(sid) for sid in _links_lie(doc[BANK_OUT_LINKS]))}
     rows = [x for x in bank_listed(st) if x["id"] != doc["id"]]
     row = {"id": doc["id"], "sum": doc["checksum"], "parts": sorted(parts)}
     st[BANK_OUT] = rows + [row]
     signing_settled(st, signing_doubted(doc))  # no longer in use from this very write
     return bank_out_path(doc["id"]), doc
+
+
+def _links_lie(links):
+    return {sid for x in links for sid in link_met(x) | {claim_subtopic(x["point"])}}
+
+
+def links_leave(st, doc):
+    """The links of a round, `doc` {"id", "created", "engine", "links"}, as one more document for the
+    learner's bank (in place): (its store path, it), None with nothing to leave. **A document of its own**: an
+    engine from before links leaves it waiting, and what else the round left would wait with it. A close run
+    again that has none empties the one its first run left; what is in the bank by then it names as `undone`
+    (claims_disputes.py)."""
+    if not doc["links"] and doc["id"] not in [x["id"] for x in bank_listed(st)]:
+        return None
+    return bank_leave(st, dict(doc, round=None))
 
 
 def bank_sent(work, repo):
@@ -218,6 +242,13 @@ def bank_settle(work, st, today):
     signing_note_refused(st, (bank_json(bank_folder(work, BANK_SENT)) or {}).get("not_signed"))
     st[BANK_OUT] = left
     return True
+
+
+def bank_waiting(work, st):
+    """The ids of what is listed for the bank and not in it yet, as far as this session knows."""
+    place = own_bank(st)
+    done = bank_sent(work, place.repo) if place and place.kind == BANK_GITHUB else {}
+    return [x["id"] for x in bank_listed(st) if not _is_done(x, done)]
 
 
 def bank_script(verb, place, *args):
@@ -399,7 +430,8 @@ def _clear(work):
 
 def _forget_files(work, sids):
     for rel in [r for sid in sids for r in (bank_path(sid), bank_readings_path(sid))] + [
-        BANK_DISPUTED
+        BANK_DISPUTED,
+        BANK_LINKS,
     ]:
         if os.path.isfile(bank_local(work, rel)):
             os.remove(bank_local(work, rel))
@@ -419,6 +451,14 @@ def _parts_owed(st, parts):
     out = {p for x in listed for p in x.get("parts") or []}
     needed = listed or signing_here(st)  # a signature too: it settles no dispute made since
     return out | {bank_part(BANK_CANDIDATES)} if needed and not _disputes_none(parts) else out
+
+
+def _parts_beside(parts, wanted):
+    """The parts that hold a claim of a link that is met in one of `wanted` (links_beside)."""
+    held = parts.get(BANK_LINKS_PART)
+    beside = held.get("beside") if isinstance(held, dict) else None
+    beside = beside if isinstance(beside, dict) else {}
+    return {p for w in wanted for p in beside.get(w) or [] if isinstance(p, str)}
 
 
 BANK_NOT_BROUGHT = (
@@ -470,6 +510,9 @@ def bank_fetch(work, info, st, sids):
         read = _owed(work, info, st)
         wanted = bank_folder(work, "wanted.json")
         rels = [r for sid in sids for r in (bank_path(sid), bank_readings_path(sid))]
+        rels += [
+            BANK_LINKS
+        ]  # and, once it has come, the files of the claims it names (bank_repo.py)
         rels += [BANK_DISPUTED] if signing_here(st) else []
         save_json({"files": rels}, wanted)
         at = os.path.abspath(work)
@@ -484,8 +527,8 @@ def bank_fetch(work, info, st, sids):
     if store_kind(info) != "page":  # the store is a folder: the engine reads it where it lies
         return {"read": [], "run": None, "how": None}
     parts, said = bank_page_parts(work, info, st)
-    wanted = {bank_part(sid) for sid in sids}
-    wanted |= _parts_owed(st, parts or {})
+    wanted = {bank_part(sid) for sid in sids} | {BANK_LINKS_PART}
+    wanted |= _parts_beside(parts or {}, wanted) | _parts_owed(st, parts or {})
     rels = [bank_out_path(x["id"]) for x in bank_listed(st)]
     rels += [] if said else [BANK_INDEX]  # none there: a new bank; there: its parts next time
     rels += [bank_part_path(p) for p in sorted(wanted) if p in (parts or {})]
@@ -541,6 +584,8 @@ def bank_bring_parts(work, info, wanted):
 
 def bank_rel_part(rel):
     name = rel.rsplit("/", 1)[-1]
+    if rel == BANK_LINKS:
+        return BANK_LINKS_PART
     if rel.startswith(BANK_CANDIDATES + "/"):
         return bank_part(BANK_CANDIDATES)
     return bank_part(name[: -len(".jsonl")])
@@ -551,8 +596,8 @@ def bank_part_doc(part, files):
 
 
 def bank_part_size(files):
-    """What the index says of a part: its claims and its size, and of the candidates how many
-    disputes they hold."""
+    """What the index says of a part: its claims and its size, of the candidates how many disputes they
+    hold, and of the links how many they are and the parts that stand `beside` which (links_beside)."""
     claims = sum(
         sum(1 for x in text.splitlines() if x.strip())
         for rel, text in files.items()
@@ -561,6 +606,9 @@ def bank_part_size(files):
     size = {"claims": claims, "bytes": len(json.dumps(files, ensure_ascii=False).encode("utf-8"))}
     if any(rel.startswith(BANK_CANDIDATES + "/") for rel in files):
         size["disputed"] = sum(1 for x in files.get(BANK_DISPUTED, "").splitlines() if x.strip())
+    if BANK_LINKS in files:
+        size["links"] = sum(1 for x in files[BANK_LINKS].splitlines() if x.strip())
+        size["beside"] = links_beside(files[BANK_LINKS])
     return size
 
 
@@ -593,8 +641,24 @@ def _merge_page(work, info, st, parts, held):
     return ids, sorted(changed), refused
 
 
+def bank_links(work):
+    """The bank's links as they lie in the work folder."""
+    path = bank_local(work, BANK_LINKS)
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        return links_of(fh.read())
+
+
+def _lay(work, rel, text):
+    os.makedirs(os.path.dirname(bank_local(work, rel)), exist_ok=True)
+    with open(bank_local(work, rel), "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
 def bank_read(work, info, st, sids):
-    """Lay the learner's own bank out in the work folder for the sub-topics `sids`, once what
+    """Lay the learner's own bank out in the work folder for the sub-topics `sids`, and for those that its
+    links point to from there (links_elsewhere), once what
     bank_fetch asked for has been done: {"state": BANK_OK, BANK_EMPTY, BANK_UNREACHABLE or
     BANK_PUBLIC, "missing": how many of the files asked for did not come}. A page bank is brought
     up to date first with what the ledger lists (noted in `info` for bank_publish: the caller
@@ -610,7 +674,8 @@ def bank_read(work, info, st, sids):
     parts, said = bank_page_parts(work, info, st)
     if parts is None:  # nothing is merged, and nothing said of it, until it is known
         return {"state": BANK_UNREACHABLE, "missing": 1}
-    wanted = {bank_part(sid) for sid in sids} | _parts_owed(st, parts)
+    wanted = {bank_part(sid) for sid in sids} | {BANK_LINKS_PART}
+    wanted |= _parts_beside(parts, wanted) | _parts_owed(st, parts)
     held = bank_bring_parts(work, info, [p for p in sorted(wanted) if p in parts])
     ids, changed, stuck = _merge_page(work, info, st, parts, held)
     for part in changed:
@@ -644,14 +709,18 @@ def bank_read(work, info, st, sids):
                 refused += 1  # a damaged file: the round goes on without that sub-topic's claims
                 break
             if text:
-                os.makedirs(os.path.dirname(bank_local(work, rel)), exist_ok=True)
-                with open(bank_local(work, rel), "w", encoding="utf-8") as fh:
-                    fh.write(text)
+                _lay(work, rel, text)
+    links = (held.get(BANK_LINKS_PART) or {}).get(BANK_LINKS)
+    if links:
+        _lay(work, BANK_LINKS, links)
+        for sid in links_elsewhere(links_of(links), sids):
+            for rel in (bank_path(sid), bank_readings_path(sid)):
+                text = (held.get(bank_part(sid)) or {}).get(rel)
+                if text:
+                    _lay(work, rel, text)
     disputes = (held.get(bank_part(BANK_CANDIDATES)) or {}).get(BANK_DISPUTED)
     if disputes and signing_here(st):
-        os.makedirs(os.path.dirname(bank_local(work, BANK_DISPUTED)), exist_ok=True)
-        with open(bank_local(work, BANK_DISPUTED), "w", encoding="utf-8") as fh:
-            fh.write(disputes)
+        _lay(work, BANK_DISPUTED, disputes)
     if missing:
         return {"state": BANK_UNREACHABLE, "missing": missing}
     full = {**parts, **{p: bank_part_size(held[p]) for p in changed}}

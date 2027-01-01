@@ -318,7 +318,7 @@ READING_LOAD = (
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 9500),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says
     # +150 (#838): the command `bank`
-    ("Lookup: a command's options (commands.md, its list generated)", ("commands.md",), 4650),
+    ("Lookup: a command's options (commands.md, its list generated)", ("commands.md",), 4700),
     (
         "Lookup: one command (the largest of the generated files, one per command)",
         (LARGEST_COMMAND_FILE,),

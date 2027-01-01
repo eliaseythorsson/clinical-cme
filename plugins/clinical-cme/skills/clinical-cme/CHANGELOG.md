@@ -7,6 +7,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A dispute you win teaches your claims bank the right thing** (#942). When you show that a round asked for more than
+  the evidence supports in that patient, the claim behind it is no longer put in doubt: it was accurate. Your bank
+  keeps a link to the claim that limits it instead, and every later round that meets the one is given the other
+  first. Correct the dispute afterwards, and the link is taken back. A claim that was itself wrong is put in doubt as before. This round's cards on the claim are held back
+  until they are written anew.
+- **Your progress review counts disputes by what was at fault**: the claim, the demand made on it, or neither.
+- Ask "what have my disputes taught the bank?" to see the links, and take one back if it is wrong. If your bank is a
+  repository with checks of its own, links wait until those checks know them; nothing is lost.
 - **A reading of a claim counts only for the words it was made on** (#906). When a claim in your bank is corrected,
   the readings of the old wording stay on file and no longer count as agreeing with the new one. No claim changes
   its standing by this. Two devices on different versions: one that is not updated yet still reads your bank. What
@@ -76,6 +84,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the
   form of those notes (how many, their tags, how long, where, whether with a clock time) and never their words (#705).
   It is for whoever maintains the skill and stays in the round's work folder; nothing in the round is different.
+
+## Page update 6.4.1
+
+- **A card set aside after a dispute says so rightly** (#942): the dose or threshold it rests on may be in doubt, or the
+  card asked for more than that supports.
 
 ## Page update 6.4.0
 

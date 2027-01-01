@@ -58,7 +58,6 @@ from .claims_checks import (
     checks_submission,
 )
 from .claims_format import (
-    CLAIM_DISPUTED_OUTCOMES,
     CLAIM_FINDING_PREFIX,
     CLAIM_STATEMENT_MAX,
     CLAIM_VERDICTS,
@@ -116,6 +115,7 @@ from .lint import (
 from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .readings import forms_before, kept_readings, note_figure_forms
+from .record import dispute_fault, dispute_won
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .signatures import signing_again, signing_settled
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
@@ -1539,7 +1539,8 @@ def _submission_id(doc):
 # what was read as `says`), not a new claim; every other finding is a candidate with an `exm-`
 # id, which the bank keeps apart until its weekly task has read it against its page; no cap. A
 # dispute settled learner_right or both_defensible on a point that rests on a bank claim lists
-# the claim as `disputed` (#719 part 3): its id and the outcome, never a word of the debate. So does
+# the claim as `disputed` (#719 part 3) when the claim was at fault (#942; a demand at fault makes a link:
+# claims_disputes.py): its id and the outcome, never a word of the debate. So does
 # one on a claim that this round wrote (#905): the examiner names it by the author's id (qc2), the
 # bank gets it by its own (checks_claim_id), under which the save's document brought the claim. A
 # reflection given in a later conversation files its disputes too, and those alone: which claims the
@@ -1602,11 +1603,12 @@ def names_held(doc):
 
 def claims_lost(refl, names):
     """[(id in the bank, point, outcome)] of the disputes in the reflection that the learner won, or that
-    left both views standing: the claim each rests on, by `names` (claim_names). One that the round did
-    not hold is given as it was named, without a point."""
+    left both views standing, with the claim at fault: the claim each rests on, by `names` (claim_names).
+    One that the round did not hold is given as it was named, without a point. Where the demand was at fault, or the
+    marking alone, the claim stays as it is (#942)."""
     out = []
     for g in (refl or {}).get("grade_changes") or []:
-        if not isinstance(g, dict) or g.get("outcome") not in CLAIM_DISPUTED_OUTCOMES:
+        if not dispute_won(g) or dispute_fault(g) not in (None, "claim"):
             continue
         if g.get("claim"):  # else it rests on no claim
             known = names.get(g["claim"]) if isinstance(g["claim"], str) else None
