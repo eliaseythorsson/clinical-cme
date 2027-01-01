@@ -55,7 +55,7 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
     is marked `changed`, open its page again and correct the claim to what you read there (**What the
     source says** is the checker's word, and may be the one in error), with its `reading` filled in
     anew from the page, or drop it, and every sentence and key that cites it; `overstated`, keep only what
-    the page holds. One that nothing cites needs nothing, unless a cited claim shares its `fact`.<!--end--><!--if claims--> Where an
+    the page holds. One that nothing cites needs nothing.<!--end--><!--if claims--> Where an
     item check block quotes a sentence, rewrite it to say no more than its claims, or cite the claim that
     holds it. **Mended**: done, leave it so, or write the sentence anew on a claim you correct.<!--end--><!--if claims !mend|solver_disagrees|second_answer--> Where the
     solver's answer differs from the key or a

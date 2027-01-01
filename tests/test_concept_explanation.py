@@ -330,11 +330,11 @@ def test_a_finding_on_words_the_explanation_shares_with_a_kit_brings_no_word_of_
     write(folder, "kit_questions.md", kit.replace(block, block + said + "\n"))
     note = "the escapement paragraph says twice, the claim does not"
     checks(folder, findings={"concept": [overstated(said, note=note)]})
-    _, out = on.finish()
-    assert out["stashed"] is True and out["checks"]["cut"] == 1
-    evidence = on.payload()["files"]["evidence_questions.md"]
+    back(
+        on
+    )  # it speaks of a treatment: nothing of the kind is taken out, and here it is the author's
+    evidence = read(folder, "evidence_questions.md")
     assert "Oil the pivot of every widget twice" in evidence and CONCEPT_WORD not in evidence
-    assert "Oil the pivot" not in json.dumps(given(on))
 
 
 # ---------------------------------------------------------------- the rule, as far as it can be counted
@@ -526,34 +526,34 @@ def test_a_sentence_on_a_claim_not_confirmed_is_taken_out(on, verdict):
     folder = on.p("next")
     explain(
         folder,
-        GOOD.replace(concept_sentence(4, 1), concept_sentence(4, 1).replace("[hc1]", "[hc2]")),
+        GOOD.replace(concept_sentence(7, 4), concept_sentence(7, 4).replace("[hc1]", "[hc2]")),
         [concept_claim(), concept_claim("hc2", statement="The wheel turns evenly.")],
     )
     checks(folder)
     concept_checked(folder, verdicts={"hc2": {"verdict": verdict, "says": "x", "tried": "x"}})
     _, out = on.finish()
     assert out["stashed"] is True and out["under_the_hood"] is True
-    assert at(4, 1) not in given(on)["text"] and at(4, 2) in given(on)["text"]
+    assert at(7, 4) not in given(on)["text"] and at(7, 3) in given(on)["text"]
 
 
 def test_a_sentence_keeps_its_place_on_the_claims_that_hold_it(on):
     """The checker leaves out the id of the claim whose page he could not read."""
-    folder, was = on.p("next"), concept_sentence(4, 1).replace("[hc1]", "[hc1, hc2]")
+    folder, was = on.p("next"), concept_sentence(7, 4).replace("[hc1]", "[hc1, hc2]")
     explain(
         folder,
-        GOOD.replace(concept_sentence(4, 1), was),
+        GOOD.replace(concept_sentence(7, 4), was),
         [concept_claim(), concept_claim("hc2", statement="The wheel turns evenly.")],
     )
     found = dict(overstated(was, narrowed=was.replace(", hc2", "")), kind="unsupported")
     checks(folder, findings={"concept": [found]})
     concept_checked(folder, [found], {"hc2": {"verdict": "unreachable", "tried": "x"}})
     _, out = on.finish()
-    assert out["stashed"] is True and at(4, 1) in given(on)["text"]
+    assert out["stashed"] is True and at(7, 4) in given(on)["text"]
     # without his line it rests on that claim too, and goes
-    write(folder, FILE, GOOD.replace(concept_sentence(4, 1), was))
+    write(folder, FILE, GOOD.replace(concept_sentence(7, 4), was))
     concept_checked(folder, (), {"hc2": {"verdict": "unreachable", "tried": "x"}})
     _, out = on.finish()
-    assert out["stashed"] is True and at(4, 1) not in given(on)["text"]
+    assert out["stashed"] is True and at(7, 4) not in given(on)["text"]
 
 
 def test_a_textbook_is_enough_for_a_mechanism_and_not_for_a_figure(on):
@@ -561,13 +561,16 @@ def test_a_textbook_is_enough_for_a_mechanism_and_not_for_a_figure(on):
     figure = concept_claim("hc2", statement="Give a widget 5 mg of oil a day.", kind="dose", tier=3)
     explain(
         folder,
-        GOOD.replace(concept_sentence(4, 1), "A widget gets 5 mg of oil a day [hc2]."),
+        GOOD.replace(concept_sentence(7, 4), "A widget gets 5 mg of oil a day [hc2]."),
         [concept_claim(), figure],
     )
     checks(folder)
-    _, out = on.finish()
-    assert out["stashed"] is True
-    assert "5 mg of oil" not in given(on)["text"] and at(4, 2) in given(on)["text"]
+    back(on)  # a sentence on a dose is never taken out: here it is the author's
+    assert "5 mg of oil" in read(folder, cme.CONCEPT_EVIDENCE)
+    write(folder, FILE, GOOD)
+    rechecked(folder)
+    _, out = on.finish("--revised")
+    assert out["under_the_hood"] is True and "5 mg of oil" not in given(on)["text"]
 
 
 def test_a_dose_its_page_gives_otherwise_goes_back_as_anywhere_and_is_never_given(on):
@@ -601,14 +604,13 @@ def test_a_dose_its_page_gives_otherwise_goes_back_as_anywhere_and_is_never_give
 def test_a_bank_claim_whose_page_could_not_be_read_is_no_ground_for_a_sentence_of_it(on, leaned):
     """The bank lets it teach, and an examiner would qualify what rests on it: here nobody would."""
     folder = on.p("next")
-    held = bank("b1", "checked", statement="A wheel has a rim.", reread=True)
+    held = bank("b1", "checked", statement="A wheel has a rim.", reread=True, kind="mechanism")
     held["uses"] = {"key": False, "teach": True, "card": False, "why": []}
     doc = {"kind": "claims_plan", "items": [{"item": 1, "slot": "mcq", "claims": [held]}]}
     write(folder, "claims_plan.json", json.dumps(doc))
-    after = concept_sentence(4, 2)
-    text = GOOD.replace(concept_sentence(4, 1), "A wheel has a rim [b1].")
+    text = GOOD.replace(concept_sentence(7, 3 if leaned else 4), "A wheel has a rim [b1].")
     if leaned:  # and then it cannot go by itself
-        text = text.replace(after, "It is what the next tooth is held by [hc1].")
+        text = text.replace(concept_sentence(7, 4), "It is what the next tooth is held by [hc1].")
     explain(folder, text)
     checks(folder)
     rows = [{"id": i, "verdict": "confirmed"} for i in ("qc1", "qc2")]
@@ -621,7 +623,7 @@ def test_a_bank_claim_whose_page_could_not_be_read_is_no_ground_for_a_sentence_o
     back(on)
     evidence = read(folder, cme.CONCEPT_EVIDENCE)
     assert "a sentence on a claim that was not confirmed on its page" in evidence
-    assert "what follows leans on it" in evidence and "A wheel has a rim" in evidence
+    assert "what follows may lean on it" in evidence and "A wheel has a rim" in evidence
     rechecked(folder)  # it is still there after the revision: the round goes without
     _, out = on.finish("--revised")
     assert out["stashed"] is True and out["under_the_hood"] is False and given(on) is None
@@ -638,8 +640,8 @@ def back(nxt):
 
 
 def five_cut():
-    """Findings that leave the example explanation under 500 words."""
-    return [overstated(concept_sentence(p, 4)) for p in (2, 3, 4, 5, 6)]
+    """Findings that leave the example explanation under 500 words: its last sentences, on which nothing leans."""
+    return [overstated(concept_sentence(*at)) for at in ((6, 4), (7, 1), (7, 2), (7, 3), (7, 4))]
 
 
 def test_one_left_too_short_goes_back_and_is_written_out_again(on):
@@ -655,7 +657,7 @@ def test_one_left_too_short_goes_back_and_is_written_out_again(on):
     rechecked(folder)
     _, out = on.finish("--revised")
     assert out["stashed"] is True and out["under_the_hood"] is True
-    assert at(2, 4) in given(on)["text"]
+    assert at(7, 4) in given(on)["text"]
 
 
 def test_what_follows_a_sentence_keeps_it_in_and_it_goes_back(on):
@@ -666,7 +668,7 @@ def test_what_follows_a_sentence_keeps_it_in_and_it_goes_back(on):
     checks(folder, findings={"concept": [overstated(concept_sentence(5, 2))]})
     back(on)
     evidence = read(folder, cme.CONCEPT_EVIDENCE)
-    assert "what follows leans on it" in evidence and at(5, 2) in evidence
+    assert "what follows may lean on it" in evidence and at(5, 2) in evidence
 
 
 def test_a_concept_just_had_goes_back(on):
@@ -1032,16 +1034,17 @@ def test_after_the_revision_a_flaw_of_form_costs_the_explanation_and_never_the_r
 
 def test_a_claim_cut_from_the_explanation_is_in_no_evidence_file_wherever_it_was_filed(on):
     folder = on.p("next")
-    wheel = claim("qc7", statement="A wheel with a bent tooth skips.", kind="mechanism")
+    wheel = claim("qc7", statement="A bent tooth rattles.", kind="mechanism")
     write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), wheel]))
-    said = "A wheel with a bent tooth skips [qc7]."
-    write(folder, FILE, concept_text("case", paragraphs=8).replace(concept_sentence(3, 2), said))
+    said = "A bent tooth rattles [qc7]."
+    write(folder, FILE, GOOD.replace(concept_sentence(7, 4), said))
     checks(folder, findings={"concept": [overstated(said)]})
     verdicts = [{"id": i, "verdict": "confirmed"} for i in ("qc1", "qc2", "qc7")]
     write(folder, "claims_verdicts_questions.jsonl", jsonl(verdicts))
     for _ in range(2):  # run again, it is cited nowhere at all
         _, out = on.finish()
-        assert out["stashed"] is True and "bent tooth" not in json.dumps(given(on))
+        assert out["stashed"] is True, read(folder, cme.CONCEPT_EVIDENCE)
+        assert "bent tooth" not in json.dumps(given(on))
         for name in cme.EVIDENCE_FOR.values():
             assert "bent tooth" not in on.payload()["files"][name]
 

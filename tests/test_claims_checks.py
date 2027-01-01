@@ -730,10 +730,11 @@ def test_an_item_that_is_not_text_still_settles_the_sentence_it_cut(on):
     (["Q1"]) has its sentence taken out and is settled: the cut's key and the shown finding's key
     both drop the item, so a sentence no longer in the kit is neither shown nor counted."""
     folder = on.p("next")
-    taught(folder)
+    taught(folder, "Widgets hum when cold [qc1]. Widgets always rattle [qc1].")
+    on_facts(folder)
     checks(folder, findings={"questions": [finding("overstated", "Q1 teach", "x")]})
     on.finish()
-    odd = dict(finding("unsupported", "Q1 teach", "Widgets never rattle."), item=["Q1"])
+    odd = dict(finding("unsupported", "Q1 teach", "Widgets always rattle."), item=["Q1"])
     rechecked(folder, findings={"questions": [odd]})
     _, out = on.finish("--revised")
     assert out["stashed"] is True and out["checks"]["cut"] == 1
@@ -832,6 +833,16 @@ def taught(folder, body=TEACHING, kind="teach"):
     write(folder, "kit_questions.md", text)
 
 
+def on_facts(folder):
+    """The questions' claims give no advice, and no `Q1` stands in their kit, which reads as a dose (`q1h`): only
+    then may a sentence be taken out (ADR 0051). Returns the claims by id."""
+    claims = [claim(c, kind="mechanism") for c in ("qc1", "qc2")]
+    write(folder, "claims_questions.jsonl", jsonl(claims))
+    kit = read(folder, "kit_questions.md")
+    write(folder, "kit_questions.md", kit.replace("prepared text for Q", "prepared text for item "))
+    return {c["id"]: c for c in claims}
+
+
 def finding(kind, block, sentence):
     return {
         "kind": kind,
@@ -845,7 +856,12 @@ def finding(kind, block, sentence):
 
 def test_a_teaching_sentence_still_beyond_its_claims_is_taken_out_a_key_is_shown(on):
     folder = on.p("next")
-    taught(folder)
+    taught(
+        folder,
+        "A tuned widget is quiet [qc1]. Widgets are always tuned in frost [qc1]. "
+        "Widgets hum when cold [qc1]. Widgets always rattle [qc1].",
+    )
+    on_facts(folder)
     checks(folder, findings={"questions": [finding("overstated", "Q1 teach", "x")]})
     on.finish()
     rechecked(
@@ -853,8 +869,8 @@ def test_a_teaching_sentence_still_beyond_its_claims_is_taken_out_a_key_is_shown
         findings={
             "questions": [
                 # as written, ids and all; the other quoted without its ids: both are taken out
-                finding("overstated", "Q1 teach", "Widgets are always tuned on Mondays [qc1]."),
-                finding("unsupported", "Q1 teach", "Widgets never rattle."),
+                finding("overstated", "Q1 teach", "Widgets are always tuned in frost [qc1]."),
+                finding("unsupported", "Q1 teach", "Widgets always rattle."),
                 finding("unsupported", "Q1 teach", "A sentence the block does not hold."),
                 finding("overstated", "Q1 model", "Tune the widget by hand [qc1]."),
             ]
@@ -1363,28 +1379,30 @@ def test_an_overstated_claim_sends_the_round_back_once(on):
 def test_a_cut_leaves_no_empty_list_mark_and_counts_once_when_run_again(on):
     folder = on.p("next")
     taught(
-        folder, "Widgets hum when cold [qc1].\n- Widgets never rattle [qc1].\n1. Oil is best [qc1]."
+        folder,
+        "Widgets hum when cold [qc1].\n- Widgets always rattle [qc1].\n1. Oil is best [qc1].",
     )
+    claims = on_facts(folder)
     checks(folder, verdicts={"qc2": "changed"})
     on.finish()
     rechecked(
         folder,
         findings={
             "questions": [
-                finding("unsupported", "Q1 teach", "Widgets never rattle [qc1]."),
+                finding("unsupported", "Q1 teach", "Widgets always rattle [qc1]."),
                 finding("overstated", "Q1 teach", "Oil is best."),
             ]
         },
     )
     sealed = "sealed_questions.md"
-    cut, kept = cme.checks_cut(folder, sealed)
+    cut, kept = cme.checks_cut(folder, sealed, claims)
     assert len(cut) == 2 and kept == 0
     block = re.search(
         r"<!-- block: Q1 teach -->\n(.*?)<!-- /block -->", read(folder, "kit_questions.md"), re.S
     ).group(1)
     assert block.strip() == "Widgets hum when cold [qc1]."  # no "-" or "1." left behind
     # a second run (a `finish-prepare --revised` stopped after the cut): the same two, still cut
-    assert cme.checks_cut(folder, sealed) == (cut, 0)
+    assert cme.checks_cut(folder, sealed, claims) == (cut, 0)
     _, out = on.finish("--revised")
     assert out["stashed"] is True and out["checks"]["cut"] == 2
     assert out["checks"]["findings"] == {}

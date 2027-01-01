@@ -281,7 +281,8 @@ def came_back_text(named, groups, shared, wrong=()):
         out += [
             "## Claims found wrong, and settled without you",
             "",
-            "Only teaching or a card said this, and it is mended. Leave it so; or correct the claim from its page, "
+            "Only teaching or a card says this. What rests on it was narrowed or taken out, is held back, or stays "
+            "for the examiner to correct. Leave it so; or correct the claim from its page, "
             "in its own line, and then say it in an item above. A claim of the bank's has no line of yours: what "
             "you need is a new one.",
             "",

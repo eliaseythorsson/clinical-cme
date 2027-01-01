@@ -26,6 +26,7 @@ from test_narrowed_sentence import (
     block_text,
     checker,
     cost,
+    fact,
     finding,
     put,
     shown,
@@ -466,13 +467,13 @@ def test_a_claim_that_a_sound_item_rests_on_too_is_not_changed_for_the_faulty_on
     brief = brief_of(sent_back(w, finding("overstated", "Q1 model", KEY)))
     assert named(w) == ["Q1"]
     assert "## Claims that other items rest on too\n\nqc1. Leave their lines" in brief
-    mine = claim("qc1", statement="Widgets are tuned by night.")
+    mine = dict(fact("qc1"), statement="Widgets are tuned by night.")
     new = claim("qc3", statement="Widgets are tuned by night.")
-    write(w.p("next"), "claims_questions.jsonl", jsonl([mine, claim("qc2"), new]))
+    write(w.p("next"), "claims_questions.jsonl", jsonl([mine, fact("qc2"), new]))
     edit(w, "sealed_questions.md", KEY, "Tune the widget by night [qc3].")
     turn(w)
     rows = cme.checks_lines(w.p("next", "claims_questions.jsonl"))
-    assert rows == [claim("qc1"), claim("qc2"), new]  # his new claim stays, and is what is read
+    assert rows == [fact("qc1"), fact("qc2"), new]  # his new claim stays, and is what is read
     assert listed(w) == ["qc3"] and to_check(w) == ["Q1"]
     o = finished(w)
     assert "1 item(s), claim(s) or file(s) were changed" in " ".join(
@@ -483,7 +484,7 @@ def test_a_claim_that_a_sound_item_rests_on_too_is_not_changed_for_the_faulty_on
 def test_a_shared_claim_taken_out_of_the_file_comes_back(tmp_path):
     w = written(tmp_path)
     sent_back(w, second("Q1"))
-    write(w.p("next"), "claims_questions.jsonl", jsonl([claim("qc2")]))
+    write(w.p("next"), "claims_questions.jsonl", jsonl([fact("qc2")]))
     key(w, "Q1", "Oil will do too.")
     turn(w)
     rows = cme.checks_lines(w.p("next", "claims_questions.jsonl"))
@@ -499,7 +500,7 @@ def test_a_claim_that_shares_its_fact_with_a_sound_items_is_not_changed_either(t
     brief = brief_of(sent_back(w, second("Q1")))
     assert named(w) == ["Q1"] and "qc1, qc3, qc4. Leave their lines" in brief
     mine = claim("qc4", statement="Oil comes last.", fact="oil")
-    rows = [claim("qc1"), claim("qc2"), two[0]]
+    rows = [fact("qc1"), fact("qc2"), two[0]]
     write(w.p("next"), "claims_questions.jsonl", jsonl(rows + [mine]))
     key(w, "Q1", "Oil will do too.")
     turn(w)
@@ -513,21 +514,25 @@ WRONG = "Oil comes first."
 RIGHT = "Oil comes last."
 
 
-def settled(tmp_path, *others):
+def settled(tmp_path, *others, kind="mechanism"):
     """Q1 is to be mended for a second answer. It taught what qc3 says, which its page gives otherwise, and the
-    engine took that out; `others`: what else of the round cites qc3, each put there by a function."""
-    w = written(tmp_path, claim("qc3", statement=WRONG))
+    engine took that out, or left it in where the claim is advice; `others`: what else of the round cites qc3,
+    each put there by a function."""
+    w = written(tmp_path, claim("qc3", statement=WRONG, kind=kind))
     put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil comes first [qc3].")
     for other in others:
         other(w)
     brief = brief_of(sent_back(w, second("Q1"), qc3="changed"))
     assert named(w) == ["Q1"]
+    gone = block_text(read(w.p("next"), QUESTIONS), "Q1.1 teach") == "Widgets hum [qc1]."
+    assert gone is (kind == "mechanism")
+    assert ("Narrowed or taken out in: Q1.1 teach." in brief) is gone
     return w, brief
 
 
-def corrected(w):
+def corrected(w, kind="mechanism"):
     """The author corrects qc3 from its page, teaches it again, and keys Q1 on it."""
-    rows = [claim("qc1"), claim("qc2"), claim("qc3", statement=RIGHT)]
+    rows = [fact("qc1"), fact("qc2"), claim("qc3", statement=RIGHT, kind=kind)]
     write(w.p("next"), "claims_questions.jsonl", jsonl(rows))
     put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil comes last [qc3].")
     edit(w, "sealed_questions.md", KEY, KEY + " Oil it last [qc3].")
@@ -545,15 +550,17 @@ CITES_IT_TOO = {
 }
 
 
-@pytest.mark.parametrize("who", CITES_IT_TOO)
-def test_a_wrong_claim_the_author_corrects_is_read_again_and_not_put_back(tmp_path, who):
-    w, brief = settled(tmp_path, *CITES_IT_TOO[who])
+@pytest.mark.parametrize(
+    "who, kind", [(who, "mechanism") for who in CITES_IT_TOO] + [("nobody", "recommendation")]
+)
+def test_a_wrong_claim_the_author_corrects_is_read_again_and_not_put_back(tmp_path, who, kind):
+    w, brief = settled(tmp_path, *CITES_IT_TOO[who], kind=kind)
     assert "Claim qc3: its page gives it otherwise" in brief and WRONG in brief
     assert "widgets are tuned once a month" in brief  # what its page says, to correct it by
     assert "open its page again and correct" in " ".join(brief.split())
     shared = re.search(r"^(.*)\. Leave their lines", brief, re.M)
     assert shared and "qc3" not in shared.group(1)
-    corrected(w)
+    corrected(w, kind)
     turn(w)
     assert listed(w) == ["qc3"]  # his line stands, and is what is read
     (row,) = cme.checks_lines(w.p("next", "claims_to_check_questions.jsonl"))
@@ -569,13 +576,18 @@ def test_a_wrong_claim_the_author_corrects_is_read_again_and_not_put_back(tmp_pa
     assert not [x for x in o["next"]["result"].get("warnings") or [] if "put back" in x]
 
 
-def test_a_wrong_claim_left_as_it_is_stays_settled(tmp_path):
-    w, _ = settled(tmp_path)
+@pytest.mark.parametrize("kind", ["mechanism", "recommendation"])
+def test_a_wrong_claim_left_as_it_is_stays_settled(tmp_path, kind):
+    """Taken out for good; or, as advice, still in the block with the examiner told of it."""
+    w, _ = settled(tmp_path, kind=kind)
     key(w, "Q1", "Oil will do too.")
     turn(w)
     assert listed(w) == [] and to_check(w) == ["Q1"]
     finished(w)
-    assert block_text(unpacked(w)["files"][QUESTIONS], "Q1.1 teach") == "Widgets hum [qc1]."
+    body = block_text(unpacked(w)["files"][QUESTIONS], "Q1.1 teach")
+    assert (WRONG.rstrip(".") in body) is (kind == "recommendation")
+    (line,) = above(w, "Q1.1 teach")
+    assert ("left in" in line) is (kind == "recommendation") and "widgets are tuned once" in line
 
 
 def test_a_wrong_claim_of_an_item_that_did_not_come_back_is_not_named_to_the_author(tmp_path):
@@ -599,11 +611,11 @@ def test_a_line_of_the_authors_under_an_id_of_the_bank_is_still_taken_out(tmp_pa
     brief = brief_of(sent_back(w, second("Q1"), b1="changed"))
     assert "Claim b1: its page gives it otherwise" in brief
     mine = claim("b1", statement=RIGHT)
-    write(w.p("next"), "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), mine]))
+    write(w.p("next"), "claims_questions.jsonl", jsonl([fact("qc1"), fact("qc2"), mine]))
     key(w, "Q1", "Oil will do too.")
     turn(w)
     rows = cme.checks_lines(w.p("next", "claims_questions.jsonl"))
-    assert rows == [claim("qc1"), claim("qc2")]
+    assert rows == [fact("qc1"), fact("qc2")]
 
 
 def allow(w, name):
@@ -701,14 +713,16 @@ def test_an_item_whose_claim_was_corrected_is_checked_again_though_its_words_are
     put(w, "case differential", "Widgets hum [cc1]. Oil comes first, 5 mL [qc3].")
     sent_back(w, qc3="changed")
     right = claim("qc3", kind="dose", statement="Oil comes first, 9 mL.")
-    write(w.p("next"), "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), right]))
+    write(w.p("next"), "claims_questions.jsonl", jsonl([fact("qc1"), fact("qc2"), right]))
     put(w, "Q1.1 teach", "Widgets hum [qc1]. Oil comes first, 9 mL [qc3].")
     turn(w)
     assert listed(w) == ["qc3"] and to_check(w) == ["Q1"] and to_check(w, "case") == ["case"]
     left = finding("unsupported", "case differential", "Oil comes first, 5 mL [qc3].", item="case")
     finished(w, findings=[left])
-    assert "5 mL" not in block_text(unpacked(w)["files"][CASE], "case differential")
-    assert any("taken out" in x for x in above(w, "case differential"))
+    # a dose is never taken out (#925): it stays for the examiner, who is told that no claim of it gives 5 mL
+    assert "5 mL" in block_text(unpacked(w)["files"][CASE], "case differential")
+    (line,) = above(w, "case differential")
+    assert "left in" in line and 'nothing of "5 mL"' in line and "9 mL" in line
 
 
 def test_a_sentence_on_a_claim_that_changed_under_a_sound_item_never_goes_unread(tmp_path):
@@ -717,8 +731,8 @@ def test_a_sentence_on_a_claim_that_changed_under_a_sound_item_never_goes_unread
     w = written(tmp_path)
     sent_back(w, finding("overstated", "Q1 model", KEY))
     os.remove(w.p("next", "send_back.json"))
-    mine = claim("qc1", statement="Widgets are tuned by night.")
-    write(w.p("next"), "claims_questions.jsonl", jsonl([mine, claim("qc2")]))
+    mine = dict(fact("qc1"), statement="Widgets are tuned by night.")
+    write(w.p("next"), "claims_questions.jsonl", jsonl([mine, fact("qc2")]))
     turn(w)
     assert listed(w) == ["qc1"] and to_check(w) == ["Q1", "Q2"]
 
@@ -885,7 +899,7 @@ def test_a_shared_claim_changed_while_the_lint_was_answered_is_read_again_with_a
     checker(w)
     assert "Parts: headers" in turn(w)["next"]["helpers"][0]["brief"]
     put(w, "Q1 model", "Tune it 3 times a day [qc1].")
-    rows = [claim("qc1", statement="Widgets are tuned by night."), claim("qc2")]
+    rows = [dict(fact("qc1"), statement="Widgets are tuned by night."), fact("qc2")]
     write(w.p("next"), "claims_questions.jsonl", jsonl(rows))
     turn(w)
     assert cme.checks_lines(w.p("next", "claims_questions.jsonl")) == rows
@@ -896,7 +910,7 @@ def test_a_claim_changed_while_the_lint_was_answered_is_read_again(tmp_path):
     w = written(tmp_path, claim("qc3", statement="Oil comes first."))
     edit(w, "sealed_questions.md", KEY, KEY + " Oil it first [qc3].")
     sent_back(w, qc3="changed")
-    one = [claim("qc1"), claim("qc2"), claim("qc3", statement="Oil comes last.")]
+    one = [fact("qc1"), fact("qc2"), claim("qc3", statement="Oil comes last.")]
     write(w.p("next"), "claims_questions.jsonl", jsonl(one))
     put(w, "Q1 model", "Tune it 3 times a day.")
     turn(w)

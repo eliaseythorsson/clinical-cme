@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""Whether two readings of a dose, threshold or figure in its source agree (issue #840); and whether a sentence
-is another with something left out, or one that its block cannot lose in silence (ADR 0051)."""
+"""Whether two readings of a dose, threshold or figure in its source agree (issue #840); and what figures and
+limits a teaching sentence or a claim states (ADR 0051)."""
 
-import collections
 import hashlib
 import json
 import re
@@ -1268,402 +1267,72 @@ def _adds(statement, sentence):
     return False
 
 
-# ---------------------------------------------------------------- a sentence replaced or left out (ADR 0051)
+# ---------------------------------------------------------------- what a teaching sentence states (ADR 0051)
 #
-# Nobody reads the checker's narrower sentence after him (mending.py), and a sentence that has none is
-# taken out of its block. Both are judged here from the words alone, by closed lists, and refused where
-# those cannot tell.
-#
-# A narrower sentence (text_not_less) is the other one with something **left out**, in its own order:
-#
-# - a word of rank or strength, and only where it plainly is one (_may_go): `the best drug`, `clearly helps`,
-#   but not `ideal body weight`, `a clearly raised level` or `if all signs are present`, which a dose may turn
-#   on, nor after a no: `not the main cause` without `main` says more;
-# - a whole part, from a comma or a joining word to the next one or to its end: `, which is cheap`, `and
-#   cools`. Never one with a figure, a condition, people or a limit in it (_STAYS), nor with a word that a
-#   claim it rests on holds; and none at all of a sentence that limits a treatment (text_limits) or that the
-#   next one leans on (text_leans). Nothing up to the last figure, nor from the middle what may be a fact of its
-#   own: what follows would be said of another. And of an order or a dose only a reason (`, as it is cheap`), some
-#   of the people, or one of the places after `in` or `for`: not `, diluted`, nor `and check the noise`.
-#
-# One with a figure takes nothing **in**, so no two doses change drugs and none loses its maximum. Another may
-# take in a word that weakens it (_WEAKER) and the words of a claim it rests on: a condition put back. What
-# the checker read on the page of a claim that does not stand it may take in only when nothing but words
-# of strength went: with more gone it says something else, and that is a correction. Or it is what one
-# claim says and no less (_as_claimed), with every condition the sentence had.
+# mending.py narrows a sentence of the teaching, or takes it out, and says which wrong claim is its author's to
+# mend. What it asks of the words of a text is here: its figures, and whether it limits a treatment.
 
 _CLAUSE_ONCE = re.compile(  # `once stable`, `once the infection is controlled`: no number of times
     r"\bonce\b(?=\s+(?:stable\b|(?:[\w-]+\s+){1,5}(?:is|are|has|have|was|were)\b))", re.I
 )
-_ROMAN = re.compile(r"(?<![\w-])[IVX]{1,4}(?![\w-])")  # `stage III`
 _SPANS = re.compile(  # a length of time, or a number above twenty in words
     r"\b(?:\w*(?:hour|day|night|week|month|year)s?|minutes?|seconds|decades?|%s)\b" % _TENS, re.I
 )
-# words of their own: `a drop in pressure`
-_NO_UNIT_ALONE = ("point", "points", "drop", "drops", "beats", "unit", "units", "min", "sec")
-_UNIT_ALONE = re.compile(  # with no number before it: `per kilogram`
-    r"(?<![\w/])(?:%s)(?!\w)"
-    % "|".join(
-        re.escape(f)
-        for forms in _UNIT_SAID.values()
-        for f in forms
-        if f[0].isalpha() and len(f) > 1 and f not in _NO_UNIT_ALONE
-    )
+
+_IS_GIVEN = re.compile(  # `2 g is given every 12 hours`: how often is the figure's
+    r"\s+(?:is|are|was|were)\s+(?:given|taken|used)(?=\s+(?:every|once|twice|daily|weekly|\w+\s+times)\b)",
+    re.I,
 )
-
-
-def _measured(text):
-    text = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _one_spelling(text))
-    return _SENTENCE_ONLY.sub(" ", _CLAUSE_ONCE.sub(" ", text))
-
-
-def _amounts(text):
-    """The words of amount and time of a text: `weekly`, `half`, `a lower dose`."""
-    found = (_FIGURE_WORDS, _PARTS, _SPANS, _UNIT_ALONE, _OTHER_AMOUNT)
-    return {" ".join(m.group(0).lower().split()) for rx in found for m in rx.finditer(text)}
-
-
-def text_brings_figure(said, text):
-    """Whether `text` states a number (a name's too), a unit, how often, a length of time or another
-    amount that `said` does not, or takes a figure of it apart: `10 mg` from `at most 10 mg`."""
-
-    def all_of(s):
-        s = _measured(s)
-        numbers = set(re.findall(r"\d+(?:\.\d+)*", _in_digits(s))) | set(_signs_of_number(s))
-        return numbers | set(_ROMAN.findall(s)), _says(s)[0], _amounts(s)
-
-    return any(not mine <= theirs for mine, theirs in zip(all_of(text), all_of(said)))
 
 
 def text_figures(text):
-    """The figures a text states, each whole, with its sign, its unit and how often, and its other amounts;
-    not a number of a name (`HbA1c`)."""
-    s = _measured(_KNOWN_NAME.sub(" ", _one_spelling(text)))
-    rest = _FIGURE_SAID.sub(" ", _in_digits(s))  # without the `daily` that a figure has with it
-    amounts = {_often(a) or re.sub(r"\Ahal[fv]\w*", "half", _base(a)) for a in _amounts(rest)}
-    return _says(s)[0] | set(_ROMAN.findall(s)) | amounts
-
-
-# ---- a narrower sentence
-
-_Word = collections.namedtuple("_Word", "key word stop joins")
-
-_SURE_WORDS = (
-    "surely clearly certainly definitely undoubtedly obviously truly really invariably universally"
-)
-_RANK_WORDS = (
-    "main leading commonest firstline firstchoice goldstandard strongest preferred best themost theonly pivotal "
-    "crucial key excellent optimal perfect powerful"
-)
-_RANKED_WORDS = (  # what such a word ranks in a sentence with a figure: not `the best dose`, nor `the best way`
-    "cause reason driver source sign symptom finding feature clue test step treatment therapy therapies drug agent "
-    "choice option indication role part complication mechanism measure factor common important effective "
-    "likely useful reliable frequent"
-)
-_DEGREE_WORDS = (
-    "very highly extremely especially particularly quite strongly greatly markedly dramatically completely fully "
-    "totally entirely absolutely equally"
-)
-_EVERY_WORDS = "each every any whole entire"  # beside a figure they count: `5 mL each`
-_TO_BE_MET_WORDS = (  # `all signs are present`
-    "criteria criterion sign symptom feature finding condition item point test step element component part must should "
-    "need are is were was have has"
-)
-_HELP_WORDS = "is are was were be been being has have had do does did there"
-_WEAKER_WORDS = "may might can could some sometimes often usually generally seldom rarely partly possibly probably one"
-_PLAIN_WORDS = (  # what a sentence may take in with the words of a claim
-    _HELP_WORDS
-    + " this that these those it its they of in to for with at on by from as and or which who when where "
-    "patient patients person persons people"
-)
-_JOIN_WORDS_OF = (
-    "and or then also plus so because since as thus therefore thereby hence whereas which"
-)
-_SHORT_OPENS = "in for to at on among into across"  # a condition that `and` or a comma ends
-_LONG_OPENS = (  # one that may go on after either: `if dry, warm and clean`
-    "if when whenever where wherever while with within without after before during until till unless except excepting "
-    "excluding once provided providing under over above below beyond between via who whose only but however though "
-    "although yet despite unlike"
-)
-_REASON_WORDS = "as because since"
-_BY_NAME = frozenset(("it", "this", "these", "they"))  # `as it works`, but not `as drops`
-_SURE, _RANK, _DEGREE, _EVERY, _REASON, _HELPS, _WEAKER, _ADDABLE, _JOINING, _SHORT, _LONG = (
-    frozenset(w.split())
-    for w in (
-        _SURE_WORDS,
-        _RANK_WORDS,
-        _DEGREE_WORDS,
-        _EVERY_WORDS,
-        _REASON_WORDS,
-        _HELP_WORDS,
-        _WEAKER_WORDS,
-        _PLAIN_WORDS,
-        _JOIN_WORDS_OF,
-        _SHORT_OPENS,
-        _LONG_OPENS,
-    )
-)
-_RANKED, _TO_BE_MET = (frozenset(map(_base, w.split())) for w in (_RANKED_WORDS, _TO_BE_MET_WORDS))
-_ACTS = re.compile(  # a verb, so that the word before it is no part of what it says it of: `clearly helps`
-    r"(?:\w+[^us]s|improve|reduce|help|raise|increase|decrease|prevent|cause|work|protect|relieve|shorten|treat|delay"
-    r"|ease|affect|change|support|suggest|show|stop|save|predict|mean|need|require|benefit|respond|give|use|start)\Z"
-)
-_SAYS_NO = re.compile(
-    r"(?:not|no|never|nor|neither|none|cannot|without|\w+n['’]t|seldom|rare(?:ly)?|hardly)\Z"
-)
-_STAYS = re.compile(  # what no part of a sentence is left out with; `0` stands for a figure
-    r"\b(?:0|%s|not|no|never|nor|neither|none|non|cannot|\w+n['’]t|seldom|rarely|hardly|rather|instead|than|per"
-    r"|avoid\w*|stop(?:ped|ping)?|withh\w+|discontinu\w*|contra-?indicat\w*|against|reduced?|lower(?:ed)?"
-    r"|halved?|adjust\w*|titrat\w*|taper\w*|max\w*|minim(?:um|al)|limit\w*|restrict\w*|ceiling|cautio\w*"
-    r"|careful\w*|monitor\w*|warn\w*|toxic\w*|overdos\w*|allerg\w*|hypersensitiv\w*|interact\w*|danger\w*"
-    r"|harm\w*|unsafe|risk\w*|bleed\w*|death\w*|fatal\w*|adverse|less|fewer|little|about|around"
-    r"|approximately|roughly|nearly|almost|up|down|long|longer|shorter|higher|perhaps|possibly|probably"
-    r"|thought|believed|suggest\w*|likely|unlikely|sometimes|often|usually|generally|typically|commonly"
-    r"|must|should|shall|need\w*|requir\w*|tolerat\w*|dilut\w*|separat\w*|alone|together|combin\w*|gradual\w*"
-    r"|check\w*|recheck\w*|measur\w*|test(?:ed)?|watch\w*|observ\w*|review\w*|follow\w*|screen\w*|ensur\w*"
-    r"|confirm\w*|verif\w*|exclud\w*|correct(?:ed)?|replac\w*|ask|look|refer|call|add|give|start|begin|continue|repeat"
-    r"|frequently|reportedly|apparently|seem\w*|appear\w*|%s)\b"
-    % ("|".join(sorted(_SHORT | _LONG)), _TIME),
-    re.I,
-)
-_ANYONE = re.compile(
-    r"\b(?:%s|renal|kidney|hepatic|liver|the\s+(?:old|young|sick)\b)" % _PEOPLE, re.I
-)
-_AS_ONE = (  # said in several words
-    (re.compile(r"(?i)\b(first|second|third)[- ](line|choice)\b"), r"\1\2"),
-    (re.compile(r"(?i)\b(gold) (standard)\b|\b(of) (choice)\b"), r"\1\2\3\4"),
-    (re.compile(r"(?i)\bthe (only|most|least)\b"), r"the\1"),  # `most widgets` is no rank
-    (re.compile(r"(?i)\bas (?:long|soon|far|often) as\b"), "if"),
-)
-_PAUSE = re.compile(r"[,;:()!?&+/]|\.(?!\d)|\s-\s")
-
-
-def _in_words(text):
-    """The words and figures of a sentence in order, without its articles: `key`, a figure whole or a word
-    without its ending; `word`, as written, "" for a figure; `stop`, a comma, a bracket or a dash stands
-    before it; `joins`, a part of the sentence can begin at it."""
-    s, out, at, stop = _in_digits(text), [], 0, False
-    for rx, one in _AS_ONE:
-        s = rx.sub(one, s)
-    for m in _TOKEN.finditer(s):
-        stop, at = stop or bool(_PAUSE.search(s[at : m.start()])), m.end()
-        word = (m.group("word") or "").lower()
-        if word in ("a", "an", "the"):
-            continue
-        joins = word in _JOINING or (word == "by" and bool(re.match(r"\s+\w{2,}ing\b", s[at:])))
-        out.append(_Word(_base(word) if word else _figure(m), word, stop, joins))
-        stop = False
+    """[(figure, as it is written, the text before it, the text after it)]: each figure of a text whole, as two
+    are compared, with its sign, its unit and how often; then its amounts and times in words, which are
+    strings and have no text beside them. Not a number of a name (`HbA1c`)."""
+    s = re.sub(r"\b[eE]\.g\.|\b[iI]\.e\.", " ", _KNOWN_NAME.sub(" ", _one_spelling(text)))
+    s = _in_digits(_IS_GIVEN.sub("", _SENTENCE_ONLY.sub(" ", _CLAUSE_ONCE.sub(" ", s))))
+    out = [(c, c, None, None) for c in _signs_of_number(s)]
+    for m in _FIGURE_SAID.finditer(s):
+        out.append((_figure(m), m.group(0).strip(), s[: m.start()], s[m.end() :]))
+    rest = _FIGURE_SAID.sub(" ", s)  # without the `daily` that a figure has with it
+    for rx in (_FIGURE_WORDS, _PARTS, _SPANS, _OTHER_AMOUNT):
+        for m in rx.finditer(rest):
+            said = " ".join(m.group(0).lower().split())
+            often = _often(said)
+            word = re.sub(r"\Ahal[fv]\w*", "half", _base(said))
+            out.append((" ".join(map(str, often)) if often else word, said, None, None))
     return out
 
 
-def _is_amount(w):
-    return not w.word or bool(_amounts(w.word))
-
-
-def _set_apart(theirs, mine, at):
-    """Whether two words that stand side by side in both have a comma between them in one alone: `10 mL or
-    5 mL, if wet` is not `10 mL, or 5 mL if wet`. `at`: as _shared gives it."""
-    pairs = [(at[j], j) for j in at if j and at.get(j - 1) == at[j] - 1]
-    return any(theirs[i].stop != mine[j].stop for i, j in pairs)
-
-
-def _conditions(words):
-    """[(whether a word stands in a condition, the word that opens it too: `short`, `long` or None, whether
-    one of _LONG has begun)]."""
-    out, inside, long_ = [], None, False
-    for w in words:
-        if w.stop or (inside == "short" and w.word in ("and", "or")):
-            inside = None
-        if w.word in _LONG:
-            inside, long_ = "long", True
-        elif w.word in _SHORT:
-            inside = inside or "short"
-        out.append((inside, long_))
-    return out
-
-
-def _shared(theirs, mine, same, late):
-    """{a place in `mine`: its place in `theirs`} of the most words the two share in one order; `late`: a word
-    that stands twice in `theirs` is the later one."""
-    n, m = len(theirs), len(mine)
-    best = [[0] * (m + 1) for _ in range(n + 1)]
-    for i in range(n - 1, -1, -1):
-        for j in range(m - 1, -1, -1):
-            on = best[i + 1][j + 1] + 1 if same(theirs[i], mine[j]) else 0
-            best[i][j] = max(on, best[i + 1][j], best[i][j + 1])
-    out, i, j = {}, 0, 0
-    while i < n and j < m:
-        pair = same(theirs[i], mine[j]) and best[i][j] == best[i + 1][j + 1] + 1
-        if pair and not (late and best[i + 1][j] == best[i][j]):
-            out[j], i, j = i, i + 1, j + 1
-        elif best[i + 1][j] == best[i][j]:
-            i += 1
-        else:
-            j += 1
-    return out
-
-
-def _may_go(words, i, inside, strict):
-    """Whether the word at `i` is one of rank or strength that says nothing of what is spoken of (the comment
-    above). `inside`: whether each word stands in a condition; `strict`: the sentence has a figure or a limit,
-    and what is spoken of may be what it turns on."""
-    w, last = words[i].word, words[i - 1].word if i else ""
-    then = words[i + 1] if i + 1 < len(words) else None
-    if w in _HELPS:
-        return True
-    no = [j for j, x in enumerate(words) if _SAYS_NO.match(x.word) and not inside[j]]
-    if inside[i] == "long" or any(j < i or w not in _SURE | {"always"} for j in no):
-        return False
-    if w == "always":
-        return True
-    if w == "all" or (w in _EVERY and not strict):
-        return bool(then and then.word) and then.key not in _TO_BE_MET
-    if inside[i]:
-        return False
-    acts = bool(then and _ACTS.match(then.word)) or (last in _HELPS and not strict)
-    if w in _SURE:
-        return acts or ((not i or words[i].stop) and (not then or then.stop))
-    if w in _RANK:
-        ranks = bool(then and then.key in _RANKED) or (last in _HELPS | _RANK and not strict)
-        return ranks and not (strict and w == "theonly")
-    return w == "ofchoice" or (not strict and (w == "mainly" or (w in _DEGREE and acts)))
-
-
-def _left_out(words, gone, held, parts, limits=False, doses=False):
-    """Why the words of a sentence at the places `gone` may not be left out of it, or None: `part` or
-    `limit` (text_not_less). `held`: the words of its claims; `parts`: whether a whole part may go; `limits`,
-    `doses`: whether it limits a treatment, or orders or doses one."""
-    at = _conditions(words)
-    inside, figures = [x for x, _ in at], [i for i, w in enumerate(words) if _is_amount(w)]
-    rest = [i for i in sorted(gone) if not _may_go(words, i, inside, bool(figures or limits))]
-    while rest:
-        a = b = rest.pop(0)
-        while rest and all(i in gone for i in range(b, rest[0])):
-            b = rest.pop(0)
-        first = next(i for i in range(a, -1, -1) if not i or i - 1 not in gone)
-        then = next((i for i in range(b + 1, len(words)) if i not in gone), None)
-        begins = not first or any(w.stop or w.joins for w in words[first : a + 1])
-        ends = then is None or any(w.stop or w.joins for w in words[b + 1 : then + 1])
-        if not parts or not begins or not (ends or (not first and words[b].joins)):
-            return "part"
-        part = words[a + words[a].joins : b + 1]
-        if figures and a <= figures[-1]:
-            return "part"
-        # `oil cools, resin hardens and lasts`: without the middle, what follows would be said of oil
-        if first and then and len(part) > 1 and words[a].word not in _REASON | {"which"}:
-            return "part"
-        said, joined = " ".join(w.word for w in part), words[a].word in ("and", "or")
-        if at[a][1] or any(rx.search(said) for rx in (_STAYS, _KEPT_WORDS)):
-            return "limit"
-        people = bool(_ANYONE.search(said))
-        if people and not joined:
-            return "limit"  # `in adults and children`: said of adults alone, it says less
-        if {w.key for w in part if w.word not in _ADDABLE and not w.joins} & held:
-            return "limit"
-        why = words[a].word in _REASON and any(w.word in _HELPS | _BY_NAME for w in part)
-        if doses and not (why or (joined and (people or inside[a - 1] == "short"))):
-            return "part"
-    return None
-
-
-def _as_claimed(words, text, statement):
-    """Whether `text` is what a claim's statement says, in its words and their order, with every condition of
-    it, and with those of the sentence it takes the place of (`words`)."""
-    theirs, mine = _in_words(statement), {w.key for w in _in_words(text)}
-    if _brings(statement, text) or mine & {"must", "should", "shall"} - {w.key for w in theirs}:
-        return False
-
-    def of_conditions(some):
-        inside = [w for w, (inside, _) in zip(some, _conditions(some)) if inside]
-        return {w.key for w in inside if w.word not in _SHORT | _EVERY | {"always", "all"}}
-
-    kept = [w for w in words if _STAYS.search(w.word or "0") or _ANYONE.search(w.word)]
-    kept = {w.key for w in kept if w.word not in _SHORT | _EVERY}
-    return kept | of_conditions(words) | of_conditions(theirs) <= mine
-
-
-def text_not_less(said, text, held=(), page=(), leaned=False, limits=None):
-    """Why `text` is not `said` with something left out (the comment above), in a word, or None when it is:
-
-        limit    a condition, a limit, people, or what a claim holds is gone
-        part     something is gone that is neither a word of strength nor a whole part
-        words    it has a word that neither the sentence nor its claims have, or one that makes it stronger
-        people   it names patients as neither the sentence, its claims nor the page do
-        order    the sentence's words stand in another order
-
-    `held`: the statements of its claims that stand; `page`: what the checker says of the pages of those that
-    do not; `leaned`: the next sentence leans on it; `limits`: it limits a treatment (text_limits)."""
-    limits, figure = text_limits(said) if limits is None else limits, bool(text_figures(said))
-    doses = bool(_TREATS.search(said) or _doses(said))
-    theirs, mine = _in_words(said), _in_words(text)
-    if not (figure or leaned or limits) and any(_as_claimed(theirs, text, s) for s in held):
-        return None
-    known, whys = {w.key for s in held for w in _in_words(s)}, []
-
-    def same(a, b):  # beside a figure a word stays as it is
-        return a.key == b.key and (a.word == b.word or not figure)
-
-    for late in (True, False):
-        at = _shared(theirs, mine, same, late)
-        new = [w for j, w in enumerate(mine) if j not in at]
-        gone = set(range(len(theirs))) - set(at.values())
-        if any(w.word in ("seldom", "rarely", "hardly") for w in new):  # `never` said less
-            gone -= {next((i for i in gone if theirs[i].word == "never"), None)}
-        why = (
-            "words"
-            if new and figure
-            else _takes_in(said, text, theirs, new, known, held, page, limits)
-        )
-        if why == "page":  # words of the page, where a claim does not stand
-            why = "words" if _left_out(theirs, gone, set(), False, limits) else None
-        if not why and figure and _set_apart(theirs, mine, at):
-            why = "order"
-        why = why or _left_out(theirs, gone, known, not (leaned or limits), limits, doses)
-        if not why:
-            return None
-        whys.append(why)
-    return whys[0]
-
-
-def _takes_in(said, text, theirs, new, known, held, page, limits):
-    """Why a sentence may not take in the words `new`, or None; `page` when some are the page's alone."""
-    weaker = [w for w in new if w.word in _WEAKER and w.key not in known]
-    if weaker and limits:
-        return "words"
-    new = {w.key for w in new if w.word not in _WEAKER and w.word not in _ADDABLE}
-    if new & {w.key for w in theirs}:
-        return "order"
-    # a claim of two facts lends no word: whose condition would it be?
-    lent = _lent([s for s in held if not _BREAKS.search(s.strip(" ."))], new, text)
-    if not new <= lent | _lent(page, new, text):
-        return "words"
-    if new and not _people_said(text) <= _people_said(said, *held, *page):
-        return "people"
-    return None if new <= lent else "page"
-
-
-def _lent(sources, new, text):
-    """Which of the words `new` that `text` takes in stand in one of `sources`, and are not turned round: `not
-    in frost` lends no `in frost`, and what is contraindicated nothing."""
-    out, here = set(), _words_said(_no_edition(text))[1]
-    for s in sources:
-        lost = _words_said(_no_edition(s))[1] - here
-        if not any(isinstance(turn, str) for turn in lost):
-            turned = {turn[1] for turn in lost}
-            out |= {w.key for w in _in_words(s) if w.key in new - turned}
-    return out
-
-
-def _people_said(*texts):
-    """The people that texts name, with what limits them; of `adults and children`, `adults` alone too."""
-    named = {p for s in texts for p in _says(s)[1]}
-    return named | {re.split(r",|\s(?:and|or)\b", p)[0] for p in named}
+def text_doses(text):
+    """The figures of a text that may be a dose, a limit or a time: with a unit, a sign (`above 4`) or how often, or
+    an amount in words; not a count, a ratio or a share (`12 of 100`, `20%`)."""
+    return [
+        f
+        for f, *_ in text_figures(text)
+        if isinstance(f, str) or f[3] or ((f[1] or f[2]) and "%" not in f[2])
+    ]
 
 
 _FORBIDS = re.compile(
-    r"\b(?:contra-?indicat\w*|(?:must|should|shall)\s+not\s+be|(?:is|are|be)\s+(?:\w+ly\s+)?(?:avoided|withheld|stopped"
-    r"|discontinued)|avoid(?:ing)?|not\s+(?:be\s+)?(?:recommended|advised)|(?:recommend|advis)\w*\s+against|unsafe)\b",
+    r"\b(?:contra-?indicat\w*|avoid(?:s|ed|ing)?|withh[eo]ld\w*|discontinued?|unsafe|(?:is|are|be)\s+(?:\w+ly\s+)?stopped"
+    r"|(?:must|should|shall)\s+(?:not|never)|not\s+(?:be\s+)?(?:recommended|advised)|(?:recommend|advis)\w*\s+against)\b",
     re.I,
+)
+_LESS = (
+    r"(?:halv|reduc|lower|cut|decreas|doubl|increas|rais|adjust|titrat|taper|limit|stop|paus|delay)"
+)
+_LIMITS = re.compile(
+    r"\b(?:cautio\w+|interacts?\s+with|reserved\s+for|max(?:imum|imal)?|do\s+not"
+    r"|(?:need|get|take|give)s?\s+(?:half|less|fewer))\b"
+    # `halve it`, `is halved`; `frost halves the dose`
+    r"|(?:\A|[,;:]|\b(?:and|then|or|so|is|are|be|must|should)\b)\W*(?:\w+ly\s+)?%s(?:e|ed|t|ped)?\b"
+    r"|\b%s\w*\s+(?:the|its|their)\s+(?:[\w-]+\s+)?dos(?:e|age)\b" % (_LESS, _LESS),
+    re.I,
+)
+_ONLY_IF = re.compile(r"\b(?:only|unless|except\w*|until)\b", re.I)
+_TREATS = re.compile(
+    r"\b(?:%s|gives|uses|continu\w+|treat(?:s|ed|ing)?|allowed|suitable|safe)\b" % _GIVE, re.I
 )
 
 
@@ -1673,172 +1342,17 @@ def text_forbids(text):
     return bool(_FORBIDS.search(str(text or "")))
 
 
-def text_advises_against(text):
-    """Whether a text advises against giving something: `never give X`, `X is contraindicated`."""
-    return any(rx.search(_no_edition(text)) for rx in _NEVER)
+def text_treats(text):
+    """Whether a text speaks of giving a treatment, or of not giving it."""
+    return bool(_TREATS.search(str(text or ""))) or text_forbids(text)
 
 
-_NO = r"(?:not|no|never|nor|neither|none|cannot|\w+n['’]t|seldom|rare(?:ly)?|hardly|uncommon|unlikely)\b"
-_NO_ASIDE = re.compile(  # a condition (`if it is not wet`, `but not in winter`), or `not always`
-    r"\b(?:if|when|where|unless|until|once)\b[^,;:]*|\b(?:who|that|which)\s+(?:\w+\s+)?%s"
-    r"|\b(?:with|but|and|those|patients|people)\s+%s|,\s*not\b"
-    r"|\bnot\s+(?:the\s+)?(?:all|every|only|always|necessarily)\b" % (_NO, _NO),
-    re.I,
-)
-_DENIES = re.compile(r"\b%s" % _NO, re.I)
-
-
-def text_denies(text):
-    """Whether a sentence says that something is not so, or seldom: `X does not help`. Not what only
-    its condition says: `give X if Y does not help`."""
-    return bool(_DENIES.search(_NO_ASIDE.sub(" ", text)))
-
-
-# ---- a sentence that may not go in silence
-
-_LESS_OF_IT = (
-    "halve|reduce|lower|cut|decrease|double|increase|raise|adjust|titrate|taper|limit|restrict|cap|hold|pause"
-    "|omit|skip|interrupt|suspend|stop|delay|wait|space|reserve"
-)
-_LESS_DONE = (
-    "halved|reduced|lowered|cut|decreased|doubled|increased|raised|adjusted|titrated|tapered|limited|restricted"
-    "|capped|held|paused|omitted|skipped|interrupted|suspended|stopped|withheld|delayed|avoided|discontinued"
-)
-_LIMITS = (
-    re.compile(  # no to a treatment, or a warning of it
-        r"\b(?:contra-?indicat\w*|avoid(?:s|ed|ing|ance)?|withh[eo]ld\w*|discontinu\w*|unsafe|not\s+safe"
-        r"|cautio(?:n|us)\w*|careful\w*|warnings?|toxic\w*|overdos\w*|hypersensitiv\w*|harmful|prohibited"
-        r"|forbidden|interacts?\s+with|(?:recommend|advis)\w*\s+against|(?:must|should|shall)\s+(?:not|never)"
-        r"|(?:must|should)n['’]t|not\s+(?:\w+ly\s+)?(?:needed|required|necessary|indicated|advised|appropriate))\b"
-        r"|(?:\A|[,;:(]|\b(?:and|but|then|so)\b)\W*(?:do\s+not|don['’]t|never)\b",
-        re.I,
-    ),
-    re.compile(  # an order to give less, or that less is given: `halve it`, `is stopped`
-        r"(?:\A|[,;:(]|\b(?:and|but|then|or|so|also|must|should)\b)\W*(?:%s)\b(?!-)"
-        r"|\b(?:is|are|be|been|being|was|were)\s+(?:then\s+|\w+ly\s+)?(?:%s)\b"
-        % (_LESS_OF_IT, _LESS_DONE),
-        re.I,
-    ),
-    re.compile(  # a cap or another amount in words
-        r"\bmax(?:imum|imal)?\b|\bceiling\b|\bupper\s+limit\b|\bno\s+(?:more|longer|later|sooner)\s+than\b"
-        r"|\bdos(?:e|age)[\s-]+(?:reduction|adjustment|limit|increase)s?\b"
-        r"|\b(?:halv|doubl|tripl)\w*\s+(?:the|its|their|this|that|each)\s+(?:[\w-]+\s+)?(?:dos(?:e|age)|amount)\b"
-        r"|\b(?:half|less|fewer|twice|double)\s+(?:of\s+)?(?:the|that|this|it)\b"
-        r"|\b(?:need|get|take|give|use|require)s?\s+(?:only\s+)?(?:half|less|fewer|more|twice|double)\b"
-        r"|\breserved\s+for\b|\b(?:limited|restricted)\s+to\b",
-        re.I,
-    ),
-    _OTHER_AMOUNT,
-)
-_ONLY_IF = re.compile(r"\b(?:only|unless|except\w*|until|provided|as\s+long\s+as)\b", re.I)
-_TREATS = re.compile(
-    r"\b(?:%s|gives|uses|starts|takes|prescribes|continu\w+|treat\w*|appl(?:y|ied)|repeat\w*|dos(?:e|es|ed|ing)"
-    r"|indicated|allowed|permitted|suitable|safe)\b" % _GIVE,
-    re.I,
-)
-_TURNS_ON = re.compile(  # it takes back something of what stands before it
-    r"\A\W*(?:but|however|yet|still|except|unless|only|although|though|nevertheless|nonetheless|even\s+so)\b",
-    re.I,
-)
-_BACK = "it|its|this|these|those|they|them|their|such|same|latter|former"
-_OF_IT = (  # `the dose is halved`, but not `the risk of rust`
-    "same|latter|former|others?|rest|first|second|third|two|dose|dosage|drug|medicine|treatment|therapy|amount"
-    "|figure|limit|target|threshold|interval|course|exception|reason|rule|difference|effect|risk|benefit"
-)
-_WHERE_WHEN = "in|if|when|where|while|with|for|at|on|after|before|during|until|unless|once|as|under|over|above|below"
-_LEANS = re.compile(
-    r"\A[\W_]*(?!th(?:is|ese)\s+(?:patient|case|man|woman|child|boy|girl)s?\b)(?:"
-    r"(?:but|however|yet|still|nor|otherwise|instead|then|thus|therefore|hence|so|also|and|or|else|except"
-    r"|nevertheless|nonetheless|conversely|similarly|likewise|moreover|furthermore|besides|in\s+addition"
-    r"|additionally|consequently|accordingly|afterwards|that|both|either|neither|another|others?|second(?:ly)?"
-    r"|third(?:ly)?|finally|next|lastly|half|twice|%s|the\s+(?:%s)(?!\s+of)|(?:not|only)\s+(?:so|%s)"
-    r"|works|helps|acts|causes|lasts|has|is|are|was|were|can|may|must|should|does)\b"  # no subject
-    r"|(?:[\w-]+\s+)?(?:effects?|dos(?:e|es|ing|age)|\w*indications?|interactions?|monitoring|cautions?"
-    r"|exceptions?|alternatives?|mechanism|duration|onset|risks?)\s*:"
-    r"|(?:[\w'’-]+,?\s+){1,2}(?:%s)\b|(?:%s)\b[^.!?]*?\b(?:it|this|these|those|them|they)\b)"
-    r"|,\s*(?:however|though|instead|by\s+contrast)\b"
-    r"|\b(?:too|as\s+well|(?:of|with|than|to|from|by|for)\s+(?:it|this|them|these))\W*\Z"
-    r"|\b(?:the|this|that|its|a|lower|higher|smaller|larger|reduced)\s+(?:[\w-]+\s+)?(?:doses?|dosage|drug|medicine)\b"
-    r"(?!\s+of)" % (_BACK, _OF_IT, _WHERE_WHEN, _BACK, _WHERE_WHEN),
-    re.I,
-)
-_UNNAMED = re.compile(  # the words of an order, a dose or a limit: any other may name the drug
-    r"(?:%s|%s|%s|avoid\w*|contra-?indicat\w*|withh\w+|discontinu\w*|continu\w*|repeat\w*|need(?:s|ed)?|requir\w+"
-    r"|exceed\w*|dos(?:e|es|age|ing)|amounts?|less|fewer|more|most|max\w*|minim\w+|low|lowest|higher|highest"
-    r"|small\w*|large\w*|full|usual|same|starting|initial|single|total|early|late|again|first|allowed|permitted"
-    r"|tolerated|enough|indicated|advised|safe|unsafe|old|young|sick|not|no|never|only|also|must|should|shall|can|may"
-    r"|will|and|or|then|so|but|of|to|up|it|its|\w+ly)\Z" % (_GIVE, _LESS_OF_IT, _LESS_DONE),
-    re.I,
-)
-_LABEL = re.compile(r"\A[^,;:.]{2,40}:")  # `Frost: 5 mL`
-_LESS = re.compile(r"\b(?:less|more|fewer|lower|higher)\b", re.I)
-
-
-def _doses(text):
-    """The figures of a text that may be a dose or its limit: with a unit or how often, and no share."""
-    if not _TREATS.search(text):
-        text = re.sub(r"(?i)\bwithin\b", " ", text)  # `works within an hour`
-    found = [f for f in _says(text)[0] if isinstance(f, tuple)]
-    return [f for f in found if (f[2] or f[3]) and f[2][:1] != ("%",)]
-
-
-def _names_nothing(text):
-    """Whether every word of a text, outside its conditions, is one of an order, a dose or a limit, or names
-    people: `avoid in frost`, `halve the dose`, `children need less`. What it is said of stands before it.
-    Not a condition alone, which an item of a list may be: its lead-in stands before it."""
-    words = _in_words(text)
-    out = [w.word for w, (inside, _) in zip(words, _conditions(words)) if not inside]
-    known = (_UNNAMED.match, _ANYONE.match, _amounts, _HELPS.__contains__)
-    return bool(out) and all(not w or any(is_one(w) for is_one in known) for w in out)
-
-
-def text_limits(text, before=""):
-    """Whether a text limits a treatment: it advises against it, changes or caps an amount, or says only when.
-    `before`: what stands before it in its block; then it does too when it takes that back (`but in frost
-    it fails`), or changes a dose there (`in frost, 5 mL`, `less if wet`)."""
+def text_limits(text):
+    """Whether a claim's statement limits a treatment: it advises against it, changes or caps an amount, or says
+    only when. By closed lists of words, for who mends a wrong one (mending.on_a_dose): what they miss is
+    shown to the examiner."""
     s = _no_edition(text)
-    if text_advises_against(s) or any(rx.search(s) for rx in _LIMITS):
+    if text_forbids(s) or any(rx.search(s) for rx in (_LIMITS, _OTHER_AMOUNT) + _NEVER):
         return True
-    if any(f[1] for f in _doses(s)) or (_ONLY_IF.search(s) and _TREATS.search(s)):
-        return True
-    if before.strip() and _TURNS_ON.search(s):
-        return True
-    if not _doses(_no_edition(before)):
-        return False
-    if _names_nothing(s) and (_amounts(s) or _LESS.search(s) or _doses(s)):
-        return True
-    of_some = _ANYONE.search(s) or _LABEL.search(s) or any(i for i, _ in _conditions(_in_words(s)))
-    return bool(of_some and _doses(s))
-
-
-def text_leans(text):
-    """Whether a sentence leans on the one before it: `it is contraindicated in frost`, `however, …`, or one
-    that names nothing (_names_nothing): `avoid in frost`."""
-    s = _no_edition(text)
-    return bool(_LEANS.search(s)) or _names_nothing(s)
-
-
-_LIMIT_LIST = re.compile(
-    r"\b(?:stop\w*|avoid\w*|contra-?indicat\w*|not|never|no|don['’]t|without|less|lower\w*|reduc\w*|halv\w*|max\w*"
-    r"|cautio\w*|care(?:ful\w*)?|warn\w*|only|unless|except\w*|limit\w*|withh\w*|discontinu\w*|instead"
-    r"|danger\w*|harm\w*|toxic\w*|adjust\w*|criteri\w*|requir\w*|needs?|must|both|all\s+(?:of|the)"
-    r"|(?:if|when|once|until|after|before)(?=\W*\Z))\b",
-    re.I,
-)
-_HOW_MANY = re.compile(
-    r"\b(?:one|two|three|four|five|six)\s+(?:[\w-]+\s+)?(?:things?|signs?|exceptions?|reasons?|steps?"
-    r"|points?|questions?|causes?|ways?|options?|rules?|findings?|features?|tests?|traps?|pitfalls?|clues?|facts?"
-    r"|conditions?|situations?|groups?|kinds?|types?)\b",
-    re.I,
-)
-
-
-def text_limit_list(text):
-    """Whether a heading, a lead-in or the head of a table brings in limits: `When to stop it:`, `Not in:`; or
-    what must be met, so that one less gives the treatment to more: `Give it once:`, `Criteria`."""
-    return bool(_LIMIT_LIST.search(text))
-
-
-def text_counts_out(text):
-    """Whether a sentence says how many things follow it: `Two signs decide it.`"""
-    return bool(_HOW_MANY.search(text))
+    capped = any(isinstance(f, tuple) and f[1] and (f[2] or f[3]) for f in text_doses(s))
+    return capped or bool(_ONLY_IF.search(s) and _TREATS.search(s))

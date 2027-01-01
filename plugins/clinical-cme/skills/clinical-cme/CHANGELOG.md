@@ -7,6 +7,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The search over your claims bank makes better use of subject labels** (#802): a claim labelled with both things you
+  look for no longer comes after one that only has the words side by side. A bank without labels is searched as before.
 - **A dispute you win teaches your claims bank the right thing** (#942). When you show that a round asked for more than
   the evidence supports in that patient, the claim behind it is no longer put in doubt: it was accurate. Your bank
   keeps a link to the claim that limits it instead, and every later round that meets the one is given the other
@@ -56,9 +58,10 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   last check and left it alone, the round is not sent back for it. On text changed after that check it counts as
   new. How many were accepted this way is kept with the round.
 - **One sentence of the teaching that says too much no longer sends a whole round back** (#925, ADR 0051). The
-  checker, who has the source open, writes it narrower, or it is taken out, and a card on it is held back. A dose
-  never loses its limit that way: a doubtful sentence that limits a treatment stays, for whoever writes your
-  feedback to correct. What decides an answer goes back to the author as before and is checked again: a key, a
+  checker, who has the source open, may take words like "always" and "the best" out of it or, where it states a fact,
+  make its verb weaker; nothing else in it changes, and a dose stands only where its source gives it. It is taken out
+  only where no treatment is spoken of. Any other stays, for whoever writes your feedback to correct, and a card on
+  it is held back. What decides an answer goes back to the author as before and is checked again: a key, a
   question, a model answer, a second right answer, and any dose, threshold, contraindication or change of a dose
   that its source gives otherwise. Whoever writes your feedback is told of every such sentence, with what its
   source says, and your statistics count them.
