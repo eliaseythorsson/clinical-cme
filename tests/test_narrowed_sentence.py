@@ -2424,7 +2424,7 @@ def drafted_feedback(w, *blocks):
     form = w.read_json("round.json")
     for it in form["items"]:
         for e in it.get("rubric") or []:
-            e.update(mark="missed", note="not said", cause="knowledge:missing")
+            e.update(mark="missed", note="not said", cause="knowledge:missing", asks="reasoning")
         it["mastery"], it["confidence"] = 2, "sure"
         if it["type"] == "mcq":
             it["correct"] = True
