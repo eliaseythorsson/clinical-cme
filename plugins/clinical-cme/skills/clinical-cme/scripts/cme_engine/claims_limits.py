@@ -761,7 +761,6 @@ def limit_case(sid, *blueprints):
     return None
 
 
-<<<<<<< HEAD
 def demand_subjects(text, index):
     """What a demand asks for, as labels of the subject list, for a link (#942): the test, the drug or the step,
     never the patients nor a word that says nothing beside it (`test`, `treatment`). Without an action in it, all
@@ -775,8 +774,6 @@ def demand_subjects(text, index):
     return list(dict.fromkeys(x for p in parts if p.stops == stops for x in p.labels)), stops
 
 
-=======
->>>>>>> origin/main
 def _case_names(sid, names, blueprints):
     """What the topic and the sub-topic `sid` name: (the topic, the labels of its conditions with those
     under them, the labels its title names, the stems of the plain words, the title's plain phrases)."""
@@ -1540,7 +1537,7 @@ _TO_DO_RE = re.compile(
     r"|treatment|drug|choice|action|measure)\b|\btest\s+of\s+choice\b|\bpart\s+of\s+(?:the|every|any)\b",
     re.I,
 )
-_CLAUSE_RE = re.compile(r"[.;:]\s+|,\s+(?=(?:and|or|then|but)\b)")
+_TOLD_CLAUSE_RE = re.compile(r"[.;:]\s+|,\s+(?=(?:and|or|then|but)\b)")
 
 
 class DemandNames:
@@ -1610,7 +1607,7 @@ class DemandNames:
             return False
         if does:
             return True
-        for clause in _CLAUSE_RE.split(text):
+        for clause in _TOLD_CLAUSE_RE.split(text):
             for part, beside in asked:
                 if self.found([(part, beside)], clause) and self._told(part, clause):
                     return True

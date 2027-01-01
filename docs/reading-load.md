@@ -41,11 +41,7 @@ seen in a round.
 | Round checker with a tag list | `round_check.md`, `solver.md`, `standards_region.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `checker_rules.md`, `tag_check.md` | 36,094 | 36,500 |
 | Round checker, after the revision (no stem changed) | `round_check.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 21,353 | 21,500 |
 | Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,989 | 20,000 |
-<<<<<<< HEAD
 | Author without helpers, claims first, every option on (the references read whole) | `author.md`, `author_claims.md`, `figure_form.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 130,012 | 132,000 |
-=======
-| Author without helpers, claims first, every option on (the references read whole) | `author.md`, `author_claims.md`, `figure_form.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 129,998 | 132,000 |
->>>>>>> origin/main
 | Evidence checker of requested cards, or none composed (every option on) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `figure_form.md`, `figure_readings.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 66,295 | 66,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,242 | 9,500 |
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,677 | 4,700 |
@@ -57,13 +53,8 @@ seen in a round.
 | Lookup: a block or the theme | `spacing_theme.md` | 6,234 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,801 | 7,000 |
 | Lookup: the grading form | `round_forms.md` | 16,495 | 16,500 |
-<<<<<<< HEAD
 | Lookup: the reflection form | `reflection_form.md` | 5,912 | 6,000 |
 | Lookup: a field of the ledger | `state_layout.md` | 17,495 | 17,500 |
-=======
-| Lookup: the reflection form | `reflection_form.md` | 5,892 | 6,000 |
-| Lookup: a field of the ledger | `state_layout.md` | 17,451 | 17,500 |
->>>>>>> origin/main
 | Lookup: a setting or the profile | `state_settings.md` | 18,120 | 18,500 |
 | Lookup: the learner's own claims bank | `claims_bank.md` | 2,484 | 2,500 |
 | Request: the claims bank exported or moved | `claims_bank_move.md` | 1,733 | 2,250 |
