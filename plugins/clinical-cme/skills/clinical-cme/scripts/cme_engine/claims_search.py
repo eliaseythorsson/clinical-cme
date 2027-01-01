@@ -133,7 +133,7 @@ SEARCH_ACTIONS = (
 )
 
 
-def _sought(words):
+def _findable(words):
     """Whether a subject's name (folded words) is looked for in a claim's text: the index keeps stems."""
     return sayable(words) and (len(words) > 1 or fts_words(words[0])[0] not in SEARCH_STOP)
 
@@ -156,7 +156,7 @@ def search_parts(text, index, whole=True):
             if n == len(words) and not whole:
                 labels = []
             said = tuple(w for w, _, _, _ in words[at : at + n])
-            if labels and (_sought(said) or (words[at][2] and not plain)):
+            if labels and (_findable(said) or (words[at][2] and not plain)):
                 break
             labels = []
         word, stem, _, raw = words[at]
@@ -209,13 +209,13 @@ def _subject_part(labels, index):
         for label in some:
             for name in subject_names(label, index.subjects):
                 words = folded_words(name)
-                if _sought(words):
+                if _findable(words):
                     phrases.setdefault(words, strength)
     tags.update({x: 3 for x in below})
     for label in above:
         for name in subject_names(label, index.subjects):
             words = folded_words(name)
-            if _sought(words) and words not in phrases:
+            if _findable(words) and words not in phrases:
                 weak[words] = 1
     return {
         "name": " / ".join(labels),
