@@ -11,10 +11,12 @@ becomes a card (ADR 0017).
 1. **Which concept**: once all the items are written, the one behind them that teaches most about how
    something works, whether or not it changes a decision. It belongs to that item; with a basis question
    in the round, to another item where there is one, and it is another mechanism than the question asks.
+   Tied to a question, it holds nothing of the case and cites no claim of the case's.
 2. **Where**: `sealed_concept.md`, one block named by that item's key id, `<!-- block: case concept -->` …
    `<!-- /block -->`, and nothing of it in a kit. Its first line: `**Under the hood: <what it explains>**`.
 3. **500 to 1,000 words** after that line, at the profile's pitch (rule 4), written to be understood:
-   paragraphs that build on each other, not a list, each on one line, with `###` headings where they help.
+   paragraphs that build on each other, not a list, each on one line, with `###` headings where they help
+   (no figure or word of rank in them or the title).
    It is read by itself, perhaps weeks later: it spells out its abbreviations (rule 5).
 4. **It opens with the item**: a first paragraph of one or two sentences on what it has to do with it. It
    needs no close at the bedside.

@@ -221,7 +221,7 @@ for the reflection), then the same message as `reflection`.
 - **Marking** (`grading.md` §2.1, before any prepared text is used): verify against the
   evidence (`next.verify`), then mark the grading form (`next.mark`): every MCQ's `correct` and
   every rubric element hit, partial or missed with the learner's words (the case's by stage),
-  and each miss's `cause` (`coding_cause.md`), which its feedback follows. Watch for transfer gaps and calibration across the whole round; code the items (`coding.md`).
+  each miss's `cause` (`coding_cause.md`) and what leaving the action out would have changed. Watch for transfer gaps and calibration across the whole round; code the items (`coding.md`).
 - **Feedback** from the draft `next.draft` (`feedback_live.md` §2): write its `[live: …]` parts,
   send each finished block as it stands (`grading.md` §2.3), none of its comment lines. The
   questions' feedback: glossary line → reveal of these items → MCQs → focused questions;

@@ -13,9 +13,12 @@ where it works."""
 
 import json
 import os
+import re
 
 from conftest import NO_BANK
-from test_claims_plan import claim
+from examples import cme
+from test_claims_checks import checks, cited_round
+from test_claims_plan import claim, claims
 from test_finish_prepare import DAY
 from test_guideline_tags import Learner
 
@@ -60,6 +63,54 @@ def twin_blueprint():
         topics[tid], points = "Topic %d" % n, ["Decision %d.%d" % (n, i) for i in range(3)]
         subs[tid] = {tid + x: {"label": "Angle " + x, "points": points} for x in "ab"}
     return {"CARD": {"name": "Cardiology", "weight": 1.0, "topics": topics, "subtopics": subs}}
+
+
+# The case as its author wrote it, claims first, before anything of #936: the test is asked for twice,
+# alone and beside a week's rest at discharge. Besides its own teaching block three texts of the kit name
+# it: the answer, the teaching on the discharge (in S0057 too the advice stood in another element's
+# block) and the note on the mechanism. The diagnosis, the drug and the rest are asked for with reason.
+NAMED, MEASURED, TREATED, DISCHARGED = 1, 2, 3, 4  # the numbers of the elements
+RUBRIC = """<!-- rubric: case -->
+Stage 1
+- names velkaritis from the rash, the fever and the wrists :: Call it velkaritis from the rash and the wrists
+- measure torvin to confirm the velkaritis :: Measure torvin
+Stage 2
+- start dranol 5 mg twice a day :: Start dranol, 5 mg twice a day
+- discharge plan: a week of rest, and repeat torvin before discharge :: Rest for a week; repeat torvin before discharge
+<!-- /rubric -->"""
+KIT = {
+    "case reveal": "Velkaritis, a new topic.",
+    "case model": "A plain velkaritis: torvin confirms it, and dranol treats it.",
+    "case differential": "The rash and the wrists part it from other rashes.",
+    "case.1 teach": "The rash, the fever and the wrists together make it velkaritis.",
+    "case.2 teach": "Torvin rises in velkaritis and is part of the work-up.",
+    "case.3 teach": "Dranol 5 mg twice a day ends the fever.",
+    "case.4 teach": "He rests for a week. A TORVIN level before discharge shows that it falls.",
+    "case hood": "**Under the hood: how torvin is measured**\n\nBy a ring that swells.\n\n"
+    "**How this changes what you do:** a level drawn late reads low.",
+}
+OLDER = "case hood"  # a note, which only a round prepared before #930 has: put into it once it is stashed
+NAMING = ("case model", "case.4 teach", "case hood")
+
+
+def author_case(folder):
+    """The case drafted in `folder` made the twin's: its rubric, and the text of its prepared blocks."""
+    path = os.path.join(folder, "sealed_case.md")
+    with open(path, encoding="utf-8") as fh:
+        sealed = fh.read()
+    sealed = re.sub(
+        r"<!-- rubric: case -->.*?<!-- /rubric -->", lambda _: RUBRIC, sealed, flags=re.S
+    )
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(sealed.replace("An example patient presents.", STEM))
+    path = os.path.join(folder, "kit_case.md")
+    with open(path, encoding="utf-8") as fh:
+        kit = re.sub(r"<!-- block: .*?<!-- /block -->\n", "", fh.read(), flags=re.S)
+    blocks = "".join(
+        "<!-- block: %s -->\n%s\n<!-- /block -->\n" % x for x in KIT.items() if x[0] != OLDER
+    )
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(kit.replace("## Blocks\n", "## Blocks\n" + blocks, 1))
 
 
 class Twin(Learner):
@@ -108,3 +159,31 @@ class Twin(Learner):
 
 def twin(tmp_path, **config):
     return Twin(tmp_path / "w").setup(tmp_path, config)
+
+
+def prepared_twin(tmp_path, **config):
+    """The twin's round prepared claims first with the case above, checked without a finding and stashed:
+    what reaches a learner while nothing in the preparation asks what speaks against a demand."""
+    w = twin(tmp_path, **dict({"basis_questions": False, "under_the_hood": False}, **config))
+    claims(w)
+    claims(w, "--fetched")
+    w.draft()
+    author_case(w.p("next"))
+    cited_round(w.p("next"))
+    checks(w.p("next"))
+    _, out = w.finish()
+    assert out["stashed"] is True, out
+    _with_its_note(w)
+    return w
+
+
+def _with_its_note(w):
+    """The stashed round as an engine before #930 left it: the note in the kit of its last part."""
+    path = os.path.join("publish", "data", "prepared.json")
+    doc = w.read_json(path)
+    inner = cme.unpack(doc["payload"])
+    inner["files"]["kit_case.md"] += (
+        "## Under the hood\n<!-- block: %s -->\n%s\n<!-- /block -->\n" % (OLDER, KIT[OLDER])
+    )
+    inner["plan"]["under_the_hood"] = True
+    w.write(path, dict(doc, payload=cme.pack(inner)))

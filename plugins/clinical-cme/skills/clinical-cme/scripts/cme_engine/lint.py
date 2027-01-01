@@ -149,6 +149,11 @@ BLOCK_CONCEPT = "concept"
 CONCEPT_MIN_WORDS, CONCEPT_MAX_WORDS = 500, 1000
 CONCEPT_OPENING_MAX = 2  # sentences of its first paragraph, on what it has to do with the item
 CONCEPT_CLAIM_RE = re.compile(r"hc\d+\Z")  # the id of a claim of its own (claims_concept.jsonl)
+HEAD_FIGURE_RE = re.compile(r"(?<![\w-])\d")  # not that of a name: B12, COVID-19
+CONCEPT_FIGURE_RE = re.compile(r"\d+(?:[.,]\d+)*")
+CONCEPT_NOT_ITS = (
+    "claims_case.jsonl"  # the case's: an explanation that belongs to a question cites none of it
+)
 HOOD_MARKUP = " \t*_#>`"
 KIT_QUESTION_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*[*_`]*(Q[1-9][0-9]?)\b", re.I | re.M)
 LISTEN_BULLET_RE = re.compile(r"^[ \t>]*(?:[-*+]|\d+[.)])?[ \t]*")
@@ -634,14 +639,18 @@ def forms_note(folder, plan):
     author's claims on a figure whose `reading` is missing or is not what the statement says, and the
     cards and keys on his claims that state another figure or other patients than those do."""
     names = sorted(os.listdir(folder)) if (plan or {}).get("claims_first") and folder else []
-    ids, held = [], {}
+    ids, held, explained = [], {}, []
     for name in (n for n in names if CLAIMS_PART_RE.match(n)):
         for line in read_text(os.path.join(folder, name)).splitlines():
             try:
                 c = json.loads(line)
             except ValueError:
                 continue
-            if not (isinstance(c, dict) and re.match(r"[qc]c\d+\Z", str(c.get("id")))):
+            if not (isinstance(c, dict) and re.match(r"[qch]c\d+\Z", str(c.get("id")))):
+                continue
+            if CONCEPT_CLAIM_RE.match(c["id"]):  # the explanation's: no key or card rests on it
+                if claim_needs_signature(c) and not reading_digest(c, c.get("reading")):
+                    explained.append(c["id"])
                 continue
             held[c["id"]] = claim_holds(dict(c, standing="checked"), c.get("reading"))
             if claim_needs_signature(c) and not reading_digest(c, c.get("reading")):
@@ -651,6 +660,11 @@ def forms_note(folder, plan):
         out.append(
             "no key or card can rest on the figure of %s: its `reading` is missing, or is not all that "
             "the statement says of figures and people (figure_form.md)" % ", ".join(ids)
+        )
+    if explained:
+        out.append(
+            "the figure of %s is read once only: its `reading` is missing, or is not all that the statement says "
+            "of figures and people (figure_form.md)" % ", ".join(explained)
         )
     unlike = _unlike_claims(folder, names, held)
     if unlike:
@@ -1330,7 +1344,33 @@ def concept_flaws(text):
         CITATION_SOURCE_LINE_RE.match(line) for line in body.split("\n")
     ):
         out["link"] = "a link or a source line: its sources are listed under it from its claims"
+    heads = [hood_parts(text)[0]] + [p[0] for p in paragraphs if _is_head(p[0])]
+    if any(citation_ids(h) or HEAD_FIGURE_RE.search(h) or RANK_WORD_RE.search(h) for h in heads):
+        out["head"] = "a claim id, a figure or a word of rank in its title or a heading"
     return out
+
+
+def concept_headed(text):
+    """CONCEPT_FILE's text without the headings that stand over nothing, as when their paragraph was taken out."""
+    body = concept_block(text)[1]
+    lines = (body or "").split("\n")
+
+    def level(line):
+        return len(line) - len(line.lstrip("# ")) if line.lstrip().startswith("#") else 9
+
+    at = len(lines) - 1
+    while at > 0:  # from the last: a heading over an empty one goes with it
+        if _is_head(lines[at]):
+            under = next((x for x in lines[at + 1 :] if x.strip()), None)
+            if (
+                under is None
+                or _is_head(under)
+                and level(under.strip()) <= level(lines[at].strip())
+            ):
+                del lines[at : at + 1 + (at + 1 < len(lines) and not lines[at + 1].strip())]
+        at -= 1
+    now = "\n".join(lines)
+    return text if not body or now == body else text.replace(body, now, 1)
 
 
 def _concept_in_kits(files):
@@ -1356,6 +1396,34 @@ def _concept_in_kits(files):
     return problems
 
 
+def _claims_named(text, name):
+    """The claim ids that a file of the round cites, its cards' too."""
+    cards = [c.get("claims") or "" for c in parse_cards(text or "", name)[0]]
+    return set(citation_ids("%s\n%s" % (text or "", "\n".join("[%s]" % x for x in cards))))
+
+
+def _claims_of_case(files):
+    """The ids of the claims that are the case's: written for it, or cited in it."""
+    ids = {
+        cid
+        for name in (SEALED_FILES[1], KIT_FOR[SEALED_FILES[1]])
+        for cid in _claims_named(files.get(name), name)
+    }
+    for line in (files.get(CONCEPT_NOT_ITS) or "").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        ids |= {row["id"]} if isinstance(row, dict) and isinstance(row.get("id"), str) else set()
+    return ids
+
+
+def concept_files(folder):
+    """{name: text} of what the lint reads for the explanation beside the round's own files."""
+    paths = {name: os.path.join(folder, name) for name in (CONCEPT_FILE, CONCEPT_NOT_ITS)}
+    return {name: read_text(path) for name, path in paths.items() if os.path.isfile(path)}
+
+
 def concept_problems(files, plan=None, known=None, asked=True, spared=()):
     """Rule 17, what can be counted of the Under the hood explanation: a round that has one (concept_expected)
     holds it in CONCEPT_FILE, in form, for an item of the round that is not its basis question where there is
@@ -1369,11 +1437,13 @@ def concept_problems(files, plan=None, known=None, asked=True, spared=()):
     def add(what):
         problems.append("%s%s (references/standards_concept.md, rule 17)" % (CONCEPT_FILE, what))
 
+    if spared is None:
+        return problems
     if not concept_expected(plan):
         if text.strip():
             add(": this round has no Under the hood explanation: remove it")
         return problems
-    if not asked or spared is None:
+    if not asked:
         return problems
     counts = (plan or {}).get("counts") or {}
     wanted = [SEALED_FILES[0]] * bool((counts.get("mcqs") or 0) + (counts.get("focused") or 0))
@@ -1400,6 +1470,10 @@ def concept_problems(files, plan=None, known=None, asked=True, spared=()):
         add(": it belongs to the basis question: another item, and another mechanism than it asks")
     if CARD_OPEN_RE.search(text):
         add(": a card in it: it never becomes one")
+    if kid != "case" and set(citation_ids(text)) & _claims_of_case(files):
+        add(
+            ": it belongs to a question and cites a claim of the case's, which may not be reached: take another"
+        )
     flaws = [how for what, how in concept_flaws(body).items() if what not in spared]
     unknown = sum(1 for c in citation_ids(body) if known is not None and c not in known)
     if unknown:
@@ -1836,6 +1910,7 @@ def lint_round(
     blocking, notes = rank_problems(files, plan, claims, revised)  # claims first (#423)
     lint["blocking"] += blocking
     lint["notes"] += notes
+    lint["notes"] += _concept_ranks(files, claims) if spared is not None else []
     lint["notes"] += grade_problems(files)  # a grade at most once a point (#668)
     return lint
 
@@ -1852,12 +1927,20 @@ def _concept_abbreviations(files, common):
 
 
 def _concept_ranks(files, statements):
-    """For the author's own check alone: how many sentences of the explanation hold a word of rank or
-    comparison that none of its claims does (rank_beyond)."""
-    body = concept_block(files.get(CONCEPT_FILE))[1]
-    n = sum(1 for x in block_sentences(body) if rank_beyond(x, statements or {}))
+    """How many sentences of the explanation hold a figure, or a word of rank or comparison (rank_beyond), that
+    none of their claims does. It stops nothing: the checker reads each against its claims."""
+    statements = statements if isinstance(statements, dict) else {}
+
+    def beyond(x):
+        said = " ".join(str(statements.get(cid) or "") for cid in citation_ids(x))
+        figures = set(CONCEPT_FIGURE_RE.findall(strip_citations(x))) - set(
+            CONCEPT_FIGURE_RE.findall(said)
+        )
+        return bool(said) and bool(figures or rank_beyond(x, statements))
+
+    n = sum(1 for x in block_sentences(concept_block(files.get(CONCEPT_FILE))[1]) if beyond(x))
     return [
-        "%s: %d sentence%s with a word of rank or comparison that no claim it cites holds "
+        "%s: %d sentence%s with a figure or a word of rank that no claim it cites holds "
         "(references/standards_lint_claims.md)" % (CONCEPT_FILE, n, "" if n == 1 else "s")
     ] * bool(n)
 
@@ -2073,7 +2156,8 @@ def cmd_keys(args):
     by_file, problems = check_key_headers(paths, plan)
     files = {os.path.basename(p): read_text(p) for p in paths}
     if folder:
-        for kit in tuple(KIT_FOR.values()) + (CONCEPT_FILE,):
+        files.update(concept_files(folder))
+        for kit in KIT_FOR.values():
             if os.path.isfile(os.path.join(folder, kit)):
                 files[kit] = read_text(os.path.join(folder, kit))
     # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
@@ -2087,7 +2171,7 @@ def cmd_keys(args):
         if details:
             out["details"] = details
         note_lint_seen(folder, lint)
-    notes = lint["notes"] + _concept_ranks(files, claims) + forms_note(folder, plan)
+    notes = lint["notes"] + forms_note(folder, plan)
     if notes:
         out["warnings"] = notes
     print(json.dumps(out, indent=1, ensure_ascii=False))

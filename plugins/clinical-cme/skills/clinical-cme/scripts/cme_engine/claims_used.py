@@ -61,20 +61,27 @@ def side_searches(folder, sealed):
 def live_claims(work):
     """What the examiner searched for and used while grading (issue #804): {"searches": [{"find",
     "ids"}], "demands": [{"demand", "subtopic", "ids"}] (left out when none), "ms": the time they
-    took together, "used": [{"id", "why", "source_line"}]}, None without a search. A claim noted
-    twice stands as last noted."""
+    took together, "used": [{"id", "why", "source_line"}]}, None without a search or a use. A claim
+    noted twice stands as last noted. The form's own search (form_search_ms) is none of these."""
     searches, demands, ms, used = [], [], 0, {}
     for x in live_searches(work):
         if "used" in x:
             used[x["used"]] = {"id": x["used"], "why": x["why"], "source_line": x["source_line"]}
-        else:
+        elif "form" not in x:
             searches += [{"find": s["find"], "ids": s["ids"]} for s in x["searches"]]
             demands += x.get("demands") or []
             ms += x["ms"]
-    if not searches and not demands:
+    if not searches and not demands and not used:
         return None
     out = {"searches": searches, "ms": ms, "used": list(used.values())}
     return dict(out, demands=demands) if demands else out
+
+
+def form_search_ms(work):
+    """The milliseconds that looking for what limits the rubric's elements took as the grading form was
+    written (#938), None without such a search."""
+    took = [x["ms"] for x in live_searches(work) if "form" in x]
+    return sum(took) if took else None
 
 
 def unnamed_sources(live, sent):

@@ -66,6 +66,7 @@ from .lint import (
     concept_block,
     concept_expected,
     concept_flaws,
+    concept_headed,
     concept_words,
     folder_claim_statements,
     key_beyond,
@@ -1349,12 +1350,15 @@ CONCEPT_KEPT_WORDS = (
 
 
 def _explained_alone(folder, parts, new):
-    """The ids of the author's claims `new` that the explanation cites and no file of the round's `parts`
-    names: what they say is the explanation's, so no evidence file of a part lists them."""
+    """The ids of the author's claims `new` that no file of the round's `parts` names, nor named before a sentence
+    of theirs was mended: no evidence file of a part lists them, since what such a claim says may be the
+    explanation's, which may have cited it until that was mended."""
     texts = [os.path.join(folder, name) for s in parts for name in (s, text_file(s))]
     text = "\n".join(read_text(path) for path in texts if os.path.isfile(path))
-    told = set(checks_cited(folder, CONCEPT_FILE)) & {c["id"] for c in new}
-    return {cid for cid in told if not re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(cid), text)}
+    was = [str(e.get("was")) for s in parts for e in checks_mended(folder, s).values()]
+    text = "\n".join([text] + was)
+    ids = {c["id"] for c in new}
+    return {cid for cid in ids if not re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(cid), text)}
 
 
 def _concept_flaws(folder):
@@ -1380,8 +1384,11 @@ def _compose_concept(folder, every, bank, claims, verdicts, uses, revised, out, 
             why = says if status != "confirmed" else (may.get("why") or ["may not teach"])[0]
             unsure[cid] = {"verdict": "not_verified", "says": why}
     checks_cut(folder, CONCEPT_FILE, claims, unsure, theirs, [], left, stands=False)
+    path = os.path.join(folder, CONCEPT_FILE)
+    text = concept_headed(read_text(path))  # a heading goes with what stood under it
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
     _concept_mended(folder)
-    text = read_text(os.path.join(folder, CONCEPT_FILE))
     body, now = concept_block(text)[1], _concept_flaws(folder)
     broken = [k for k in now if k not in was]
 

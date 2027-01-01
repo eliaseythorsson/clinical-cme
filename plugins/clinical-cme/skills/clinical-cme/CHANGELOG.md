@@ -65,7 +65,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **Your claims bank can be asked what speaks against an action** (#937): the search behind a round now also finds the
   facts that limit a test, a treatment or a step that a round asks for, being optional, without evidence, not needed or
   not to be waited for. It is the first part of a larger change (#936), after which a round takes marks for an action
-  only when a source supports it for the patient in front of you; until then nothing in a round is different. The
+  only when a source supports it for the patient in front of you. The
   bank's index is built anew once after the update, which takes a few seconds behind the scenes.
 - **Each round prepared ahead leaves an explanation in your Library** (#930, ADR 0017): 500 to 1,000 words on how
   something behind its items works, such as how a laboratory measures an ion or how a breakpoint is set, whether or
@@ -82,6 +82,15 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   how long it takes to read, and its text with its sources as links when you open it. **Mark as read** keeps what is
   left. Your older Under the hood notes show as before.
 - Settings says what Under the hood now is.
+- **You lose marks for an action only if leaving it out would have changed something for the patient in front of you**
+  (#938). Before a missing test or treatment is marked down, the examiner now sees what your claims bank holds against
+  it, and has to say what would have gone differently. If nothing would, it does not count: no lost score, no gap and
+  nothing to work on, no card that tells you to do it, and the feedback does not advise it, now or at follow-up. A supported action that you missed
+  counts as before. It also holds for rounds that are already prepared, and adds no step while you wait. The session
+  log keeps what was set aside and why.
+- **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the
+  form of those notes (how many, their tags, how long, where, whether with a clock time) and never their words (#705).
+  It is for whoever maintains the skill and stays in the round's work folder; nothing in the round is different.
 
 ## Page update 6.4.0
 

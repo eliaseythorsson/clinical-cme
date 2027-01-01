@@ -158,6 +158,13 @@ Where the draft asks for it (a mark down on a key that rests on expert opinion o
 source), one plain sentence: how firm that point's evidence is, and that a reasoned disagreement
 is welcome. Never elsewhere, never as a formula.
 
+### 4.5 What is not advised
+
+Nothing the draft lists as set aside is asked for in the message, now or at follow-up, or named as
+missed. An action you add that no block, key or answer holds is searched for first, for what limits
+it: `--demand` in the message's one bank search (`claims_search.md`). Advise none that a claim
+limits for this patient.
+
 ## 5. Length and time
 
 No word target: the length follows from the answer. The fixed parts are short by

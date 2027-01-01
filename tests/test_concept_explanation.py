@@ -759,19 +759,22 @@ def test_an_explanation_changed_after_its_check_is_read_again(tmp_path):
 
 
 def test_it_is_read_again_after_the_revision_too_and_each_stop_is_counted(tmp_path):
-    """The lint stops the revised round for the explanation itself, twice: two texts, two stops."""
+    """The lint stops the round for the explanation itself, twice: two texts, two stops. After the revision it
+    stops no round, and a text changed since it was read is read again."""
     t = learner(tmp_path)
     folder = t.p("next")
     prepare(t, until="prepare_checking")
     checks(folder, verdicts={"qc1": "changed"})
-    assert roles(t.turn("--prepare")["next"]) == [("author", True, None)]
-    t.turn("--prepare")  # he is done: the re-check
-    rechecked(folder)
     for n in (3, 4):
         write(folder, FILE, concept_text("case", paragraphs=n))
         concept_checked(folder)  # whatever he says of it, it is under 500 words
         out = t.turn("--prepare")
         assert "Parts: headers" in out["next"]["helpers"][0]["brief"]
+    write(folder, FILE, GOOD)
+    concept_checked(folder)
+    assert roles(t.turn("--prepare")["next"]) == [("author", True, None)]
+    t.turn("--prepare")  # he is done: the re-check
+    rechecked(folder)
     cost = t.read_json("next", cme.PREP_COST_FILE)
     assert cost["sent_back"] == {"claim_changed": 1, "kit": 2}
     write(folder, FILE, GOOD.replace("turns evenly", "turns very evenly", 1))
@@ -945,3 +948,123 @@ def test_it_never_becomes_a_card(on):
     on.finish()
     _, out = played(on)
     assert "cards" not in out and DAY < PLAYED
+
+
+# ---------------------------------------------------------------- what the review of #930 found
+
+
+def tied_to_a_question(nxt, text=None):
+    folder = nxt.p("next")
+    explain(folder, text or concept_text("Q1"))
+    return folder
+
+
+@pytest.mark.parametrize("where", ["its claims file", "its kit", "its card", "nowhere"])
+def test_an_explanation_on_a_question_cites_no_claim_of_the_case(on, where):
+    """A round stopped before the case gives it: a source of the case's would tell of the case."""
+    cid = {"its claims file": "cc9", "nowhere": "qc1"}.get(where, "qc2")
+    folder = tied_to_a_question(on, concept_text("Q1").replace("[hc1]", "[hc1, %s]" % cid, 1))
+    write(
+        folder, "claims_case.jsonl", jsonl([claim("cc1"), claim("cc9")])
+    )  # that one is cited nowhere
+    kit = read(folder, "kit_case.md")
+    if where == "its kit":
+        write(folder, "kit_case.md", kit.replace("[cc1]", "[cc1, qc2]", 1))
+    if where == "its card":
+        card = "\n<!-- card: case -->\nfact: a/b/c\nclaims: qc2\n<!-- /card -->\n"
+        write(folder, "kit_case.md", kit + card)
+    r = on.run("keys", folder, "--plan", on.p("next", "plan.json"), ok=False)
+    said = [p for p in json.loads(r.stdout).get("problems") or [] if FILE in p]
+    assert ["a claim of the case's" in p for p in said] == [True] * (where != "nowhere")
+
+
+@pytest.mark.parametrize(
+    "was, now, refused",
+    [
+        ("keeps time**", "keeps time [hc1]**", True),
+        ("keeps time**", "keeps 90 beats**", True),
+        ("keeps time**", "always keeps time**", True),
+        ("keeps time**", "reads B12 and COVID-19**", False),
+        ("\n\nAt the", "\n\n### 3 wheels\n\nAt the", True),
+        ("\n\nAt the", "\n\n**The main wheel**\n\nAt the", True),
+        ("\n\nAt the", "\n\n### The wheel\n\nAt the", False),
+    ],
+)
+def test_the_title_and_the_headings_hold_no_id_figure_or_word_of_rank(was, now, refused):
+    found = flawed(GOOD.replace(was, now, 1))
+    assert ["in its title or a heading" in line for line in found] == [True] * refused
+
+
+def test_a_heading_goes_with_the_paragraph_that_was_under_it(on):
+    """The engine never takes out the last sentence under a heading: that goes back. The author may."""
+    folder, parts = on.p("next"), concept_text("case", paragraphs=9).split("\n\n")
+    lone = "The strike is a wheel too [hc1]."
+    under = ["### Striking", "#### Inside it", lone, "### Going"]
+    write(folder, FILE, "\n\n".join(parts[:4] + under + parts[4:]))
+    checks(folder, findings={"concept": [overstated(lone)]})
+    back(on)
+    under.remove(lone)
+    write(folder, FILE, "\n\n".join(parts[:4] + under + parts[4:]))
+    rechecked(folder)
+    _, out = on.finish("--revised")
+    text = given(on)["text"]
+    assert out["stashed"] is True and "### Going\n\nAt the" in text
+    assert "Striking" not in text and "Inside it" not in text and "\n\n\n" not in text
+
+
+@pytest.mark.parametrize("flaw", ["short", "gone", "no block"])
+def test_after_the_revision_a_flaw_of_form_costs_the_explanation_and_never_the_round(on, flaw):
+    folder = on.p("next")
+    checks(folder, findings={"concept": five_cut()})
+    back(on)
+    text = {"short": concept_text("case", paragraphs=3), "gone": "", "no block": "A text."}[flaw]
+    write(folder, FILE, text)
+    rechecked(folder)
+    r, out = on.finish("--revised")
+    assert out["stashed"] is True and out["under_the_hood"] is False and given(on) is None
+    assert any("goes without its Under the hood explanation" in w for w in out["warnings"])
+
+
+def test_a_claim_cut_from_the_explanation_is_in_no_evidence_file_wherever_it_was_filed(on):
+    folder = on.p("next")
+    wheel = claim("qc7", statement="A wheel with a bent tooth skips.", kind="mechanism")
+    write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), wheel]))
+    said = "A wheel with a bent tooth skips [qc7]."
+    write(folder, FILE, concept_text("case", paragraphs=8).replace(concept_sentence(3, 2), said))
+    checks(folder, findings={"concept": [overstated(said)]})
+    verdicts = [{"id": i, "verdict": "confirmed"} for i in ("qc1", "qc2", "qc7")]
+    write(folder, "claims_verdicts_questions.jsonl", jsonl(verdicts))
+    for _ in range(2):  # run again, it is cited nowhere at all
+        _, out = on.finish()
+        assert out["stashed"] is True and "bent tooth" not in json.dumps(given(on))
+        for name in cme.EVIDENCE_FOR.values():
+            assert "bent tooth" not in on.payload()["files"][name]
+
+
+def test_a_figure_no_claim_of_it_holds_is_counted_in_a_warning(on):
+    folder = on.p("next")
+    said = "The wheel turns 7 times an hour [hc1]."
+    write(folder, FILE, concept_text("case", paragraphs=8).replace(concept_sentence(3, 2), said))
+    checks(folder)
+    r, out = on.finish()
+    (line,) = [w for w in out["warnings"] if "a figure or a word of rank" in w]
+    assert "1 sentence" in line and "turns 7" not in r.stdout
+    dose = concept_claim("hc2", statement="Give a widget 5 mg of oil a day.", kind="dose", tier=1)
+    explain(folder, GOOD, [concept_claim(), dose])
+    keys = on.run("keys", folder, "--plan", on.p("next", "plan.json"))
+    assert "the figure of hc2 is read once only" in keys.stdout
+
+
+def test_an_item_with_something_set_aside_keeps_its_explanation_off_the_page(tmp_path):
+    """Nobody reads the text for what the learner was not to be told (#938)."""
+    work, held = str(tmp_path), {"v": 1, "item": "Q1", "title": "T", "text": "X", "sources": []}
+    write(work, cme.CONCEPT_READY, json.dumps(dict(held, key="k")))
+    write(work, "plan.json", json.dumps({"prepared": {"used": True, "concept": "k"}}))
+    st = {"config": dict(cme.DEFAULT_CONFIG), "profile": {}}
+    element = {"element": "Oil the pivot", "mark": "missed"}
+    rnd = {"items": [{"key": "Q1", "topic": "WID-01", "rubric": [element]}]}
+    assert cme.concept_given(work, st, rnd)["title"] == "T"
+    warnings = []
+    element.update(changes=cme.NOTHING, without="Nothing would have changed.")
+    assert cme.elements_aside(rnd["items"][0])
+    assert cme.concept_given(work, st, rnd, warnings) is None and len(warnings) == 1

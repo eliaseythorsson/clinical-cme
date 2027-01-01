@@ -9,6 +9,7 @@ from .claims_checks import checks_used
 from .claims_format import claim_expert
 from .lint import citation_ids, concept_block, hood_parts, strip_citations
 from .round_text import key_id
+from .rubric import elements_aside
 from .usage import under_the_hood_on
 from .utilities import CmeError, load_json, read_text, save_json
 from .work import CONCEPT_FILE, CONCEPT_READY, PLAN_FILE
@@ -84,10 +85,14 @@ def concept_take(work, plan, doc, key):
         save_json(dict(doc, key=key), os.path.join(work, CONCEPT_READY))
 
 
-def concept_given(work, st, rnd):
+SET_ASIDE = "the Under the hood explanation is left out of the page's list: something of its item was set aside"
+
+
+def concept_given(work, st, rnd, warnings=None):
     """What `save` keeps in the session document as `under_the_hood`: {"item", "topic", "title", "text", "sources"},
     when the plan's round brought an explanation and the item it belongs to is in the round as recorded (`rnd`).
-    None otherwise: it stays sealed with that item, or since the learner has turned it off meanwhile."""
+    None otherwise: it stays sealed with that item, or since the learner has turned it off meanwhile, or since
+    something of that item was set aside (#938): nobody reads the text for that before the page shows it."""
     if not under_the_hood_on(st):
         return None
     try:
@@ -101,6 +106,10 @@ def concept_given(work, st, rnd):
         return None
     for it in rnd.get("items") or []:
         if isinstance(it, dict) and key_id(it.get("key") or "") == key_id(held["item"]):
+            if elements_aside(it):
+                if warnings is not None:
+                    warnings.append(SET_ASIDE)
+                return None
             kept = {k: held[k] for k in ("title", "text", "sources")}
             return dict({"item": held["item"], "topic": it.get("topic")}, **kept)
     return None

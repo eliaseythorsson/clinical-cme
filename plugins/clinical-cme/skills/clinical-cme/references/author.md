@@ -109,8 +109,6 @@ Planning notes:
   You name no episode and search for none: the episodes are matched after grading.<!--end-->
 <!--if figures-->- Unless the plan's `figures.on` is false, each kit also gets `## Figures` (§3, "The kits'
   `## Figures` section").<!--end-->
-<!--if hood-->- With the plan's `under_the_hood` true, `sealed_concept.md`, written last: the round's Under the
-  hood explanation (rule 17, `standards_concept.md`).<!--end-->
 <!--if basis-->- With a `basis_question` in the plan, one item marked `basis_candidate` is written as a basis
   question, or the skip is recorded, as its `how` line says (rule 14). Choose the item before
   writing the short questions.<!--end-->
@@ -123,7 +121,7 @@ Planning notes:
 
 ## 2. Parts and order
 
-<!--if write !fast-->- `Parts: all` (the usual): all four files below<!--end--><!--if write hood-->, then `sealed_concept.md`<!--end--><!--if write !fast-->.
+<!--if write !fast-->- `Parts: all` (the usual): all four files below<!--end--><!--if write hood-->, then `sealed_concept.md` (rule 17)<!--end--><!--if write !fast-->.
 - `Parts: questions+kit` (preparing ahead, issue #387): `sealed_questions.md` and
   `kit_questions.md`, then reply `done`; a checker starts on them while you write the case, which
   comes next as `Parts: case` (to you again, or to a new author who reads them first). Write them

@@ -49,8 +49,7 @@ was played (rule 17; an older round's note has no `sources`)
 (`round_forms.md` §2; the page shows all four under
 "Reading, listening & figures"). Each figure is listed with its item and rubric
 element, the finding, the link, the source (`sign_in` when its page needs one), what to look at,
-and whether it was prepared with the round (`found: kit`) or found after the answers (`search`);
-the link also stays inline in the feedback as sent, beside the row it belongs to.
+and whether it was prepared with the round (`found: kit`) or found after the answers (`search`).
 
 When the feedback was written from a draft (`grading.md` §2), `save` also compares each
 draft with the message as sent and keeps, as the document's `prepared_feedback`, which prepared
@@ -58,7 +57,7 @@ blocks were used as prepared, which were changed and which were left out: `{"off
 "as_prepared": ["Q1 model", …], "changed": ["Q4.2 missed"], "discarded": []}`, with
 `"teaching": n`, the teaching blocks among those offered (claims first: written from, never sent),
 and `"shares": {"Q1 model": 1.0, …}`, each block's share of three-word runs found in the message
-as sent (0.9 or more counts as prepared, under 0.2 as left out). It stays out of the feedback and
+as sent. It stays out of the feedback and
 the ledger. Beside it, `feedback_words` (#749): for each message
 sent (`questions_feedback`, `feedback`), its parts as `{"part", "words", "repeated"}`,
 `repeated` the words of the part's sentences that an earlier part of the same message already
@@ -69,7 +68,9 @@ the log alone, `prepared_words` (by kind of block: `blocks`, `words`, `offered`,
 branches the round cites, and `side_searches`, the author's searches (`{"find", "found"}`), of the
 parts in the record; sealed until this save; and `live` (#804), the examiner's while grading:
 `searches` (`{"find", "ids"}`), `ms`, their time in all, and `used` (`{"id", "why", "source_line"}`);
-both with any `demands` (#937); `claims_held`: `disputes.md`.
+both with any `demands` (#937); `claims_held`: `disputes.md`. `demands` (#938): of the rubrics'
+`elements` how many were `limited`, `kept` as marked down and `set_aside` (`which`, with
+why), and `search_ms`.
 
 When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
 items graded that the source check verified into the document's `cards` list (`round_forms.md`
