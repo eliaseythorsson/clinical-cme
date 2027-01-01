@@ -3377,6 +3377,7 @@ def rechecking(E, args, flags, plan):
     for sealed in checked_parts(E, folder, plan):
         E.checks_recheck(folder, sealed)
         E.demands_to_check(folder, sealed)
+        E.checks_ask_again(folder, sealed)
         helpers += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed, True))
     helpers = round_checker(helpers, flags, folder=folder, again=True)
     if not helpers:
@@ -3403,6 +3404,7 @@ def prep_checking(E, work, flags):
         for sealed in unchecked(E, work, plan):
             E.checks_inputs(folder, sealed)  # the list and the stems, before any helper starts
             E.demands_to_check(folder, sealed)  # named by his brief alone, not by a start (#940)
+            E.checks_ask_again(folder, sealed)
             parts += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed))
         tags = tag_lists(E, work, plan, "tag")
         # the round's own tag list (one, a few tags) goes to the round's checker; any more get

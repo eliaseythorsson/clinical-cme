@@ -163,7 +163,7 @@ def test_he_is_given_each_action_with_its_support_and_what_limits_it(tmp_path, d
     assert (got["Q2"]["asks"], got["Q2"]["main"]) == ("Measure torvin", True)
     assert {c["id"] for c in got["Q2"]["limits"]} == {NOT_NEEDED, NOT_FOLLOWED}
     assert got["Q1 best answer"]["asks"] == "Tune the widget by hand."
-    assert got["Q1 best answer"]["main"] is True
+    assert "main" not in got["Q1 best answer"]  # its rubric names the decision, a diagnosis
     # nothing of it is printed
     said = json.dumps(o)
     assert TEST not in said and "case.2" not in said and NOT_NEEDED not in said
@@ -263,8 +263,16 @@ def test_the_brief_says_how_to_judge():
     with open(os.path.join(SKILL, "references", "item_check.md"), encoding="utf-8") as fh:
         brief = " ".join(fh.read().split())
     rule = brief.split("## What to rule on")[1].split("## What to write")[0]
-    assert "for **this** patient" in rule and "**In doubt, optional.**" in rule
-    assert "should be done in such a patient, not only that it exists" in rule
+    assert "for **this** patient" in rule and "**In doubt, optional**" in rule
+    # a recommendation whose patients include this one is enough, and a limit counts only if it is on him: on a large
+    # bank nearly every sound recommendation has claims that limit it in somebody
+    assert (
+        "should be done in patients who include this one (a plain recommendation is enough)" in rule
+    )
+    assert "or that it helps in this situation; not only that it exists" in rule
+    assert "is about **this** action in **this** patient" in rule
+    assert "a doubt about this patient that you can name" in rule
+    assert "On a `main` line `optional` and `wrong` send the round back" in rule
     assert all("- `%s`:" % x in rule for x in cme.RULINGS)
     # what an action looks like in a rubric, as the engine reads it
     line = re.search(r"In a rubric, `(do \[.*?)` is an action", brief).group(1)
@@ -309,14 +317,14 @@ def test_an_action_that_stands_is_asked_for_as_before(tmp_path, drafted):
     result = stashed(judged(w))
     assert [read(w.p("next"), n) for n in ("sealed_case.md", "kit_case.md")] == before
     assert "made_optional" not in result["checks"] and made_optional(w) == []
-    assert fates(w) == {"demands": 5, "optional": 0, "wrong": 0, "sent_back": 0}
+    assert fates(w) == {"demands": 4, "actions": 2, "optional": 0, "wrong": 0, "sent_back": 0}
 
 
 def test_what_is_printed_counts_and_names_nothing(tmp_path, drafted):
     w = a_round(tmp_path, drafted, AS_DEMAND)
     o = judged(w, {"case.2": "wrong", "case.4": "optional"})
     assert stashed(o)["checks"]["made_optional"] == 2
-    assert fates(w) == {"demands": 5, "optional": 1, "wrong": 1, "sent_back": 0}
+    assert fates(w) == {"demands": 4, "actions": 2, "optional": 1, "wrong": 1, "sent_back": 0}
     said = json.dumps(o)
     assert "demands" not in said and "sent_back" not in said  # the record's, as the rest of it is
     assert "case.2" not in said and "made up" not in said and TEST not in said
@@ -341,7 +349,7 @@ def test_a_word_of_his_on_what_is_not_on_the_list_counts_for_nothing(tmp_path, d
     before = read(w.p("next"), "sealed_case.md")
     result = stashed(turn(w))
     assert read(w.p("next"), "sealed_case.md") == before
-    assert fates(w)["demands"] == 4 and result["checks"]["findings"] == {"teach_only_key": 1}
+    assert fates(w)["demands"] == 3 and result["checks"]["findings"] == {"teach_only_key": 1}
     assert [cme.is_optional(e) for e in case_rubric(w)] == [False, True, False, False, True]
 
 
@@ -427,11 +435,12 @@ def a_best_answer(w):
 
 
 @pytest.mark.parametrize("ruling", NOT_STANDING)
-@pytest.mark.parametrize("what, item", [("case.3", "case"), ("Q2", "Q2"), ("Q1 best answer", "Q1")])
+@pytest.mark.parametrize("what, item", [("case.3", "case"), ("Q2", "Q2"), ("Q1.1", "Q1")])
 def test_a_main_decision_that_does_not_stand_goes_back_once_and_is_then_the_examiners(
     tmp_path, drafted, ruling, what, item
 ):
     w = a_round(tmp_path, drafted)
+    a_best_answer(w)
     sealed = [read(w.p("next"), n) for n in cme.SEALED_FILES]
     o = went_back(w, judged(w, {what: ruling}), item)
     assert o["next"]["result"]["checks"]["findings"]["main_decision"] == 1
@@ -461,7 +470,7 @@ def test_a_main_decision_that_does_not_stand_goes_back_once_and_is_then_the_exam
     (line,) = [x for x in cme.checks_flags(evidence)["%s model" % item] if "main decision" in x]
     assert "score it by what its claims support" in line and "grading.md §2.4" in line
     # each thing that the round asks for is counted once, whichever part was given him again
-    assert fates(w) == {"demands": 4, "optional": 0, "wrong": 0, "sent_back": 1}
+    assert fates(w) == {"demands": 4, "actions": 1, "optional": 0, "wrong": 0, "sent_back": 1}
 
 
 def checked_again(w, rulings=None):
@@ -476,12 +485,13 @@ def checked_again(w, rulings=None):
         write(w.p("next"), "item_check_%s.jsonl" % part, jsonl(said))
 
 
-@pytest.mark.parametrize("what", ["case.3", "Q2", "Q1 best answer"])
+@pytest.mark.parametrize("what", ["case.3", "Q2", "Q1.1"])
 @pytest.mark.parametrize("line", [None, {"ruling": "yes"}])
 def test_a_main_decision_without_a_ruling_is_a_fault_of_the_check(tmp_path, drafted, what, line):
     """Nothing is stashed and nothing goes back to the author: the check is not whole, and the checker is
     started again on that part's items."""
     w = a_round(tmp_path, drafted)
+    a_best_answer(w)
     begin(w)
     checked(w, {what: line and dict(line, item=what)})
     r, out = w.finish(ok=False)
@@ -513,7 +523,7 @@ def test_a_best_answer_that_asks_for_more_than_the_decision_is_shown_to_the_exam
     flags = cme.checks_flags(unpacked(w)["files"]["evidence_questions.md"])["Q1 model"]
     assert any("the best answer asks for more than stands" in x for x in flags)
     # nor does it count as a demand of its own, or need a line: Q1.1, Q2 and the case's two do
-    assert fates(w) == {"demands": 4, "optional": 0, "wrong": 0, "sent_back": 0}
+    assert fates(w) == {"demands": 4, "actions": 1, "optional": 0, "wrong": 0, "sent_back": 0}
     w = a_round(tmp_path / "2", drafted)
     a_best_answer(w)
     result = stashed(judged(w, {"Q1 best answer": None}))
@@ -542,44 +552,6 @@ def test_each_main_decision_of_a_case_is_named(tmp_path, drafted):
 DIAGNOSIS = "the decision: velkaritis, from the rash and the wrists :: Call it velkaritis"
 
 
-@pytest.mark.parametrize("left", [0, 1])
-def test_an_item_left_with_no_action_that_counts_goes_back_once(tmp_path, drafted, left):
-    w = a_round(tmp_path, drafted, AS_DEMAND)
-    with_rubric(w, lambda some: [DIAGNOSIS] + some[1:2] + ["the fever :: The fever"] + some[3:])
-    begin(w)
-    assert set(actions(w)) == {"case.2", "case.4"} and not any(
-        "main" in x for x in actions(w).values()
-    )
-    down = {"case.2": "optional", **({} if left else {"case.4": "wrong"})}
-    checked(w, down)
-    o = turn(w)
-    if left:
-        stashed(o)
-        return
-    went_back(w, o, "case")
-    brief = " ".join(brief_of(o).split())
-    assert (
-        "No action that counts is left in it** (`no_action`)" in brief and "case.2, case.4" in brief
-    )
-    # once: as its author leaves it, it is kept
-    mended(w.p("next"))
-    turn(w)
-    checked_again(w)
-    assert "no_action" not in stashed(turn(w))["checks"]["findings"]
-
-
-def test_an_item_whose_best_answer_fell_too_goes_back_for_that_alone(tmp_path, drafted):
-    """Its rubric has no decision that is an action, so the best answer is the main decision."""
-    w = a_round(tmp_path, drafted)
-    with_question(
-        w, rubric="- the decision: it hums :: It hums\n- do [qc1]: oil it || it rusts :: Oil it"
-    )
-    put(w, "Q1.2 teach", "Widgets hum when cold [qc1].")
-    o = went_back(w, judged(w, {"Q1 best answer": "wrong", "Q1.2": "optional"}), "Q1")
-    found = o["next"]["result"]["checks"]["findings"]
-    assert found["main_decision"] == 1 and "no_action" not in found
-
-
 def test_an_item_that_never_asked_for_an_action_does_not(tmp_path, drafted):
     w = a_round(tmp_path, drafted, AS_DEMAND)
     with_rubric(
@@ -598,8 +570,9 @@ def test_his_rulings_on_the_items_that_are_as_they_were_stand(tmp_path, drafted)
     """Q1 comes back: he is given what it asks for again, and nothing of the case, whose test stays optional; that
     the engine changed the case is no change of its author's."""
     w = a_round(tmp_path, drafted, AS_DEMAND)
+    a_best_answer(w)
     begin(w)
-    checked(w, {"case.2": "wrong", "Q1 best answer": "optional"})
+    checked(w, {"case.2": "wrong", "Q1.1": "optional"})
     path = w.p("next", "item_check_questions.jsonl")
     nothing = {"ruling": "stands", "item": "Q9.1", "note": "made up: of no item that is there"}
     write(w.p("next"), "item_check_questions.jsonl", jsonl([nothing]) + cme.read_text(path))
@@ -608,20 +581,21 @@ def test_his_rulings_on_the_items_that_are_as_they_were_stand(tmp_path, drafted)
     mended(w.p("next"), "Q1")
     o = turn(w)
     assert to_check(w) == ["Q1"] and to_check(w, "case") == []
-    assert set(asked(w, "questions")) == {"Q1 best answer"} and asked(w) == {}
+    assert set(asked(w, "questions")) == {"Q1.1", "Q1 best answer"} and asked(w) == {}
     checked_again(w)
     stashed(turn(w))
     assert [read(w.p("next"), n) for n in ("sealed_case.md", "kit_case.md")] == case
     # what was made optional at the first check is still said, and counted once
     assert made_optional(w) == ["case.2: wrong for this patient. made up: why it is so"]
-    assert fates(w) == {"demands": 5, "optional": 0, "wrong": 1, "sent_back": 1}
+    assert fates(w) == {"demands": 5, "actions": 2, "optional": 0, "wrong": 1, "sent_back": 1}
     assert "put back" not in json.dumps(o)
 
 
 def test_what_its_author_had_no_leave_to_change_keeps_its_ruling(tmp_path, drafted):
     """Q1 came back; he moved a word in the case too. It is put back (#926), and stands as it was ruled on."""
     w = a_round(tmp_path, drafted, AS_DEMAND)
-    went_back(w, judged(w, {"Q1 best answer": "optional"}), "Q1")
+    a_best_answer(w)
+    went_back(w, judged(w, {"Q1.1": "optional"}), "Q1")
     mended(w.p("next"), "Q1")
     with_rubric(
         w, lambda some: some[:3] + [some[3].replace("a week of", "two weeks of")] + some[4:]
@@ -661,7 +635,7 @@ def test_an_action_made_optional_is_not_brought_back_by_asking_for_it_again(tmp_
         assert ("case.2 teach" in blocks(w)) is counts
         assert result["checks"].get("made_optional", 0) == (0 if counts else 1)
         assert (
-            fates(w)["optional"] == 1 and fates(w)["demands"] == 5
+            fates(w)["optional"] == 1 and fates(w)["demands"] == 4
         )  # asked for twice, counted once
 
 
@@ -707,6 +681,7 @@ def test_an_action_that_is_another_by_now_is_not_covered_by_its_number(
 def test_a_main_decision_that_is_another_by_now_is_ruled_on_as_it_stands(tmp_path, drafted):
     """What he said of it in other words settles nothing: he is asked again, and for nothing else twice."""
     w = a_round(tmp_path, drafted, AS_DEMAND)
+    a_best_answer(w)
     begin(w)
     checked(w, {"case.2": "optional"})
     other = "do [cc1]: the decision: start dranol at night || weeks of fever :: Start dranol"
@@ -717,7 +692,7 @@ def test_a_main_decision_that_is_another_by_now_is_ruled_on_as_it_stands(tmp_pat
     assert {x["item"] for x in ruled_by_him(w, "case")} == {"case.2", "case.4", "case.4 teach 2"}
     turn(w)  # once more while he works: the same
     assert asked(w)["case.3"]["asks"].endswith("at night")
-    checked(w, {"case.2": "optional", "Q1 best answer": "wrong"})
+    checked(w, {"case.2": "optional", "Q1.1": "wrong"})
     went_back(w, turn(w), "Q1")
     # the case was checked as it now stands: with the revision of another item it is not given him again
     mended(w.p("next"), "Q1")
@@ -732,7 +707,9 @@ def test_a_main_decision_that_is_another_by_now_is_ruled_on_as_it_stands(tmp_pat
 def test_a_keyed_option_or_best_answer_that_is_another_by_now_is_ruled_on_anew(
     tmp_path, drafted, what
 ):
-    w = a_round(tmp_path, drafted)
+    """A best answer is the main decision in a round whose author began before the form of #939: his rubric names
+    none."""
+    w = a_round(tmp_path, drafted) if what == "Q2" else written(tmp_path)
     if what == "Q2":
         with_question(w, "Correct: **B**. It tells it from a scald [qc1].", "Give dranol")
     begin(w)
@@ -801,7 +778,7 @@ def test_the_packing_repeated_changes_nothing_more(tmp_path, drafted):
     w.finish()
     turn(w)
     assert [read(w.p("next"), n) for n in files] == once
-    assert fates(w) == {"demands": 5, "optional": 0, "wrong": 1, "sent_back": 0}
+    assert fates(w) == {"demands": 4, "actions": 2, "optional": 0, "wrong": 1, "sent_back": 0}
 
 
 def test_a_round_checked_before_there_were_rulings_is_packed_as_it_was(tmp_path, drafted):
@@ -818,7 +795,8 @@ def test_a_round_checked_before_there_were_rulings_is_packed_as_it_was(tmp_path,
 def test_the_next_plans_round_starts_without_them(tmp_path, drafted):
     w = a_round(tmp_path, drafted, AS_DEMAND)
     stashed(judged(w, {"case.2": "optional"}))
-    names = [ASKED % "case", "made_optional_case.jsonl"]
+    names = [ASKED % "case", "made_optional_case.jsonl", "unruled_case.jsonl"]
+    write(w.p("next"), names[-1], jsonl([{"id": "case.3", "asks": "made up"}]))
     assert all(os.path.isfile(w.p("next", n)) for n in names)
     cme.checks_clear(w.p("next"))
     assert not any(os.path.exists(w.p("next", n)) for n in names)
@@ -862,7 +840,7 @@ def test_the_usage_record_counts_what_became_of_what_a_round_asks_for(tmp_path):
     checker(w, rulings={"Q1.2": "optional", "Q1.3": "wrong", "Q2": "wrong"})
     went_back(w, turn(w), "Q2")
     assert cost(w)["sent_back"] == {"main_decision": 1}
-    first = {"demands": 4, "optional": 1, "wrong": 1, "sent_back": 1}
+    first = {"demands": 4, "actions": 2, "optional": 1, "wrong": 1, "sent_back": 1}
     assert cost(w)["demands"] == first  # Q1's three and Q2's keyed option
     mended(w.p("next"), "Q2")
     turn(w)
@@ -877,13 +855,13 @@ def test_the_usage_record_counts_what_became_of_what_a_round_asks_for(tmp_path):
 
 def test_the_statistics_show_it_by_round_and_as_medians(tmp_path):
     counts = [
-        {"demands": 12, "optional": 2, "wrong": 0, "sent_back": 0},
-        {"demands": 16, "optional": 4, "wrong": 1, "sent_back": 1},
-        {"demands": 14, "optional": 6, "wrong": 0, "sent_back": 0},
+        {"demands": 12, "actions": 8, "optional": 2, "wrong": 0, "sent_back": 0},
+        {"demands": 16, "actions": 12, "optional": 4, "wrong": 1, "sent_back": 1},
+        {"demands": 14, "actions": 9, "optional": 6, "wrong": 0, "sent_back": 0},
     ]
     got = cme._prepared_medians([{"demands": c} for c in counts] + [{"minutes": 3}])
     assert got["prepared_demands"] == {
-        **{"rounds": 3, "demands": 14, "optional": 4},
+        **{"rounds": 3, "demands": 14, "actions": 9, "optional": 4},
         **{"wrong": 0, "sent_back": 0},
     }
     assert cme.prep_cost_problems({"demands": counts[0]}, "x") == []
@@ -941,7 +919,7 @@ def test_the_twin_reaches_the_learner_with_the_test_optional_and_it_costs_him_no
     fill_reflection(w)
     assert run(w, "turn", "--work", w.path)["phase"] == "closed"
     w.publish()
-    counts = {"demands": 5, "optional": 1, "wrong": 0, "sent_back": 0}
+    counts = {"demands": 4, "actions": 2, "optional": 1, "wrong": 0, "sent_back": 0}
     assert w.read_ledger()["sessions"][-1]["usage"]["prepared"]["demands"] == counts
     usage = json.loads(w.run("stats", "--work", w.path).stdout)["usage"]
     assert usage["last"][-1]["prepared"]["demands"] == counts
@@ -982,3 +960,171 @@ def test_credit_for_what_is_wrong_lifts_no_item():
         some = dict(it, rubric=it["rubric"] + [dict(extra, **wrong)])
         assert cme.credit_lifts(some) is not bool(wrong)
         assert len(cme.elements_shown(some["rubric"])) == (1 if wrong else 2)
+
+
+# ---------------------------------------------------------------- what the review of #940 found
+
+
+def test_a_question_on_a_diagnosis_is_decided_by_it_and_its_best_answer_is_only_shown(
+    tmp_path, drafted
+):
+    """`the decision: it hums`: no action, and the item's main decision all the same. A test that the best answer
+    names beside it costs no mark, and sends nobody back."""
+    w = a_round(tmp_path, drafted)
+    begin(w)
+    assert "main" not in asked(w, "questions")["Q1 best answer"]
+    checked(w, {"Q1 best answer": "optional"})
+    result = stashed(turn(w))
+    assert result["checks"]["findings"]["best_answer"] == 1 and result["contradicted"] == 0
+    flags = cme.checks_flags(unpacked(w)["files"]["evidence_questions.md"])["Q1 model"]
+    assert any("the best answer asks for more than stands" in x for x in flags)
+
+
+def an_older_check(w):
+    """The checks of an engine that had no list: nobody was asked to rule on anything."""
+    begin(w)
+    checked(w)
+    for part in ("questions", "case"):
+        os.remove(w.p("next", ASKED % part))
+        rows = cme.checks_lines(w.p("next", "item_check_%s.jsonl" % part))
+        write(
+            w.p("next"),
+            "item_check_%s.jsonl" % part,
+            jsonl([x for x in rows if "ruling" not in x]),
+        )
+
+
+def test_an_update_between_the_send_back_and_the_re_check_takes_nothing_and_starts_nobody_twice(
+    tmp_path, drafted
+):
+    """Only what came back is on a list. The rest was checked by an engine that asked for no ruling."""
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    an_older_check(w)
+    path = w.p("next", "item_check_questions.jsonl")
+    one = {"kind": "second_answer", "item": "Q1", "block": "Q1 model", "note": "made up"}
+    write(w.p("next"), "item_check_questions.jsonl", jsonl([one]) + cme.read_text(path))
+    went_back(w, turn(w), "Q1")
+    before = read(w.p("next"), "sealed_case.md"), read(w.p("next"), "kit_case.md")
+    mended(w.p("next"), "Q1")
+    turn(w)
+    assert asked(w) == {} and set(asked(w, "questions")) == {"Q1 best answer"}
+    checked_again(w)
+    stashed(turn(w))
+    assert (read(w.p("next"), "sealed_case.md"), read(w.p("next"), "kit_case.md")) == before
+    assert fates(w) == {"demands": 0, "actions": 0, "optional": 0, "wrong": 0, "sent_back": 0}
+
+
+def test_an_item_of_which_he_was_given_nothing_is_not_asked_about():
+    """Two questions of one part, of which the re-check listed one: the other has no fate, and needs no ruling."""
+    line = "<!-- rubric: Q%d -->\n- do [qc1]: the decision: oil it || it rusts :: Oil it\n<!-- /rubric -->\n"
+    asks = "the decision: oil it"
+    row = {"id": "Q1.1", "asks": asks, "support": [{"id": "qc1"}]}
+    got = cme.demands_ruled(line % 1 + line % 2, [row], [])
+    assert [d["id"] for d in got] == ["Q1.1"] == [d["id"] for d in cme.unruled(got)]
+
+
+def test_a_checker_who_gives_no_ruling_is_started_once_more_and_no_third_time(tmp_path, drafted):
+    w = a_round(tmp_path, drafted)
+    begin(w)
+    checked(w, {"case.3": None})
+    for _ in range(2):  # asked again while he works: the same start, and no new fault
+        o = turn(w)
+        assert o["phase"] == "prepare_checking" and roles(o["next"]) == [("checker", True, None)]
+    checked(w, {"case.3": None})
+    sealed = read(w.p("next"), "sealed_case.md")
+    result = stashed(turn(w))
+    # as its author wrote it, and the examiner knows
+    assert read(w.p("next"), "sealed_case.md") == sealed and result["revise"] is False
+    assert result["checks"]["findings"]["unruled"] == 1 and result["contradicted"] == 0
+    flags = cme.checks_flags(unpacked(w)["files"]["evidence_case.md"])["case model"]
+    assert any("did not say whether the main decision stands" in x for x in flags)
+
+
+def test_one_started_before_the_list_was_there_is_asked_once_more_before_anything_is_taken(
+    tmp_path, drafted
+):
+    """The plugin was updated while he worked: no ruling at all in his file is no word on any action."""
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    with_rubric(w, lambda some: [DIAGNOSIS] + some[1:2] + ["the fever :: F"] + some[3:])
+    begin(w)
+    checked(w, {"case.2": None, "case.4": None})
+    o = turn(w)
+    assert o["phase"] == "prepare_checking" and roles(o["next"]) == [("checker", True, None)]
+    checked(w)
+    stashed(turn(w))
+    assert made_optional(w) == []
+
+
+@pytest.mark.parametrize(
+    "name", ["case.2: measure torvin", "`case.2`", "case.2.", "case.2 - measure torvin"]
+)
+def test_a_name_that_says_more_than_the_id_is_read(tmp_path, drafted, name):
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    line = {"ruling": "stands", "item": name, "note": "made up"}
+    stashed(judged(w, {"case.2": line}))
+    assert made_optional(w) == []
+
+
+def test_an_item_named_alone_is_read_only_where_it_has_one_line():
+    ids = ["q1 best answer", "q2", "case.2", "case.22"]
+    assert cme.ruling_on("Q1", ids) == "q1 best answer" and cme.ruling_on("Q2", ids) == "q2"
+    assert cme.ruling_on("case.22: x", ids) == "case.22"
+    assert cme.ruling_on("Q1 best answer: x", ["q1", *ids]) == "q1 best answer"
+    assert [cme.ruling_on(x, ids) for x in ("case", "case.3", "case.222", "", "Q")] == [None] * 5
+
+
+def test_a_line_that_is_a_finding_and_a_ruling_is_read_as_both(tmp_path, drafted):
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    one = finding("second_answer", "case model", "x", item="case.3")
+    line = dict(one, ruling="stands", item="case.3")
+    o = judged(w, {"case.3": line})
+    went_back(w, o, "case")
+    assert o["next"]["result"]["checks"]["findings"]["second_answer"] == 1
+
+
+def test_an_item_whose_named_diagnosis_stands_is_sound_without_an_action(tmp_path, drafted):
+    """Every action of it became optional. The diagnosis is its main decision, and nothing is wrong with it."""
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    with_rubric(w, lambda some: [DIAGNOSIS] + some[1:2] + ["the fever :: F"] + some[3:])
+    result = stashed(judged(w, {"case.2": "optional", "case.4": "wrong"}))
+    assert result["revise"] is False and "no_action" not in result["checks"]["findings"]
+    assert result["checks"]["made_optional"] == 2
+
+
+def test_a_name_in_quotes_is_read_after_the_revision_of_another_item_too(tmp_path, drafted):
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    a_best_answer(w)
+    line = {"ruling": "stands", "item": "`case.2`", "note": "made up"}
+    went_back(w, judged(w, {"case.2": line, "Q1.1": "wrong"}), "Q1")
+    mended(w.p("next"), "Q1")
+    turn(w)
+    checked_again(w)
+    stashed(turn(w))
+    assert made_optional(w) == []
+
+
+def test_a_ruling_that_came_with_a_finding_is_on_its_words_as_well(tmp_path, drafted):
+    """The finding stays when the decision is another by now; the ruling on the older words does not."""
+    w = a_round(tmp_path, drafted)
+    begin(w)
+    one = {"kind": "teach_only_key", "block": "case model", "item": "case.3", "note": "made up"}
+    checked(w, {"case.3": dict(one, ruling="stands")})
+    other = "do [cc1]: the decision: start dranol at night || weeks of fever :: Start dranol"
+    with_rubric(w, lambda some: some[:2] + [other] + some[3:])
+    assert turn(w)["phase"] == "prepare_checking"
+    assert [x for x in cme.checks_lines(w.p("next", "item_check_case.jsonl")) if "kind" in x] == [
+        one
+    ]
+
+
+def test_at_the_re_check_too_he_is_started_once_more_for_a_ruling(tmp_path, drafted):
+    w = a_round(tmp_path, drafted)
+    a_best_answer(w)
+    went_back(w, judged(w, {"Q1.1": "optional"}), "Q1")
+    mended(w.p("next"), "Q1")
+    turn(w)
+    for n in range(2):
+        checked_again(w, {"Q1.1": None})
+        o = turn(w)
+        assert o["phase"] == ("prepared" if n else "prepare_revising")
+    assert stashed(o)["checks"]["findings"]["unruled"] == 1

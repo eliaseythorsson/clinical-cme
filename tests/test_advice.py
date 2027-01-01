@@ -35,6 +35,7 @@ from test_mend_only_faulty import to_check
 from test_narrowed_sentence import finding
 from test_round_cost import unpacked
 from test_rulings import (
+    a_best_answer,
     asked,
     begin,
     blocks,
@@ -312,7 +313,7 @@ def test_advice_that_does_not_stand_is_taken_out_and_sends_nobody_back(tmp_path,
     assert twin_claims()[0]["statement"][:-1] in line  # what the claim does say
     # counted with what is settled without the author; what the round asks for is counted apart (#940)
     assert cost(w)["settled"] == 1 and cost(w)["sent_back"] == {}
-    assert fates(w) == {"demands": 4, "optional": 0, "wrong": 0, "sent_back": 0}
+    assert fates(w) == {"demands": 3, "actions": 1, "optional": 0, "wrong": 0, "sent_back": 0}
 
 
 def test_advice_that_stands_is_taught(tmp_path, drafted):
@@ -466,8 +467,9 @@ def test_one_written_anew_since_has_no_ruling_and_falls(tmp_path, drafted):
 
 def test_after_a_revision_only_what_changed_is_put_to_him_again(tmp_path, drafted):
     w = a_round(tmp_path, drafted)
+    a_best_answer(w)
     teaches(w, REST, AGAIN)
-    some = {TEACH + " 2": "optional", "case model 1": "optional", "Q1 best answer": "wrong"}
+    some = {TEACH + " 2": "optional", "case model 1": "optional", "Q1.1": "wrong"}
     went_back(w, judged(w, some), "Q1")
     assert body(w) == REST
     mended(w.p("next"), "Q1")
@@ -582,12 +584,13 @@ def test_a_ruling_on_a_rewritten_card_outlives_the_revision_of_an_item(tmp_path,
     """It is of no item that could come back, so nobody is asked about it again."""
     for n, (ruling, verdict) in enumerate((("stands", "verified"), ("optional", "dropped"))):
         w = a_round(tmp_path / str(n), drafted)
+        a_best_answer(w)
         plan = w.read_json("next", "plan.json")
         w.write("next/plan.json", dict(plan, cards_rewrite=[{"fact": REPEAT["fact"]}]))
         with_cards(w, card("rewrite", update="yes", **REPEAT))
         name = "REWRITE card velkaritis/torvin/repeat"
         line = {"ruling": ruling, "item": name, "note": "made up: his reason"}
-        went_back(w, judged(w, {name: line, "Q1 best answer": "wrong"}), "Q1")
+        went_back(w, judged(w, {name: line, "Q1.1": "wrong"}), "Q1")
         mended(w.p("next"), "Q1")
         turn(w)
         assert to_check(w, "case") == []

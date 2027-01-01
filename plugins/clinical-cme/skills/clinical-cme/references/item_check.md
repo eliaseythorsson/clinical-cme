@@ -84,11 +84,15 @@ option and best answer (`main`: what its item is on): its `support`, what goes w
 `limits`, what the claims bank holds against it, the nearest first. Many are beside the point, and an action
 with none is not thereby supported. Search for nothing. Rule on each, for **this** patient:
 
-- `stands`: a claim in `support` says that it should be done in such a patient, not only that it exists, is one of
-  several or is accurate; something would go wrong here without it; and nothing limits it here. An answer that asks
-  for nothing (a diagnosis) rests on the case, and stands by it.
-- `optional`: one of these fails. **In doubt, optional.**
+- `stands`: a claim in `support` says that it should be done in patients who include this one (a plain
+  recommendation is enough), or that it helps in this situation; not only that it exists, is one of several or is
+  accurate. Something would go wrong here without it, and nothing in `limits` is about **this** action in **this**
+  patient. An answer that asks for nothing (a diagnosis) rests on the case, and stands by it.
+- `optional`: one of these fails. **In doubt, optional**: a doubt about this patient that you can name in `note`. That
+  `limits` holds claims is none: nearly every sound recommendation has some, on other patients, doses or times.
 - `wrong`: it should not be done in this patient.
+
+On a `main` line `optional` and `wrong` send the round back to its author.
 
 A line with `says` in place of `asks` is **advice**: a sentence of a prepared block (`case.4 teach 2`: the second of
 that block) or a card that tells the learner to do more than its item asks for. Rule on it in the same way, by the

@@ -146,8 +146,9 @@ from .rulings import (
     is_ruling,
     main_faults,
     not_standing,
+    ruling_on,
     unruled,
-    without_actions,
+    unruled_faults,
 )
 from .subjects import SubjectIndex, subject_list
 from .utilities import CmeError, die, iso, load_json, read_text, save_json
@@ -232,6 +233,7 @@ CHECKS_GIVEN = "items_given_%s.json"  # the engine's: what each item was when it
 CHECKS_LOG = "claims_log_%s.md"  # the author's (author_claims.md §2): the item checker reads it
 DEMANDS_FILE = "demands.json"  # what the round asks for and what limits it: `keys`, demands.py
 CHECKS_ASKED = "demands_to_check_%s.jsonl"  # the same for the checker to rule on: demands.py
+CHECKS_UNRULED = "unruled_%s.jsonl"  # the main decisions he was started once more for
 CHECKS_OPTIONAL = "made_optional_%s.jsonl"  # the actions made optional, at either check
 CHECKS_CUT = (
     "cut_%s.jsonl"  # the teaching sentences narrowed or taken out, at either check (checks_cut)
@@ -868,6 +870,7 @@ def checks_clear(folder):
     claims by the same ids."""
     kinds = (CHECKS_NEW, CHECKS_LIST, CHECKS_VERDICTS, CHECKS_ITEM, CHECKS_SOLVER, CHECKS_STEMS)
     kinds += (CHECKS_LOG, CHECKS_CUT, CHECKS_ITEMS, CHECKS_GIVEN, CHECKS_ASKED, CHECKS_OPTIONAL)
+    kinds += (CHECKS_UNRULED,)
     for kind in kinds:
         for sealed in CHECKED_FILES:
             for first in (False, True):
@@ -958,7 +961,11 @@ def checks_recheck(folder, sealed):
         return asked()
     was = {n: t for n, t in (sent_back(folder).get("files") or {}).items() if isinstance(t, str)}
     known = (items, part_items(was, sealed)[0] if was else {})
-    found = [(x, _of_rewrite(x) or finding_items(x, known)) for x in _checker_lines(folder, sealed)]
+    ids = [demand_key(x["id"]) for x in checks_asked(folder, sealed) or ()]
+    found = [
+        (x, finding_items(x, known) or _ruling_items(x, ids, items))
+        for x in _checker_lines(folder, sealed)
+    ]
     found = [(x, of) for x, of in found if of or not is_ruling(x)]  # on nothing that is there
     if changed and not all(of for _, of in found):
         changed = list(now["items"])  # a finding nobody can place: it may be settled in any of them
@@ -982,10 +989,11 @@ def checks_recheck(folder, sealed):
     return asked()
 
 
-def _of_rewrite(x):
-    """[REWRITE_ITEM] for a ruling on a card rewritten (#941): of no item, and as it was (round_items.hold)."""
-    ours = is_ruling(x) and demand_item(finding_text(x, "item")) == REWRITE_ITEM
-    return [REWRITE_ITEM] if ours else []
+def _ruling_items(x, ids, items):
+    """The item of `items` that a ruling is on, when its name says more than the id (rulings.ruling_on); or
+    REWRITE_ITEM, on a card rewritten (#941), which is of no item, and as it was (round_items.hold)."""
+    on = is_ruling(x) and ruling_on(finding_text(x, "item"), ids)
+    return [demand_item(on)] if on and demand_item(on) in (REWRITE_ITEM, *items) else []
 
 
 def _claims_unread(folder, sealed, begun):
@@ -1095,9 +1103,35 @@ def checks_missing(folder, sealed, revised=False, rulings=True):
     for name, kind in (("solver", CHECKS_SOLVER), ("item", CHECKS_ITEM))[explains:]:
         if not _ended(folder, kind, sealed) or (explains and concept_unread(folder)):
             out.append(name)
-    if rulings and "item" not in out and unruled(checks_ruled(folder, sealed)):
+    if rulings and "item" not in out and _unruled_once(folder, sealed):
         out.append("item")
     return out
+
+
+def _unruled_once(folder, sealed):
+    """The main decisions of a part without a ruling, or all that it asks for when its checker gave no ruling at all
+    (he was started before an update, and had no list), but for those on which he was asked twice
+    (checks_ask_again)."""
+    asked = [
+        (x.get("id"), x.get("asks"))
+        for x in checks_lines(checks_file(folder, CHECKS_UNRULED, sealed))
+    ]
+    every = checks_ruled(folder, sealed)
+    some = every if all(d["ruling"] is None for d in every) else unruled(every)
+    return [d for d in some if (d["id"], d["asks"]) not in asked]
+
+
+def checks_ask_again(folder, sealed):
+    """The item checker is done, and a main decision has no ruling: note it, and take the end line out of his file,
+    so that he is started once more for it. One that he leaves out again is missing no more (_unruled_once): a
+    preparation does not start him without end for a line that he does not write."""
+    some = _unruled_once(folder, sealed) if _ended(folder, CHECKS_ITEM, sealed) else []
+    if not some:
+        return
+    path = checks_file(folder, CHECKS_UNRULED, sealed)
+    _write_lines(path, checks_lines(path) + [{k: d[k] for k in ("id", "asks")} for d in some])
+    path = checks_file(folder, CHECKS_ITEM, sealed)
+    _write_lines(path, [x for x in checks_lines(path) if "end" not in x])
 
 
 # ---- reading them (finish-prepare)
@@ -1597,9 +1631,7 @@ def checks_compose(
     for s in parts:
         _make_optional(folder, s, checks_unsupported(folder, s, stands))
     optional = {s: checks_made_optional(folder, s) for s in parts}
-    ruled = {s: main_faults(asked[s]) for s in parts}
-    for s in () if revised else parts:
-        ruled[s] += _without_actions(folder, s, optional[s], ruled[s])
+    ruled = {s: main_faults(asked[s]) + unruled_faults(asked[s]) for s in parts}
     out = {
         "claims": dict.fromkeys(("confirmed", "changed", "overstated", "not verified"), 0),
         "bank": 0,
@@ -1840,8 +1872,16 @@ def checks_rule_anew(folder, sealed, same):
     """What the checker was given to rule on is written anew: of his rulings on the older list only those on `same`
     (the ids that ask for the same by now) are left in his file. A ruling is on the words it was given on."""
     path, same = checks_file(folder, CHECKS_ITEM, sealed), [demand_key(x) for x in same]
+    ids = [demand_key(x["id"]) for x in checks_asked(folder, sealed) or ()]
+
+    def on_these(x):
+        return "ruling" not in x or ruling_on(finding_text(x, "item"), ids) in same
+
     rows = checks_lines(path)
-    kept = [x for x in rows if not is_ruling(x) or demand_key(finding_text(x, "item")) in same]
+    kept = [x if on_these(x) else {k: v for k, v in x.items() if k != "ruling"} for x in rows]
+    kept = [
+        x for x, was in zip(kept, rows) if x is was or x.get("kind")
+    ]  # one that is a finding too
     if kept != rows:
         _write_lines(path, kept)
 
@@ -1907,20 +1947,6 @@ def _make_optional(folder, sealed, down):
         save_json(given, checks_file(folder, CHECKS_GIVEN, sealed))
 
 
-def _without_actions(folder, sealed, optional, ruled):
-    """The findings on the items that are left without an action that counts, once their actions were made
-    `optional`; not one that goes back for its main decision already (`ruled`)."""
-    made = [dict(x, id=name) for name, x in optional]
-    left = without_actions(read_text(os.path.join(folder, sealed)), made)
-    back = {f["item"] for f in ruled if f["kind"] == "main_decision"}
-    said = "made optional, each for its own reason: %s"
-    return [
-        {"kind": "no_action", "item": kid, "block": "%s model" % kid, "note": said % ", ".join(ids)}
-        for kid, ids in left.items()
-        if kid not in back
-    ]
-
-
 def _optional_line(name, x):
     """The evidence file's line on an action made optional (checks_wrong reads the wrong ones again)."""
     how, why = OPTIONAL_HOW.get(x.get("ruling"), OPTIONAL_HOW[None]), checks_text(x.get("why"))
@@ -1937,7 +1963,8 @@ def checks_wrong(text):
 def _demand_fates(folder, parts, asked, before, ruled):
     """What became of what the round asks for, as counts for the usage record (#940); None when nobody was asked.
     `demands`: what he ruled on, a best answer only where it is the item's main decision, with what was made
-    optional before (`before`) and is on no list any more; `optional`, `wrong`: made so, at either check;
+    optional before (`before`) and is on no list any more; `actions`: those of them that could be made optional,
+    being no main decision, keyed option or best answer; `optional`, `wrong`: made so, at either check;
     `sent_back`: the main decisions for which the round now goes back (`ruled`: none after the revision)."""
     if all(checks_asked(folder, s) is None for s in parts):
         return None
@@ -1950,7 +1977,9 @@ def _demand_fates(folder, parts, asked, before, ruled):
     gone = set(named(before.get)) - {(d["item"], d["asks"]) for d in now}
     wrong = sum(x.get("ruling") == WRONG_HERE for x in made.values())
     back = [f for s in parts if ruled for f in ruled[s] if f["kind"] == "main_decision"]
-    counts = {"demands": len(now) + len(gone), "optional": len(made) - wrong, "wrong": wrong}
+    actions = sum(not d["main"] for d in now) + len(gone)
+    counts = {"demands": len(now) + len(gone), "actions": actions}
+    counts.update(optional=len(made) - wrong, wrong=wrong)
     return dict(counts, sent_back=len(back))
 
 
@@ -2217,7 +2246,7 @@ def _compose_part(
     """One part's evidence file, its kit mended first, its counts added to `out`. `wrong`: the claims
     whose page does not bear them out, {id: verdict line}; `author`: those of them that go back; `parts`:
     all of the round, whose findings may be on words that this one has too; `ruled`: the findings that the
-    rulings on what it asks for are (rulings.main_faults, _without_actions); `advice`: those on what it advises
+    rulings on what it asks for are (rulings.main_faults, unruled_faults); `advice`: those on what it advises
     (_advice_ruled_out), which come before the checker's own on the same sentence: one that says too much and
     advises what does not stand is not made right by saying less."""
     author = () if revised else author  # never a second time

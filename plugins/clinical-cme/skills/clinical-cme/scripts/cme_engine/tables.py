@@ -1754,7 +1754,8 @@ WORK_FILES = (
         "`item_check_<part>.jsonl`, `solver_<part>.jsonl`; after the revision the first pass's set aside as "
         "`<name>.first.jsonl` for the re-check, #423), `finish-prepare` with them "
         "(`evidence_<part>.md`; `cut_<part>.jsonl`: each teaching sentence narrowed or taken out of "
-        "the kit, ADR 0051; `made_optional_<part>.jsonl`: each action made optional, ADR 0053; `send_back.md` and "
+        "the kit, ADR 0051; `made_optional_<part>.jsonl`: each action made optional, ADR 0053; "
+        "`unruled_<part>.jsonl`: what its checker was asked for once more; `send_back.md` and "
         "`.json`: what came back, and the round as it then stood; "
         "`items_given_<part>.json`, `items_to_check_<part>.md`: the re-check's)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` "

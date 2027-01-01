@@ -102,7 +102,7 @@ FLAWED_ITEM = ("weak_options", "unreal_datum")
 ENGINE_FINDINGS = {
     "either": (True, "the two positions of a key do not stand"),
     "main_decision": (True, "the main decision does not stand for this patient"),
-    "no_action": (True, "no action that counts is left in it"),
+    "unruled": (False, "the checker did not say whether the main decision stands for this patient"),
     "best_answer": (False, "the best answer asks for more than stands for this patient"),
     "advice": (False, "advice that does not stand for this patient"),
 }
