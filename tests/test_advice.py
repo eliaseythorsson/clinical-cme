@@ -32,7 +32,7 @@ from test_limits_while_grading import (
     to_send,
 )
 from test_mend_only_faulty import to_check
-from test_narrowed_sentence import finding
+from test_narrowed_sentence import finding, put
 from test_round_cost import unpacked
 from test_rulings import (
     a_best_answer,
@@ -52,6 +52,8 @@ from test_supported_demands import (  # noqa: F401  (the fixture)
     a_round,
     case_rubric,
     drafted,
+    with_question,
+    with_rubric,
 )
 from test_turn_prepare import turn
 from twin import (
@@ -424,6 +426,14 @@ def test_it_sends_nothing_back_wherever_it_stands_and_whatever_it_rests_on(tmp_p
         assert stashed(turn(w))["checks"]["findings"].get("advice", 0) + 1 >= 1
 
 
+def test_what_rests_on_a_claim_that_goes_back_is_sent_back_for_that_alone(tmp_path, drafted):
+    """The dose of the main decision is another on its page. That the advice fell too is no fault of its own."""
+    w = a_round(tmp_path, drafted)
+    teaches(w, REST, "Repeat torvin before discharge [cc1].")
+    went_back(w, ruled_out(w, "optional", "case model 1", cc1="changed"), "case")
+    assert cost(w)["sent_back"] == {"claim_changed": 1}
+
+
 def test_the_teaching_of_an_action_made_optional_goes_with_it_and_nothing_is_said_twice(
     tmp_path, drafted
 ):
@@ -637,10 +647,10 @@ def test_what_says_no_more_than_an_action_falls_with_it(tmp_path, drafted, rulin
         some = (read(w.p("next"), n) for n in ("kit_case.md", "evidence_case.md"))
         return [re.sub(r"(?m)^Checked: [\d-]+", "", x) for x in some]
 
-    once = packed()
+    once, counts = packed(), w.finish()[1]["checks"]["findings"]
+    assert counts["advice"] == 2  # (the third was taken out)
     turn(w)
-    w.finish()
-    assert packed() == once
+    assert w.finish()[1]["checks"]["findings"] == counts and packed() == once
 
 
 def test_what_rests_on_another_action_too_stays(tmp_path, drafted):
@@ -841,7 +851,8 @@ def test_the_examiner_is_told_where_the_results_bank_still_offers_what_fell(
     w.write("next/sealed_case.md", sealed)
     stashed(judged(w, {"case.2": "optional"}))
     evidence = unpacked(w)["files"]["evidence_case.md"].split("## Made optional")[1]
-    assert ("on its line `Add if not ordered`: case.2." in evidence) is said
+    assert ("`Add if not ordered`" in evidence) is said
+    assert ("`Add if not ordered`: case.2." in evidence) is said
 
 
 def test_a_ruling_on_a_sentence_that_is_not_listed_is_none_on_the_action_of_its_element():
@@ -860,3 +871,59 @@ def test_a_round_whose_checker_had_no_list_loses_no_advice(tmp_path, drafted):
     os.remove(w.p("next", "demands_to_check_questions.jsonl"))
     w.finish()
     assert AGAIN in body(w)
+
+
+SETTLES = (
+    ("Give him marzin.", True),
+    ("Marzin is given.", True),
+    ("Repeat marzin.", False),  # another act than its claim's
+    ("Give him marzin and quindol.", False),  # one thing more
+)
+
+
+@pytest.mark.parametrize("said, settled", SETTLES)
+def test_a_claim_settles_only_the_act_and_the_thing_it_names(said, settled):
+    finder = cme.DemandNames(cme.SubjectIndex(cme.subject_list()))
+    assert cme.said_by_its_claim(said, [MARZIN], finder, None) is settled
+
+
+def test_an_older_kits_note_on_a_mechanism_is_not_read_for_advice():
+    finder = cme.DemandNames(cme.SubjectIndex(cme.subject_list()))
+    kit = "<!-- block: %s -->\nRepeat torvin.\n<!-- /block -->\n"
+    assert cme.kit_advice(kit % "case hood", {}, finder) == []
+    assert len(cme.kit_advice(kit % "case model", {}, finder)) == 1
+
+
+def test_an_action_that_fell_in_one_question_says_nothing_of_another():
+    """Another item is on another patient."""
+    finder = cme.DemandNames(cme.SubjectIndex(cme.subject_list()))
+    fell = [{"item": "Q1", "asks": "measure torvin"}]
+    rows = [
+        {"item": kid, "says": "Torvin should be measured.", "sid": None} for kid in ("Q1", "Q2")
+    ]
+    assert [x["item"] for x, _ in cme.advice_fallen(rows, [], fell, finder)] == ["Q1"]
+
+
+def test_what_says_no_more_than_a_best_answer_that_fell_goes_with_it(tmp_path, drafted):
+    w = a_round(tmp_path, drafted)
+    with_question(w, best="Give marzin [qc1].")
+    put(w, "Q1.1 teach", "It hums when cold [qc1]. Marzin is given [qc1].")
+    begin(w)
+    assert advice(w, "questions") == {}
+    checked(w, {"Q1 best answer": "optional"})
+    stashed(turn(w))
+    assert blocks(w, "kit_questions.md")["Q1.1 teach"] == "It hums when cold [qc1]."
+
+
+def test_without_a_list_what_lost_its_support_takes_no_other_advice_with_it(tmp_path, drafted):
+    """An engine before the rulings checked the round: nobody was asked, and nothing but the action is touched."""
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    with_rubric(w, lambda some: [x.replace(LISTED, "cc4") for x in some])
+    holds(w, "Torvin is measured.")
+    teaches(w, REST, "Torvin should be measured in such a patient [cc2].")
+    begin(w)
+    checked(w, cc4="overstated")
+    for part in ("questions", "case"):
+        os.remove(w.p("next", "demands_to_check_%s.jsonl" % part))
+    w.finish()
+    assert cme.is_optional(case_rubric(w)[MEASURED - 1]) and "Torvin should" in body(w)

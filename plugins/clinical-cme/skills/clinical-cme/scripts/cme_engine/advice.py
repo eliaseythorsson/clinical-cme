@@ -46,8 +46,6 @@ from .work import KIT_FOR
 # The rule is one on words. What it misses is held against its claims by the item check as every sentence is, and
 # what it lists for nothing costs the checker a line. The Under the hood explanation is on no patient, and not read.
 
-# `an ECG, a urine test and torvin`: names that the subject list does not know are told to be several by this alone
-_SEVERAL_RE = re.compile(r"[^,;]+,\s[^,;]+(?:,\s*|\s)(?:and|or)\s", re.I)
 MODEL = "model"  # the block that says what to do: a test or a drug named there is advice
 NOT_ON_A_PATIENT = (BLOCK_HOOD, BLOCK_CONCEPT)
 
@@ -99,7 +97,7 @@ def asks_for_more(said, demands, finder, sid):
 def said_by_its_claim(said, statements, finder, sid):
     """Whether one of `statements`, the claims that a sentence cites, gives the same advice and names nothing else to
     do (the comment above)."""
-    things, several = things_in(said, finder, sid), _SEVERAL_RE.search(said)
+    things = things_in(said, finder, sid)
     for claim in statements:
         more = [x for x in things_in(claim, finder, sid) if not finder.found([x], said)]
         if (
@@ -107,7 +105,6 @@ def said_by_its_claim(said, statements, finder, sid):
             and acts_of(said) <= acts_of(claim)
             and all(finder.found([x], claim) for x in things)
             and not more
-            and (several or not _SEVERAL_RE.search(claim))
         ):
             return True
     return False
@@ -141,17 +138,16 @@ def cards_that_advise(text, finder):
     return out
 
 
-def kit_advice(kit, headers, finder, source=None, was=()):
+def kit_advice(kit, headers, finder, source=None):
     """All that a kit advises, in order: [{"id": `case.4 teach 2`, the block and the number of its sentence, or
     `Q1 card <fact key>`, "item", "block", "sentence"? (as it stands there), "says", "support": [claim ids], "sid"}].
-    `headers`: parse_key_headers of its sealed file; `was`: [(block, sentence)] that the mending took out of it."""
+    `headers`: parse_key_headers of its sealed file."""
     count, out = {}, []
-    some = [*kit_sentences(kit), *((block, None, sentence) for block, sentence in was)]
-    for n, (block, over, sentence) in enumerate(some, len(was) - len(some)):
+    for block, over, sentence in kit_sentences(kit):
         count[block] = count.get(block, 0) + 1
         item, kind = key_id(re.split(r"[. ]", block)[0]), block.rsplit(" ", 1)[-1]
         says = " ".join(strip_citations(sentence).split())
-        plan = kind == MODEL or announces_plan(over) or n >= 0
+        plan = kind == MODEL or announces_plan(over)
         if kind in NOT_ON_A_PATIENT or not text_advises(says, finder.names, plan):
             continue
         h = headers.get(item) or {}

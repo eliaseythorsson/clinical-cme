@@ -19,7 +19,6 @@ from .cards import (
     CARDS_SIGNATURES_KEY,
     CARDS_TWICE_KEY,
     CLOZE_RE,
-    REWRITE_ITEM,
     UNSIGNED_OK,
     card_digest,
     card_verdict,
@@ -994,10 +993,9 @@ def checks_recheck(folder, sealed):
 
 
 def _ruling_items(x, ids, items):
-    """The item of `items` that a ruling is on, when its name says more than the id (rulings.ruling_on); or
-    REWRITE_ITEM, on a card rewritten (#941), which is of no item, and as it was (round_items.hold)."""
+    """The item of `items` that a ruling is on, when its name says more than the id (rulings.ruling_on)."""
     on = is_ruling(x) and ruling_on(finding_text(x, "item"), ids)
-    return [demand_item(on)] if on and demand_item(on) in (REWRITE_ITEM, *items) else []
+    return [demand_item(on)] if on and demand_item(on) in items else []
 
 
 def _claims_unread(folder, sealed, begun):
@@ -2485,10 +2483,15 @@ def _advice_ruled_out(folder, sealed, asked, optional, blueprints):
         return []
     found = advice_faults(rows, _checker_lines(folder, sealed))
     path, fell = os.path.join(folder, KIT_FOR[sealed]), [dict(x, id=name) for name, x in optional]
-    down = {(d["item"], d["asks"], tuple(d["support"])) for d in fell}
-    stand = [d for d in asked if (d["item"], d["asks"], tuple(d["support"])) not in down]
-    best = [d for d in stand if not d["n"] and not d["main"] and d["ruling"] not in (STANDS, None)]
-    stand, fell = [d for d in stand if d not in best], fell + best
+    best = [d for d in asked if not d["n"] and not d["main"] and d["ruling"] not in (STANDS, None)]
+    stand, fell = [d for d in asked if not d["n"] and d not in best], fell + best
+    # by the rubrics, which have what he was not asked about too (an engine before the list checked that)
+    for kid, elements in parse_rubrics(read_text(os.path.join(folder, sealed)))[0].items():
+        stand += [
+            {"item": kid, "asks": element_asks(e)[0]}
+            for e in elements
+            if (e.get("kind") or e.get("either")) and not is_optional(e)
+        ]
     text = read_text(path) if (found or fell) and os.path.isfile(path) else ""
     mended, cards = checks_mended(folder, sealed), parse_cards(text, KIT_FOR[sealed])[0]
     there = {(bid.lower(), sentence_key(said)): said for bid, _, said in kit_sentences(text)}
@@ -2502,10 +2505,7 @@ def _advice_ruled_out(folder, sealed, asked, optional, blueprints):
         return []
     finder = DemandNames(SubjectIndex(subject_list()), *blueprints)
     headers = parse_key_headers(read_text(os.path.join(folder, sealed)), sealed)[0]
-    was = [(e["cut"][2], str(e.get("was"))) for e in mended.values() if e["cut"][0] == ADVICE]
-    given = kit_advice(text, headers, finder, KIT_FOR[sealed], was) if fell else []
-    listed = {(demand_item(r["id"]), r["says"]) for r in rows if "says" in r}
-    given = [x for x in given if (x["item"], x["says"]) not in listed]
+    given = kit_advice(text, headers, finder, KIT_FOR[sealed]) if fell else []
     for x, d in advice_fallen(given, stand, fell, finder):
         why = str(d.get("why") or "") or ADVICE_HOW.get(d.get("ruling"), ADVICE_HOW[OPTIONAL])
         one = {
