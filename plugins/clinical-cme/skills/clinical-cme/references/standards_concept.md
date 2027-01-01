@@ -11,17 +11,17 @@ after the checker; it is never a card.
    something works, whether or not it changes a decision. It belongs to that item; with a basis question,
    to another item where there is one, on another mechanism than the question's.
    Tied to a question, it holds nothing of the case, nor a claim of its.
-   The plan's `concepts`: `hints`, what the learner has missed, may tip the choice; none of `recent`
+   The plan's `concepts`: `hints`, what the learner missed, may tip it; none of `recent`
    (the last four months), by any name. Of two that fit equally, the one not in `concepts_past.jsonl`
-   (all so far: search it). One that comes back is written afresh, for this case, from sources now.
+   (all so far: search it). One that returns is written afresh, for this case, from sources now.
 2. **Where**: `sealed_concept.md`, nothing of it in a kit. First `<!-- concept: <its usual name> | also: <other
    names; or none> -->`, which counts repeats; then one block named by that item's key id,
    `<!-- block: case concept -->` … `<!-- /block -->`, whose first line is `**Under the hood: <what it explains>**`.
-3. **500 to 1,000 words**, at the profile's pitch (rule 4), written to be understood:
+3. **500 to 1,000 words**, at the profile's pitch (rule 4), to be understood:
    paragraphs that build on each other, each on one line, with `###` headings where they help
    (no figure or word of rank there or in the title).
    Read by itself, it spells out its abbreviations (rule 5).
-4. **It opens with the item**: a first paragraph of one or two sentences on what it has to do with it.
+4. **It opens with the item**: one or two sentences, its first paragraph, on how they are tied.
 5. **Every factual sentence ends with its claims** (`author_claims.md` §3), and each later paragraph cites
    one. New ones go into `claims_concept.jsonl` (`hc1`, `hc2` …), for this file alone. A textbook or a teaching
    article (tier 3) is enough for a mechanism; a dose, a threshold or another figure needs what it needs
