@@ -8,6 +8,7 @@ import collections
 import re
 
 from .claims_cues import AFTER, BEFORE, CUE_TURNED, cues_of, plain_text
+from .claims_links import links_newest
 from .library_format import fold_text, fts_split, fts_words
 from .subjects import SEARCH_STOP, folded_words, sayable, subject_names
 
@@ -760,6 +761,19 @@ def limit_case(sid, *blueprints):
     return None
 
 
+def demand_subjects(text, index):
+    """What a demand asks for, as labels of the subject list, for a link (#942): the test, the drug or the step,
+    never the patients nor a word that says nothing beside it (`test`, `treatment`). Without an action in it, all
+    it names but conditions. [] when the list has no name for it. And whether the demand is to stop it: of
+    several actions, those of the first one's direction. `index`: SubjectIndex."""
+    parts = [p for p in demand_parts(text, LimitNames(index)) if p.labels and not p.condition]
+    parts = [p for p in parts if not set(p.labels) & LIMIT_MANNER] or parts
+    parts = [p for p in parts if p.action] or parts
+    parts = [p for p in parts if not set(p.labels) <= LIMIT_BARE] or parts
+    stops = bool(parts and parts[0].stops)
+    return list(dict.fromkeys(x for p in parts if p.stops == stops for x in p.labels)), stops
+
+
 def _case_names(sid, names, blueprints):
     """What the topic and the sub-topic `sid` name: (the topic, the labels of its conditions with those
     under them, the labels its title names, the stems of the plain words, the title's plain phrases)."""
@@ -1102,6 +1116,23 @@ def _stands_to(name, sid, topic):
     return "field" if name.split("-")[0] == topic.split("-")[0] else "far"
 
 
+def limit_links(bank, labels, sid, *blueprints):
+    """[(claim number, link)] of the bank's links on an action that one of `labels` names, {(label, whether it is
+    to be stopped)}, asked for in an item of `sid` or of another sub-topic of its topic (#942): those of
+    `sid` first, the newest first."""
+    topic = (limit_case(sid, *blueprints) or (None,))[0]
+    rows = [
+        (n, link, _stands_to(on, sid, topic))
+        for on, links in bank.links_on_action.items()
+        for n, link in links
+        if {(x, "stop" in link) for x in link.get("subjects") or []} & set(labels)
+    ]
+    rows = [x for x in rows if x[2] in ("own", "topic")]
+    order = {x["id"]: k for k, x in enumerate(links_newest([link for _, link, _ in rows]))}
+    rows.sort(key=lambda x: (x[2] != "own", order[x[1]["id"]]))
+    return [(n, link) for n, link, _ in rows]
+
+
 class LimitSearch:
     """What a bank (an open BankIndex) holds against demands: ask one after another (`against`), what
     was read for one is kept for the next. `index`: SubjectIndex; `blueprints`: where an item's
@@ -1160,6 +1191,16 @@ class LimitSearch:
             both = LIMIT_NEAR["both"]
             return (LIMIT_NEAR[filed][0], both[1]) if case.stands else both
         return LIMIT_NEAR["condition" if on else filed]
+
+    def note(self, n, sid, on):
+        """What is said of claim `n`, which a link says limits `on`, asked for in `sid`, in the form of those
+        that `against` finds by their words; `says` is empty where the claim has no such words."""
+        statement = self.bank.claim(n)["statement"]
+        cues = cues_of(plain_text(statement))
+        best = max(cues, key=lambda c: c.strength) if cues else None
+        said = statement[best.start : best.end] if best else ""
+        near = self.near(n, self.case(sid))[0]
+        return {"on": on, "says": " ".join(said.split())[:LIMIT_SAYS], "near": near}
 
     def parts(self, demand, case):
         """The parts of a demand for this case, each with the claims that hold it."""
@@ -1404,8 +1445,9 @@ class LimitSearch:
         )
 
     def against(self, demand, sid):
-        """What limits `demand`, of an item on sub-topic `sid`: {"looked_for": the names of what was
-        looked for, "nothing_for": those of them that no claim limits, "condition": what was not, as the
+        """What limits `demand`, of an item on sub-topic `sid`: {"labels": those of what was looked for, and of
+        the classes it is one of, each with whether it is to be stopped (limit_links), "looked_for": the names
+        of what was looked for, "nothing_for": those of them that no claim limits, "condition": what was not, as the
         item's own condition, "rows": [(claim number,
         {"on", "says", "near"}, the words of the sentence that limits)], the best first, "others": how
         many limit it in other patients only}."""
@@ -1426,6 +1468,12 @@ class LimitSearch:
                 seen.add(n)
                 rows.append((n, note, words))
         return {
+            "labels": {
+                (label, bool(p.stops))
+                for p in asked
+                for label, how in self._names_of(p).items()
+                if how in ("own", "over")
+            },
             "looked_for": [p.name for p in asked],
             "nothing_for": nothing,
             "condition": [p.name for p in parts if p.own],
@@ -1474,7 +1522,7 @@ def _idle(w):
 
 
 # the verbs that, in front of a thing, tell the reader to do it
-_DOING = _set_of(
+_TELLS_TO_DO = _set_of(
     "order measure repeat request obtain perform check screen monitor give start begin prescribe arrange refer"
     " admit insert continue add treat offer send transfuse follow use consider stop hold withhold avoid switch"
     " change reduce increase transfer discharge intubate include includes ordering measuring repeating requesting"
@@ -1489,7 +1537,7 @@ _TO_DO_RE = re.compile(
     r"|treatment|drug|choice|action|measure)\b|\btest\s+of\s+choice\b|\bpart\s+of\s+(?:the|every|any)\b",
     re.I,
 )
-_CLAUSE_RE = re.compile(r"[.;:]\s+|,\s+(?=(?:and|or|then|but)\b)")
+_TOLD_CLAUSE_RE = re.compile(r"[.;:]\s+|,\s+(?=(?:and|or|then|but)\b)")
 
 
 class DemandNames:
@@ -1559,7 +1607,7 @@ class DemandNames:
             return False
         if does:
             return True
-        for clause in _CLAUSE_RE.split(text):
+        for clause in _TOLD_CLAUSE_RE.split(text):
             for part, beside in asked:
                 if self.found([(part, beside)], clause) and self._told(part, clause):
                     return True
@@ -1571,7 +1619,7 @@ class DemandNames:
         if not first:
             return bool(_TO_DO_RE.search(clause))
         for k in range(first[0]):
-            verb = words[k].low if words[k].low in _DOING else None
+            verb = words[k].low if words[k].low in _TELLS_TO_DO else None
             between = {w.low for w in words[k + 1 : first[0]]}
             if verb and not (between & _CIRCUMSTANCE and verb not in _VERBS_TO):
                 return True

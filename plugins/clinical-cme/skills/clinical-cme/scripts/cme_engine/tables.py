@@ -497,12 +497,18 @@ COMMANDS = (
         "examiner's live findings of `W/live_findings.json` (only "
         "those read on a page; one on a bank claim of the round as its reading, the rest as "
         "`exm-` candidates) and the claims of `grade_changes` settled `learner_right` or "
-        "`both_defensible` as `disputed`, one of the round's own by its id in the bank (at a "
+        "`both_defensible` with the claim at `fault` as `disputed`, one of the round's own by its id in the bank (at a "
         "later session from the session document's `claims_held`, the disputes alone, and a warning when one "
-        "reaches no bank); prints "
+        "reaches no bank); with the `demand` at fault the claim stands, and a link to what limits it "
+        "(`limited_by`) goes "
+        "to the bank in a document of its own (#942; a warning when none can be made; `for_bank` `links`, "
+        "and `links_undone` for those that a close run again with the dispute corrected takes back). It "
+        "stops when a dispute "
+        "that was won has no `fault`. Prints "
         "`for_bank` (counts, `left_out` by why) and, for a "
         "repository, `bank`. `cards_not_held` (`count`, `line`): waiting cards on a claim the bank lacks, said once. "
-        "`cards_lost` (`count`, `line`): this round's cards on a claim a dispute put in doubt, left out of "
+        "`cards_lost` (`count`, `line`): this round's cards on a claim a dispute put in doubt, or asked "
+        "too much of, left out of "
         "the Anki file and set aside in the deck. "
         "Completes the round's measured time (the reading of the final feedback, up to the "
         "reflection) and prints `time_hint` once five rounds are timed (`round_clock.md` §6.2): "
@@ -1057,7 +1063,7 @@ COMMANDS = (
     ),
     (
         "`bank --work W [--bring \\| --export FILE \\| --copy-to OWNER/NAME \\| --switch OWNER/NAME "
-        "\\| --drop-page]`",
+        "\\| --drop-page \\| --links \\| --unlink LINK]`",
         "The learner's own claims bank as a whole (ADR 0044; `claims_bank_move.md`). With no option: "
         "`claims_bank`, as `settings` prints it. `--bring`: also `read` (files of the store, each with "
         "its `save`, and `call` when they need more than one read call) and `run` (a line of "
@@ -1067,7 +1073,12 @@ COMMANDS = (
         "in `config.claims_bank`, only when they were the same and the page's bank has not changed "
         "since; the page's copy is kept. `--drop-page`: empties that copy, in two steps: "
         "the first prints `run`, which brings the repository again, and the same line then empties the "
-        "copy if the repository still holds its claims. The last two write the ledger; a prepared round stands.",
+        "copy if the repository still holds its claims. `--links` (#942): the links that disputes have made, newest "
+        "first: `id`, `claim` (the one that limits), `limits`, `on` (the sub-topic), `subjects`, `date`, `by`, "
+        "`undone` for one taken back, and what the claims say where they are at hand; not here yet, `links` null "
+        "with what to bring. `--unlink`: takes one back for good, by a document merged as a round's is (`bank`: "
+        "the line for a repository, after the publish). `--switch`, `--drop-page` and `--unlink` write the ledger; a "
+        "prepared round stands.",
     ),
     (
         "`claims --work W [--plan PLAN] [--fetched]`",
@@ -1108,6 +1119,10 @@ COMMANDS = (
         "point of the plan, the ids offered that hold for it: the sub-topic's and the point's own) and "
         "`set_aside` (withdrawn, lapsed, or read differently by this round already: `id`, "
         "`point`, `standing` only, the first ten; the other ids last in the file, `set_aside_ids`). "
+        "By the bank's links in force (#942) each claim comes with the claims that limit it, of other sub-topics "
+        "too, before all others and within the same number and length, or not at all, and what limits an action "
+        "asked for in the sub-topic comes first: `linked` (`limits`, `action`, `by`, `date`) on the one that "
+        "limits, `limited_by` on the other; `linked` counts them. "
         "Beside it `claims_doubt.json`: the ids of all it read that are contested, disputed or withdrawn, for "
         "`finish-prepare` alone (#905). "
         "A learner without `claims_secret` in the ledger gets one in "
@@ -1165,7 +1180,10 @@ COMMANDS = (
         "fields, `source_type`, `uses` (`key`, `teach`, `card`, `why`: in this round as the bank "
         "stands), `lacks` (parts of the search it does not hold) and, when contested, a `note`: to "
         "be read again; or `say`: the bank holds nothing in use on it. `same_words`: so many more "
-        "say the same in the same words as two of those given; `passed_over`: so many are in a form "
+        "say the same in the same words as two of those given; `linked` and `limited_by` as `claims` gives them "
+        "(#942), what limits before the others within the same number, `limited_by_more` how many more "
+        "limit it, with `how_linked`; "
+        "`passed_over`: so many are in a form "
         "this version does not read. `--fact` (#914): one fact as a sentence, at most 500 characters, looked "
         "for by all its words, each by its rarity: `fact`, `found`, at most four `claims` that hold much of it, "
         "`lacks` the rarest words each does not hold, and `say`. `--demand` (#937): an action the round "

@@ -1270,7 +1270,7 @@
     still();
     try {
       const changed = await applyFile(files.suspended, (d) => DeckCore.applySuspensions(cards, d.cards, d.rewritten)), of = (why) => changed.filter(c => c.suspended === why && !c.deleted).length;
-      tell(of("claim_doubt"), "unsigned card is set aside: the dose or threshold it rests on is now in doubt. Do not rely on it; it comes back once it is settled.", "unsigned cards are set aside: the dose or threshold they rest on is now in doubt. Do not rely on them; they come back once it is settled.");
+      tell(of("claim_doubt"), "unsigned card is set aside: the dose or threshold it rests on is now in doubt, or the card asked for more than it supports. Do not rely on it; it comes back once it is settled or written anew.", "unsigned cards are set aside: the dose or threshold they rest on is now in doubt, or the cards asked for more than it supports. Do not rely on them; they come back once it is settled or written anew.");
       tell(of("source_changed"), "card is set aside: the guideline it rests on has changed. It comes back rewritten after your next round.", "cards are set aside: the guideline they rest on has changed. They come back rewritten after your next round.");
     } catch (e) { /* applied on the next visit */ }
     still();

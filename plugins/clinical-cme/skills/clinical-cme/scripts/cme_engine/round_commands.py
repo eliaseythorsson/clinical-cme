@@ -20,6 +20,7 @@ from .cards import (
     CARD_RE,
     anki_text,
     card_files,
+    cards_limited,
     cards_lost,
     cards_lost_say,
     cards_second_reading,
@@ -50,7 +51,7 @@ from .cards import (
     write_deck,
 )
 from .claims_checks import checks_key_claims
-from .claims_format import CLAIM_DISPUTED_OUTCOMES
+from .claims_disputes import claims_misused, faults_said, links_at_close
 from .claims_signing import (
     SIGNING_SETUP,
     cards_unsigned_at_close,
@@ -78,6 +79,7 @@ from .clock import (
 )
 from .constants import (
     CLAIMS_SUBMISSION_FILE,
+    DISPUTE_FAULTS,
     DISPUTE_OUTCOMES,
     EVIDENCE_PAPERS,
     LISTEN_PICKS_FILE,
@@ -135,6 +137,8 @@ from .prepared import (
     settled_web,
 )
 from .record import (
+    dispute_fault,
+    dispute_won,
     keep_gaps_of_held,
     learner_changes_md,
     record_round,
@@ -392,7 +396,8 @@ def reflection_guide(items, ask_sources, late=False):
         "blueprint lacks gets `domain` and `label` too.",
         "`grade_changes`: every dispute settled now, one entry each, also when the grade stands "
         "(`upheld`, `from` = `to`) and when the learner challenged a teaching point rather than a mark "
-        "(the item's score as `from` and `to`, the outcome saying who was right); `items` (the item's "
+        "(the item's score as `from` and `to`, the outcome saying who was right), with `fault` unless `upheld`: "
+        "was the claim wrong, or the demand made on it (disputes.md); `items` (the item's "
         "new score and coding, matched by `item`, type and topic) only when a score changed. Not for a score "
         "the learner sets: that is `learner_scores`.",
         '`learner_scores` ("record it as 4"), `learner_closed_gaps` ("close that gap") and '
@@ -431,6 +436,10 @@ def reflection_guide(items, ask_sources, late=False):
             "from": 3,
             "to": 3.5,
             "outcome": list(DISPUTE_OUTCOMES),
+            "fault": list(DISPUTE_FAULTS),
+            "claim": "the claim it rests on, if any",
+            "demand": "with the demand at fault: the action asked for",
+            "limited_by": "and what limits it: a claim's id, or the address of the page read",
         },
         "item": {"item": "case", "type": "case", "topic": "<blueprint ID>", "mastery": 3.5},
         "learner_score": {
@@ -1271,6 +1280,7 @@ def cmd_close(args):
             "true when they skipped it, and run close again. Nothing was recorded."
             % REFLECTION_FILE
         )
+    faults_said(refl)  # what each dispute taught, before anything is recorded (#942)
     filed = next((s.get("usage") for s in st["sessions"] if s.get("id") == sid), None)
     res = reflect_round(st, refl, today, sid, measured, base, _item_keys(work, sid))
     sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
@@ -1307,14 +1317,16 @@ def cmd_close(args):
     # use at once (#842)
     # a round saved in another conversation: of its files only the session document is here (#905)
     late = (info.get("saved") or {}).get("session") != sid
-    gone = claims_lost(refl, dict(names_held(doc), **({} if late else _names_here(work))))
-    left = _close_submit(work, st, info, sid, gone, times, today, res, late)
-    if late and own_bank(st):
-        _disputes_unnamed(refl, gone, doc, res)
+    names = dict(names_held(doc), **({} if late else _names_here(work)))
+    gone = claims_lost(refl, names)
+    left = _close_submit(work, st, info, sid, gone, times, today, res, late, (sess, refl, names))
+    if own_bank(st):
+        _disputes_unnamed(refl, gone, doc, res, late)
     signing_settled(st, [cid for cid, _, _ in gone])  # one on the round's own claim, too
-    aside = cards_lost(st, sid, doc, {cid for cid, point, _ in gone if point}, today)
+    lost = {cid for cid, point, _ in gone if point}
+    aside = cards_lost(st, sid, doc, lost, today, claims_misused(refl, names) - lost)
     if aside:  # not handed over with this very close (#905)
-        res["cards_lost"] = cards_lost_say(len(aside))
+        res["cards_lost"] = cards_lost_say(len(aside), cards_limited(st, aside))
     lost = not_held_at_close(st, sid)  # cards on a claim of the shared bank (#839): said once
     if lost:
         res["cards_not_held"] = lost
@@ -1473,15 +1485,18 @@ def _names_here(work):
         return {}
 
 
-def _disputes_unnamed(refl, gone, doc, res):
-    """A late reflection's disputes that reach no bank are said (#905): in that conversation nobody has the
-    round's evidence file, so one that names no claim may only not have known it."""
+def _disputes_unnamed(refl, gone, doc, res, late):
+    """The disputes with a claim at fault that reach no bank are said (#905): in a later conversation nobody
+    has the round's evidence file, so one that names no claim may only not have known it; and in the round's own
+    a claim said to be at fault has a name (#942)."""
     held = doc.get("claims_held")
     won = [
         g
         for g in (refl or {}).get("grade_changes") or []
-        if isinstance(g, dict) and g.get("outcome") in CLAIM_DISPUTED_OUTCOMES
+        if dispute_won(g) and dispute_fault(g) in (None, "claim")
     ]
+    if not late:
+        gone = []  # one named and not known is counted in `for_bank`
     n = sum(1 for g in won if not g.get("claim")) + sum(1 for _, point, _ in gone if point is None)
     if not n:
         return
@@ -1502,9 +1517,10 @@ def _disputes_unnamed(refl, gone, doc, res):
     res.setdefault("warnings", []).append(say)
 
 
-def _close_submit(work, st, info, sid, gone, times, today, res, late):
+def _close_submit(work, st, info, sid, gone, times, today, res, late, dispute):
     """What the close adds to the learner's claims bank (issues #713, #719, ADR 0044): the live
-    findings and the disputed claims (`gone`: claims_lost), made before the ledger is written (it may
+    findings and the disputed claims (`gone`: claims_lost), and the links of a demand at fault (#942;
+    `dispute`: the session's entry, the reflection and the claims' names), made before the ledger is written (it may
     add the claims secret), returned as the files to publish with it. `late`: as in close_submission."""
     files = []
     bank_settle(work, st, today)  # what the save's document added to a repository by now
@@ -1520,12 +1536,26 @@ def _close_submit(work, st, info, sid, gone, times, today, res, late):
         )
     if not warnings:
         res.pop("warnings")
+    doc, left = submit or ({}, None)
     if submit:
-        doc, left = submit
         files.append(bank_leave(st, _for_bank(doc)))
         res["for_bank"] = {k: len(doc.get(k) or []) for k in ("readings", "findings", "disputed")}
         if left:
             res["for_bank"]["left_out"] = left
+    try:
+        links, counts, said = links_at_close(
+            work, st, info, *dispute, doc.get("findings") or [], first, today, late
+        )
+    except Exception as exc:  # noqa: BLE001 - as above
+        links, counts = [], {}
+        said = ["what the disputes link in the claims bank was not written: " + type(exc).__name__]
+    files += links
+    if counts:
+        res["for_bank"] = dict(
+            res.get("for_bank") or {"readings": 0, "findings": 0, "disputed": 0}, **counts
+        )
+    if said:
+        res.setdefault("warnings", []).extend(said)
     return files
 
 
