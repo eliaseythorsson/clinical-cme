@@ -82,9 +82,10 @@ once the learner has chosen the deep analysis: `analysis_framework.md`, `coding.
   stopped (`analysis.period.learner_overrides`: `scores`, `mean_change`, `gaps_closed`,
   `stops`), one neutral line, only when there are any ("You set 2 scores yourself, on average
   1.5 above my grading, closed 1 gap without a retest, and stopped 1 topic"). A stop's score is
-  among `scores`; its stops are counted apart. Counted apart from disputes (`grade_disputes`):
+  among `scores`; its stops are counted apart. Counted apart from disputes:
   a dispute changed the grading, these did not. The mean score includes the learner's scores;
   calibration uses the grading.
+- Disputes, if any (`grade_disputes`): counts by outcome and by what was `at_fault`.
 - Your positions: each position note in force (`stats` `positions`), one line each, in the
   learner's own words with its topic and date: **keep** or **drop** ("<topic label>, <the
   point>: '<the learner's words>' (since <date>): keep or drop?").
