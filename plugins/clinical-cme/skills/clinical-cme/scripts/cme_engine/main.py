@@ -14,6 +14,7 @@ import shutil
 import sys
 
 from . import (
+    advice,
     asides,
     backfill,
     bank_merge,
@@ -510,6 +511,7 @@ MODULES = (
     claims_index,
     claims_limits,
     claims_search,
+    advice,
     claims_checks,
     asides,
     concept,

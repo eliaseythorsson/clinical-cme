@@ -90,8 +90,14 @@ with none is not thereby supported. Search for nothing. Rule on each, for **this
 - `optional`: one of these fails. **In doubt, optional.**
 - `wrong`: it should not be done in this patient.
 
+A line with `says` in place of `asks` is **advice**: a sentence of a prepared block (`case.4 teach 2`: the second of
+that block) or a card that tells the learner to do more than its item asks for. Rule on it in the same way, by the
+claims it cites. One that makes of one among several the one to use does not stand. A sentence that falls is
+taken out, or the examiner leaves it out; give `narrowed` beside the ruling where it can be saved by saying less
+(below). A card that falls is held back.
+
 What you know may take a demand away, never hold it up. Write a line for every `id`: an action without one counts as
-optional.
+optional, and advice without one falls.
 
 ## What to write
 

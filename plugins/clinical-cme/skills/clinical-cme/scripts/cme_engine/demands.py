@@ -9,6 +9,7 @@ import json
 import os
 import re
 
+from .advice import advice_given, cards_that_advise, finder_of
 from .claims_checks import (
     CHECKS_ASKED,
     CHECKS_LOG,
@@ -17,6 +18,8 @@ from .claims_checks import (
     checks_file,
     checks_key_claims,
     checks_lines,
+    checks_made_optional,
+    checks_mended,
     checks_part,
     checks_rule_anew,
 )
@@ -32,11 +35,12 @@ from .lint import (
     key_says,
     strip_citations,
 )
+from .mending import sentence_key
 from .round_text import present_blocks
 from .rubric import ACTION, is_optional, opens_with_decision
 from .rulings import BEST, demands_ruled, element_asks
-from .utilities import read_text, save_json, today_from
-from .work import SEALED_FILES, current_ledger, work_info
+from .utilities import CmeError, read_text, save_json, today_from
+from .work import NEXT_DIR, REQUEST_FILE, SEALED_FILES, current_ledger, in_work, work_info
 
 # ---------------------------------------------------------------- what a round asks for (issue #939)
 #
@@ -257,43 +261,55 @@ def demands_listed(folder, files, names, today=None):
 # ---- what the checker is given to rule on (#940; what his word does: rulings.py)
 #
 # CHECKS_ASKED, a part's list, written as its check begins, and at the re-check for the items given again: a
-# line for each action that costs a mark, each keyed option and each best answer. No start names it: the brief
-# that is opened only once every solver file is written does (item_check.md, ADR 0034). It is short, since the
+# line for each action that costs a mark, each keyed option and each best answer, and after them one for each
+# sentence of the kit and each card that advises more than that (`says`, #941, advice.py). No start names it: the
+# brief that is opened only once every solver file is written does (item_check.md, ADR 0034). It is short, since the
 # checker carries it to his end: a claim's words stand once, of a source its publisher and year, and the
-# claims that limit share CHECK_ROOM characters, the nearest first.
+# claims that limit share CHECK_ROOM characters, the nearest first, those of the advice ADVICE_ROOM.
 
 CHECK_ROOM = LIMITS_MAX // 2  # as limits_with_room counts them, with the form's longer lines
+ADVICE_ROOM = LIMITS_MAX // 4
 
 
 def demands_to_check(folder, sealed, today=None):
-    """Write a part's CHECKS_ASKED, unless it holds all that the part asks for, as it stands: [{"id", "asks",
-    "main"?, "support", "without"?, "limits"?, "author"? (why it stands, by his log)}]. Returns how many. Without a
-    bank to search it says so, and the rest holds."""
+    """Write a part's CHECKS_ASKED, unless it holds all that the part asks for and advises, as it stands: [{"id",
+    "asks", "main"?, "support", "without"?, "limits"?, "limits_left_out"? (how many more there was no room for),
+    "author"? (why it stands, by his log)}], and of advice [{"id", "says", "support", "limits"?, …}]. Returns how
+    many. Without a bank to search it says so, and the rest holds."""
     path = checks_file(folder, CHECKS_ASKED, sealed)
     text = read_text(os.path.join(folder, sealed))
     again = checks_again(folder, sealed)
+    finder, statements = finder_of(_ledger(folder)), folder_claim_statements(folder) or {}
     demands = [
         d
-        for d in round_demands({sealed: text}, demand_names())
+        for d in round_demands({sealed: text}, finder.names)
         if not d.get("optional") and (again is None or d["item"] in again)
     ]
-    rows = [
-        {"id": d["id"], "asks": d["what"], "support": [{"id": x} for x in d["support"]]}
-        for d in demands
-    ]
     given = [x for x in checks_lines(path) if "id" in x]
+    fell = [dict(x, what=x["asks"]) for _, x in checks_made_optional(folder, sealed)]
+    narrowed = [
+        (block, e) for (block, _), e in checks_mended(folder, sealed).items() if e.get("now")
+    ]
+    his = {(block, sentence_key(e["now"])) for block, e in narrowed}
+    advice = advice_given(folder, sealed, demands + fell, finder, statements, his, again)
+    advice = _named_as_before(advice, given)
+    rows = [{"id": d["id"], "asks": d["what"], "support": d["support"]} for d in demands] + advice
+    rows = [dict(x, support=[{"id": cid} for cid in x["support"]]) for x in rows]
 
     def asked(some):
-        return {x["id"]: (x.get("asks"), [s["id"] for s in x.get("support") or []]) for x in some}
+        return {x["id"]: _as_listed(x) for x in some}
 
     older, now = asked(given), asked(rows)
-    same = [x for x in now if older.get(x) == now[x]]
-    if len(same) == len(now):
-        return len(rows)
+    same = {x for x in now if older.get(x) == now[x]}
+    if same >= {x["id"] for x in rows if not x.get("settled")}:
+        return len(given)
     checks_rule_anew(folder, sealed, same)
     main = {d["id"] for d in demands_ruled(text, rows, ()) if d["main"]}
-    before, statements = _before(folder), folder_claim_statements(folder) or {}
+    before = _before(folder)
     say, limited = _with_limits(folder, demands, today, CHECK_ROOM)
+    told = [dict(a, what=a["says"]) for a in advice]
+    told = _with_limits(folder, told, today, ADVICE_ROOM)[1] if told else []
+    limited += [x for x in told if x[2] or not x[0]["settled"]]  # advice.py
     first, lines = {}, [] if say is None else [{"note": say["say"]}]
 
     def says(cid, words, name):
@@ -303,9 +319,10 @@ def demands_to_check(folder, sealed, today=None):
         first[cid] = name
         return words
 
-    for d, _, claims in limited:
+    for d, one, claims in limited:
         name, was = d["id"], before.get(d["id"]) or {}
-        line = {"id": name, "asks": d["what"], **({"main": True} if name in main else {})}
+        line = {"id": name, "says" if "says" in d else "asks": d["what"]}
+        line.update({"main": True} if name in main else {})
         line["support"] = [
             {"id": x, "says": says(x, statements.get(x) or "no claims file holds it", name)}
             for x in d["support"]
@@ -315,12 +332,54 @@ def demands_to_check(folder, sealed, today=None):
             {"id": c["id"], "says": says(c["id"], c["statement"], name), **_limit_where(c)}
             for c in claims
         ]
+        left = 0 if name.endswith(BEST) else len(one.get("claims") or ()) - len(claims)
+        line.update({"limits_left_out": left} if left else {})
         if was.get("stands") and was.get("what") == d["what"]:
             line["author"] = "stands: " + was["stands"]
         lines.append({k: v for k, v in line.items() if v or k == "support"})
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines))
-    return len(rows)
+    return sum("id" in x for x in lines)
+
+
+def _ledger(folder):
+    """The ledger of the work folder that `folder` (next/) lies in; {} without one."""
+    work = os.path.dirname(os.path.abspath(folder))
+    try:
+        return current_ledger(work, work_info(work))[0]
+    except (CmeError, OSError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def _as_listed(x):
+    """What a line of the list was written for: what is another by now is ruled on anew."""
+    return x.get("asks"), x.get("says"), tuple(s["id"] for s in x.get("support") or [])
+
+
+def _named_as_before(advice, given):
+    """`advice` under the ids that the list written before has for it. A number counts the sentences of a block: once
+    one is taken out (checks_cut), those after it would lose the rulings on them."""
+    known, names = {}, {}
+    for x in given:
+        known.setdefault((_block_of(x["id"]), x.get("says"), _as_listed(x)[2]), []).append(x["id"])
+    for a in advice:
+        same = known.get((_block_of(a["id"]), a["says"], tuple(a["support"])))
+        if same:
+            names[id(a)] = same.pop(0)
+    taken = set(names.values())
+    for a in advice:
+        name, n = names.get(id(a), a["id"]), 1
+        while id(a) not in names and name in taken:
+            n += 1
+            name = "%s %d" % (_block_of(a["id"]), n)
+        names[id(a)] = name
+        taken.add(name)
+    return [dict(a, id=names[id(a)]) for a in advice]
+
+
+def _block_of(name):
+    """Of a line on advice, its block (`case.4 teach` of `case.4 teach 2`) or its card."""
+    return re.sub(r" \d+\Z", "", name)
 
 
 def _limit_where(c):
@@ -332,6 +391,32 @@ def _limit_where(c):
     linked = (c.get("linked") or {}).get("by")
     out = {"near": near, "linked": linked and "by a %s" % linked, "from": ", ".join(whose)}
     return {k: v for k, v in out.items() if v}
+
+
+REQUEST_LIMITS = "requested_limits.jsonl"  # in the work folder, for the checker of requested cards
+
+
+def requested_advice(work):
+    """The cards that the learner asked for in a round, as a kit's get it (#941): write REQUEST_LIMITS, [{"card": its
+    fact key, "says", "limits"?}] of those that tell him to do something, with what the bank holds against it, for
+    the one who checks them (evidence_scope.md §2). Returns its path; None when there is none."""
+    path = in_work(work, REQUEST_FILE)
+    finder = finder_of(_ledger(os.path.join(work, NEXT_DIR))) if path else None
+    found = cards_that_advise(read_text(path), finder) if path else []
+    if not found:
+        return None
+    told = [dict(c, what=c["says"], item=None, id=c["card"]) for c in found]
+    say, limited = _with_limits(os.path.join(work, NEXT_DIR), told, None, ADVICE_ROOM)
+    lines = [] if say is None else [{"note": say["say"]}]
+    for c, _, claims in limited:
+        limits = [{"id": x["id"], "says": x["statement"], **_limit_where(x)} for x in claims]
+        lines.append(
+            {"card": c["card"], "says": c["says"], **({"limits": limits} if limits else {})}
+        )
+    path = os.path.join(os.path.abspath(work), REQUEST_LIMITS)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines))
+    return path
 
 
 def form_of_demands(files, known, names):

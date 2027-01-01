@@ -81,6 +81,11 @@ def asked(w, part="case"):
     return {x["id"]: x for x in cme.checks_lines(w.p("next", ASKED % part)) if "id" in x}
 
 
+def actions(w, part="case"):
+    """Of that the actions; the rest is advice that the kit gives (#941, tests/test_advice.py)."""
+    return {k: x for k, x in asked(w, part).items() if "asks" in x}
+
+
 def begin(w):
     """The round handed in: the checker is started."""
     if not os.path.isfile(w.p("next", cme.PREP_COST_FILE)):
@@ -136,7 +141,7 @@ def test_he_is_given_each_action_with_its_support_and_what_limits_it(tmp_path, d
     w = a_round(tmp_path, drafted, AS_DEMAND)
     with_question(w, "Correct: **B**. It tells it from a scald [qc1].", "Measure torvin")
     o = begin(w)
-    got = asked(w)
+    got = actions(w)
     one = got["case.2"]
     assert one["asks"] == "measure torvin to confirm the velkaritis"
     assert one["without"] == "the velkaritis is missed"
@@ -169,7 +174,7 @@ def test_an_action_written_without_what_goes_wrong_is_optional_already_and_not_o
 ):
     w = a_round(tmp_path, drafted, AS_DEMAND, n4="do [cc2]: a week of rest :: Rest for a week")
     begin(w)
-    assert set(asked(w)) == {"case.2", "case.3"}
+    assert set(actions(w)) == {"case.2", "case.3"}
 
 
 def test_he_is_given_at_most_five_claims_that_limit_an_action_and_a_short_list(tmp_path, drafted):
@@ -408,7 +413,8 @@ def test_a_finding_in_teaching_that_is_gone_is_settled_by_that_and_one_in_a_key_
         o = turn(w)
         assert o["phase"] == ("prepare_revising" if key else "prepared")
         if not key:
-            assert o["next"]["result"]["checks"]["findings"] == {"teach_only_key": 1}
+            found = {"teach_only_key": 1, "advice": 1}  # the model answer names the test too (#941)
+            assert o["next"]["result"]["checks"]["findings"] == found
 
 
 # ---------------------------------------------------------------- a main decision
@@ -541,7 +547,9 @@ def test_an_item_left_with_no_action_that_counts_goes_back_once(tmp_path, drafte
     w = a_round(tmp_path, drafted, AS_DEMAND)
     with_rubric(w, lambda some: [DIAGNOSIS] + some[1:2] + ["the fever :: The fever"] + some[3:])
     begin(w)
-    assert set(asked(w)) == {"case.2", "case.4"} and not any("main" in x for x in asked(w).values())
+    assert set(actions(w)) == {"case.2", "case.4"} and not any(
+        "main" in x for x in actions(w).values()
+    )
     down = {"case.2": "optional", **({} if left else {"case.4": "wrong"})}
     checked(w, down)
     o = turn(w)
@@ -578,7 +586,7 @@ def test_an_item_that_never_asked_for_an_action_does_not(tmp_path, drafted):
         w, lambda some: [DIAGNOSIS, "the fever :: F", "the wrists :: W", "why :: Y"] + some[4:]
     )
     begin(w)
-    assert asked(w) == {}
+    assert actions(w) == {}
     checked(w)
     stashed(turn(w))
 
@@ -706,7 +714,7 @@ def test_a_main_decision_that_is_another_by_now_is_ruled_on_as_it_stands(tmp_pat
     o = turn(w)
     assert o["phase"] == "prepare_checking" and roles(o["next"]) == [("checker", True, None)]
     assert asked(w)["case.3"]["asks"].endswith("at night")
-    assert {x["item"] for x in ruled_by_him(w, "case")} == {"case.2", "case.4"}
+    assert {x["item"] for x in ruled_by_him(w, "case")} == {"case.2", "case.4", "case.4 teach 2"}
     turn(w)  # once more while he works: the same
     assert asked(w)["case.3"]["asks"].endswith("at night")
     checked(w, {"case.2": "optional", "Q1 best answer": "wrong"})

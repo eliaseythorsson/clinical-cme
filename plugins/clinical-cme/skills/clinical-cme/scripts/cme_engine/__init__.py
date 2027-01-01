@@ -189,6 +189,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     a search's words
 #     the claims found
 #     what a round gets -> claims-search
+#   advice.py
+#     what is listed of a kit (#941)
 #   claims_checks.py
 #     the three checks (issue #404)
 #   asides.py

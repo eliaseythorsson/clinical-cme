@@ -1484,6 +1484,10 @@ def release_cards(
             continue
         if not _card_may_go(c, twin, graded, caps, taken, n):
             continue
+        verdict = card_verdict(evidence.get(c["kit"]), c["fact"], c)
+        if verdict["verdict"] == "dropped":  # settled: nothing to ask the examiner about it (#941)
+            n["dropped"] += 1
+            continue
         aside = told(c) if told else None
         if aside:
             say = CARD_IN_DOUBT if aside.get("doubt") else CARD_TELLS_ASIDE
@@ -1495,10 +1499,6 @@ def release_cards(
                 if held_topics is not None and c.get("topic"):
                     held_topics.add(c["topic"])
                 continue
-        verdict = card_verdict(evidence.get(c["kit"]), c["fact"], c)
-        if verdict["verdict"] == "dropped":
-            n["dropped"] += 1
-            continue
         goes = card_released_as(verdict, plain, c, plan) and not c.get("requested")
         if verdict["verdict"] == "waiting" and not c.get("requested") and not goes:
             n["waiting"] += 1

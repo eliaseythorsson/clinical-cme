@@ -8,6 +8,7 @@ import json
 import os
 import re
 
+from .advice import advice_fallen, kit_advice
 from .card_readings import UNLIKE, card_holds
 from .cards import (
     CARD_CLAIM_FIELDS,
@@ -18,6 +19,7 @@ from .cards import (
     CARDS_SIGNATURES_KEY,
     CARDS_TWICE_KEY,
     CLOZE_RE,
+    REWRITE_ITEM,
     UNSIGNED_OK,
     card_digest,
     card_verdict,
@@ -51,6 +53,7 @@ from .claims_format import (
     claims_signed_on,
     new_bank,
 )
+from .claims_limits import DemandNames, acts_of, limit_words, text_advises
 from .claims_signing import CLAIM_UNSIGNED_STANDINGS, claim_card_unsigned
 from .constants import EXPERT_MARK
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
@@ -80,8 +83,10 @@ from .lint import (
     strip_citations,
 )
 from .mending import (
+    ADVICE,
     BY_AUTHOR,
     BY_ENGINE,
+    BY_EXAMINER,
     CLAIM_FAULTS,
     CONCEPT_FAULT,
     ENGINE_FINDINGS,
@@ -95,6 +100,7 @@ from .mending import (
     figures_not_held,
     is_card,
     is_support,
+    kit_sentences,
     mend,
     mended_by,
     resting_on,
@@ -111,6 +117,7 @@ from .readings import (
     reading_digest,
     reading_problem,
     reading_text,
+    text_treats,
 )
 from .round_items import (
     ADD_IF_RE,
@@ -128,7 +135,10 @@ from .round_items import (
 from .round_text import BANK_RE, key_id, present_blocks
 from .rubric import OPTIONAL, is_optional
 from .rulings import (
+    ADVICE_HOW,
+    STANDS,
     WRONG_HERE,
+    advice_faults,
     demand_item,
     demand_key,
     demands_ruled,
@@ -139,7 +149,7 @@ from .rulings import (
     unruled,
     without_actions,
 )
-from .subjects import subject_list
+from .subjects import SubjectIndex, subject_list
 from .utilities import CmeError, die, iso, load_json, read_text, save_json
 from .work import (
     CHECKED_FILES,
@@ -253,6 +263,7 @@ LEFT_WHY = {
     "limit": "it may limit a treatment",
     "leans": "what follows may lean on it",
     "list": "a heading or a lead-in brings it in",
+    "more": "it says more than that advice",
 }
 # the evidence file's last words on a part, when the engine made actions of its rubrics optional (#939, #940)
 MADE_OPTIONAL = (
@@ -278,6 +289,11 @@ DO_IN = (
 )
 DO_OUT = "read what is left: it must be true and whole without this. Say it only as its claims do, or not at all"
 DO_LEFT = "left in, as %s: correct it here from what its claims say; never drop it in silence"
+# and of advice that does not stand for this patient (#941)
+DO_OUT_ADVICE = (
+    "do not advise it, here or anywhere: read what is left, which must be true and whole without it"
+)
+DO_LEFT_ADVICE = "left in, as %s: do not advise it, and say here only what stands for this patient"
 # of a finding on a question as a whole (mending.FLAWED_ITEM) that is still there after the revision
 SCORE_FIELD = "Score it"
 DO_SCORE = (
@@ -942,7 +958,7 @@ def checks_recheck(folder, sealed):
         return asked()
     was = {n: t for n, t in (sent_back(folder).get("files") or {}).items() if isinstance(t, str)}
     known = (items, part_items(was, sealed)[0] if was else {})
-    found = [(x, finding_items(x, known)) for x in _checker_lines(folder, sealed)]
+    found = [(x, _of_rewrite(x) or finding_items(x, known)) for x in _checker_lines(folder, sealed)]
     found = [(x, of) for x, of in found if of or not is_ruling(x)]  # on nothing that is there
     if changed and not all(of for _, of in found):
         changed = list(now["items"])  # a finding nobody can place: it may be settled in any of them
@@ -964,6 +980,12 @@ def checks_recheck(folder, sealed):
         _concept_given(folder)
     given = doc
     return asked()
+
+
+def _of_rewrite(x):
+    """[REWRITE_ITEM] for a ruling on a card rewritten (#941): of no item, and as it was (round_items.hold)."""
+    ours = is_ruling(x) and demand_item(finding_text(x, "item")) == REWRITE_ITEM
+    return [REWRITE_ITEM] if ours else []
 
 
 def _claims_unread(folder, sealed, begun):
@@ -1319,9 +1341,14 @@ def _card_source(cited, others):
     return "%s — %s" % (where if len(where) <= room else where[: room - 1] + "…", url)
 
 
+CARD_BEYOND = "the item check found it beyond its claims"
+CARD_ADVICE = "it tells to do what was not shown to be needed in such a patient"
+
+
 def _card_line(card, ids, claims, status, uses, flagged, today, waits=None, held_to=None):
-    """A card's verdict line. `held_to`, {claim id: readings.claim_holds}: a card that states a figure
-    or patients none of its claims holds waits, whatever its claims may do (#840)."""
+    """A card's verdict line. `flagged`: why the item check holds it back, or None. `held_to`, {claim id:
+    readings.claim_holds}: a card that states a figure or patients none of its claims holds waits, whatever its
+    claims may do (#840)."""
     fact = card.get("fact")
     if not ids:
         return "- %s | dropped | no claims | tried: claims check" % fact
@@ -1353,10 +1380,7 @@ def _card_line(card, ids, claims, status, uses, flagged, today, waits=None, held
                 checks_text(why),
             )
     if flagged:
-        return (
-            "- %s | dropped | the item check found it beyond its claims | tried: claims check"
-            % fact
-        )
+        return "- %s | dropped | %s | tried: claims check" % (fact, flagged)
     holds = card_holds(card, [x for cid in ids for x in (held_to or {}).get(cid, [])])
     if not holds and not unsigned:
         if len(held) < len(ids):
@@ -1473,6 +1497,7 @@ def checks_compose(
     forms=None,
     kept=None,
     keyed=None,
+    blueprints=(),
 ):
     """Record in `plan` the cards that may take the place of one marked UNSIGNED (CARDS_GATED_KEY,
     #756). Read the three checks' files of every written part and write its evidence file from them
@@ -1484,7 +1509,8 @@ def checks_compose(
     card that may be released gets its claims (card_claim_lines, #757). `signed_only`: as in
     checks_uses; `helpers`, `forms`: as in checks_read; `kept`: {claim id: the form two earlier
     readers gave of a bank claim} (readings.kept_readings). A claim read in both parts counts by its worse
-    verdict. `keyed`, a dict when given, gets {sealed file: keyed_figures}. Returns the counts, never content.
+    verdict. `keyed`, a dict when given, gets {sealed file: keyed_figures}. `blueprints`: where an item's sub-topic is
+    looked up (claims_search.item_blueprints). Returns the counts, never content.
     `explanation`: what became of the Under the hood explanation, a part that is checked as the others are but
     is in none of the other counts, which are printed (_compose_concept); None without one."""
     bank = checks_bank_claims(folder)
@@ -1625,6 +1651,7 @@ def checks_compose(
             author,
             every,
             ruled[s],
+            _advice_ruled_out(folder, s, asked[s], optional[s], blueprints),
         )
         if optional[s]:
             part += MADE_OPTIONAL % "".join(_optional_line(name, x) for name, x in optional[s])
@@ -2102,6 +2129,7 @@ def checks_cut(
                 "sentence": sentence,
                 "narrowed": finding_text(x, "narrowed"),
                 "note": finding_text(x, "note"),
+                "alone": x.get("alone"),
             }
         )
     before = checks_mended(folder, sealed).values()
@@ -2184,18 +2212,21 @@ def _compose_part(
     author=(),
     parts=(),
     ruled=(),
+    advice=(),
 ):
     """One part's evidence file, its kit mended first, its counts added to `out`. `wrong`: the claims
     whose page does not bear them out, {id: verdict line}; `author`: those of them that go back; `parts`:
     all of the round, whose findings may be on words that this one has too; `ruled`: the findings that the
-    rulings on what it asks for are (rulings.main_faults, _without_actions)."""
+    rulings on what it asks for are (rulings.main_faults, _without_actions); `advice`: those on what it advises
+    (_advice_ruled_out), which come before the checker's own on the same sentence: one that says too much and
+    advises what does not stand is not made right by saying less."""
     author = () if revised else author  # never a second time
     found, left = _item_lines(folder, sealed, parts, claims), []  # before the kit is mended
     found = [x for x in found if not _moot(folder, sealed, x)]
     stand = {c for c in claims if checks_status(c, bank, verdicts, revised)[0] == "confirmed"}
     stand -= {c for c in stand if (uses.get(c) or {}).get("why") == [CLASH_WHY]}  # two under one id
     known = {c: claims[c] for c in claims if c in stand or c in (wrong or {})}
-    cut, _ = checks_cut(folder, sealed, known, wrong, author, found, left)
+    cut, _ = checks_cut(folder, sealed, known, wrong, author, [*advice, *found], left)
     kit = os.path.join(folder, KIT_FOR[sealed])
     kit_text = read_text(kit) if os.path.isfile(kit) else ""
     told = _told_by_sentence(folder, sealed, kit_text, wrong or {}, left)
@@ -2277,14 +2308,14 @@ def _compose_part(
             "",
         ]
     findings = _findings(folder, sealed, found, claims, uses, status, revised, held_to or {})
-    findings += ruled
+    findings += ruled + [{k: f.get(k) for k in ADVICE_FIELDS} for f in advice]
     stays = {(f["block"].lower(), sentence_key(f["stands"])): f["left"] for f in left}
     contradicted = set()
     for kid, ids in checks_key_claims(read_text(os.path.join(folder, sealed))).items():
         if any(status.get(cid, ("",))[0] == "changed" for cid in ids):
             contradicted.add(kid)
     contradicted |= {f["item"] for f in ruled if f["kind"] == "main_decision"}
-    flagged_cards = set()
+    flagged_cards = {}
     for f in findings:
         kind, block = f["kind"], f.get("block")
         if (kind, f.get("item"), block, f.get("sentence")) in cut:
@@ -2300,10 +2331,13 @@ def _compose_part(
         out["keys_not_signed"] += kind == "teach_only_key"
         who, more = mended_by(kind, block), []
         if is_card(block):
-            flagged_cards.add(block[5:].strip())
+            flagged_cards.setdefault(
+                block[5:].strip(), CARD_ADVICE if kind == ADVICE else CARD_BEYOND
+            )
             out["settled"] += who == BY_ENGINE  # held back below, whoever else is asked
         elif who == BY_ENGINE:  # checks_cut could not mend it
             who = unmended_by(kit_text, block, f.get("sentence"), author)
+            who = BY_EXAMINER if kind == ADVICE else who  # it sends no round back (#941)
             stands = sentence_in(kit_text, block, f.get("sentence"))
             why = stays.get((block.lower(), sentence_key(stands))) if stands else None
             more = _left_fields(held(stands), why) if why else []
@@ -2351,7 +2385,7 @@ def _compose_part(
         lines += ["## Cards", ""]
         for card in cards:
             ids = citation_ids("[%s]" % (card.get("claims") or ""))
-            flagged = card.get("fact") in flagged_cards
+            flagged = flagged_cards.get(card.get("fact"))
             lines.append(
                 _card_line(card, ids, claims, status, uses, flagged, today, waits, held_to)
             )
@@ -2390,6 +2424,74 @@ def _compose_part(
         "",
     ]
     return "\n".join(lines)
+
+
+FELL_WITH = "as %s, which it advises, does not stand: %s"
+ADVICE_FIELDS = ("kind", "item", "block", "sentence", "note")
+
+
+def _advice_ruled_out(folder, sealed, asked, optional, blueprints):
+    """The findings that the rulings on a part's advice are (rulings.advice_faults), and those on what says no more
+    than an action that fell (advice.advice_fallen), on what its kit holds or held until an earlier run mended it.
+    `asked`: checks_ruled; `optional`: checks_made_optional. Each sentence has `alone`: whether nothing that stands in
+    its item names what it is on, neither an action that the item asks for nor another sentence that advises or
+    treats (mending.hangs_on)."""
+    rows = checks_asked(folder, sealed)
+    if rows is None:
+        return []
+    found = advice_faults(rows, _checker_lines(folder, sealed))
+    path, fell = os.path.join(folder, KIT_FOR[sealed]), [dict(x, id=name) for name, x in optional]
+    down = {(d["item"], d["asks"], tuple(d["support"])) for d in fell}
+    stand = [d for d in asked if (d["item"], d["asks"], tuple(d["support"])) not in down]
+    best = [d for d in stand if not d["n"] and not d["main"] and d["ruling"] not in (STANDS, None)]
+    stand, fell = [d for d in stand if d not in best], fell + best
+    text = read_text(path) if (found or fell) and os.path.isfile(path) else ""
+    mended, cards = checks_mended(folder, sealed), parse_cards(text, KIT_FOR[sealed])[0]
+    there = {(bid.lower(), sentence_key(said)): said for bid, _, said in kit_sentences(text)}
+
+    def at(f):
+        return f["block"].lower(), sentence_key(f.get("sentence"))
+
+    facts = ["card %s" % c.get("fact") for c in cards]
+    found = [f for f in found if f["block"] in facts or at(f) in there or at(f) in mended]
+    if not found and not fell:
+        return []
+    finder = DemandNames(SubjectIndex(subject_list()), *blueprints)
+    headers = parse_key_headers(read_text(os.path.join(folder, sealed)), sealed)[0]
+    was = [(e["cut"][2], str(e.get("was"))) for e in mended.values() if e["cut"][0] == ADVICE]
+    given = kit_advice(text, headers, finder, KIT_FOR[sealed], was) if fell else []
+    listed = {(demand_item(r["id"]), r["says"]) for r in rows if "says" in r}
+    given = [x for x in given if (x["item"], x["says"]) not in listed]
+    for x, d in advice_fallen(given, stand, fell, finder):
+        why = str(d.get("why") or "") or ADVICE_HOW.get(d.get("ruling"), ADVICE_HOW[OPTIONAL])
+        one = {
+            "kind": ADVICE,
+            "item": x["item"],
+            "block": x["block"],
+            "note": FELL_WITH % (d["id"], why),
+        }
+        found.append(dict(one, **({"sentence": x["says"]} if "sentence" in x else {})))
+    out = {at(f) for f in found}
+    for f in found:
+        if not f.get("sentence"):
+            continue
+        h, item = headers.get(f["item"]) or {}, f["item"]
+        things = finder.asked(f["sentence"], h.get("subtopic") or h.get("topic"))
+        words = {w.stem for part, _ in things for w in part.words}
+        beside = [d["asks"] for d in stand if d["item"] == item]
+        for (block, key), said in there.items():
+            said = strip_citations(said)
+            own = key_id(re.split(r"[. ]", block)[0]) == item and (block, key) not in out
+            if own and (text_treats(said) or text_advises(said, finder.names)):
+                beside.append(said)
+        # one word of a name in common is enough to leave it where it stands; and so is advice to stop or to change
+        # something, as that may be what keeps a patient safe
+        others = any(
+            finder.found(things, x) or words & {w.stem for w in limit_words(x)} for x in beside
+        )
+        less = acts_of(strip_citations(f["sentence"])) & {"stop", "change"}
+        f["alone"] = bool(things) and not others and not less
+    return found
 
 
 # the kinds that say what is wrong with a block's own text
@@ -2470,7 +2572,7 @@ def _mended_lines(e, kit_text, findings, held):
     ]
     if stands != bool(now) or again:
         return []
-    label = CLAIM_FAULTS.get(kind) or ITEM_FINDINGS[kind][1]
+    label = CLAIM_FAULTS.get(kind) or (ITEM_FINDINGS.get(kind) or ENGINE_FINDINGS[kind])[1]
     note = checks_text(e.get("note"))
     return [
         "### Mended: %s" % block,
@@ -2759,10 +2861,13 @@ def checks_flags(text):
         said = _as_comment(field.get("note") or field.get("what the source says"))
         held, now, why = (field.get(k.lower()) for k in (HELD_FIELD, MENDED_FIELD, LEFT_FIELD))
         do = "correct or qualify it here"
+        out, stays = DO_OUT, DO_LEFT
+        if status.endswith(ENGINE_FINDINGS[ADVICE][1]):
+            out, stays, do = DO_OUT_ADVICE, DO_LEFT_ADVICE, "do not advise it"
         if now:
-            do = DO_OUT if now == MENDED_OUT else DO_IN % _as_comment(now)
+            do = out if now == MENDED_OUT else DO_IN % _as_comment(now)
         elif why:
-            do = DO_LEFT % checks_text(why)
+            do = stays % checks_text(why)
         elif field.get(SCORE_FIELD.lower()):
             do = "score it " + checks_text(field[SCORE_FIELD.lower()])
         line = "<!-- check: %s%s: %s%s — %s -->" % (

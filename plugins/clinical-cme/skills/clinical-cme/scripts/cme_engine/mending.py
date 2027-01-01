@@ -104,7 +104,9 @@ ENGINE_FINDINGS = {
     "main_decision": (True, "the main decision does not stand for this patient"),
     "no_action": (True, "no action that counts is left in it"),
     "best_answer": (False, "the best answer asks for more than stands for this patient"),
+    "advice": (False, "advice that does not stand for this patient"),
 }
+ADVICE = "advice"  # of a sentence in any prepared block, or of a card (#941): never the author's
 # and of the Under the hood explanation: the mending left it too short or broken, or its checker found a fault
 # that has no kind here; it goes back as this (rule 17, claims_checks.py)
 CONCEPT_FAULT = "explanation"
@@ -134,6 +136,8 @@ def is_support(block):
 
 def mended_by(kind, block):
     """Who mends a finding of `kind` in `block`. A kind the engine does not know is shown."""
+    if kind == ADVICE:
+        return BY_ENGINE
     known = ITEM_FINDINGS.get(kind) or ENGINE_FINDINGS.get(kind) if isinstance(kind, str) else None
     if not (known and known[0]):
         return BY_EXAMINER
@@ -185,6 +189,11 @@ def claim_mended_by(claim, places, says=""):
 #
 # **Taken out** (hangs_on) is a sentence only from a block on facts, where no dose or advice is left whose limit
 # it may be, and only when the claims of what follows show that none of it leans on the sentence.
+#
+# **Advice that was ruled out** (ADVICE, #941) is no fact, and the rule on a block on facts would keep it where it
+# does the harm: in the teaching beside a treatment. It goes when it is that advice and nothing more: it has no
+# figure and no word of a limit, and nothing in its item that stands advises on, or treats with, what it names
+# (`alone`). Nothing may lean on it, as on any other.
 #
 # Works on any prepared text: a kit's blocks (`mend`), or one body of sentences (`narrow`, `take_out`).
 
@@ -642,12 +651,14 @@ def _brings_in(text):
     return bool(re.search(lead, _bare(text)))
 
 
-def hangs_on(body, sentence, claims=None, beside=""):
+def hangs_on(body, sentence, claims=None, beside="", alone=None):
     """Why a sentence may not be taken out of its body, in a word, or None when it is shown that it may:
 
     all      the body would say nothing without it
     limit    it may limit a treatment: its body is not shown to be on facts alone (on_facts), what stands `beside`
              it, the rest of the kit, treats with something that it or its claim names, or it has a word of a limit
+    more     of advice that was ruled out (`alone` is given): it says more than that, by a figure, a word of a limit
+             or a name that what stands has too (not `alone`)
     list     a heading, a lead-in or a table's head brings it in, or it brings in what follows
     leans    what follows is not shown to stand without it (_stands_without)
 
@@ -660,11 +671,17 @@ def hangs_on(body, sentence, claims=None, beside=""):
         said = texts + [_claim_says(claims, c) for x in texts for c in citation_ids(x)]
         return {w for x in said for w in _about(x)}
 
-    cited = [x for _, _, _, x in _units(beside.split("\n")) if citation_ids(x)]
-    treated = named([x for x in cited if not on_facts(x, claims)])
-    facts = on_facts(body, claims) and not _MAY_LIMIT.search(_bare(sentence))
-    if not facts or named([said_in(body, sentence) or sentence]) & treated:
-        return "limit"
+    limits = _MAY_LIMIT.search(_bare(sentence))
+    if alone is not None:
+        if limits or not alone or text_figures(strip_citations(sentence)):
+            return "more"
+    else:
+        cited = [x for _, _, _, x in _units(beside.split("\n")) if citation_ids(x)]
+        treated = named([x for x in cited if not on_facts(x, claims)])
+        if limits or not on_facts(body, claims):
+            return "limit"
+        if named([said_in(body, sentence) or sentence]) & treated:
+            return "limit"
     for units, n, before in _placed(body, sentence):
         (_, _, kind, said), then = units[n], [u[2] for u in units[n + 1 : n + 2]]
         brought = before and (before[2] in ("heading", "head") or _brings_in(before[3]))
@@ -674,6 +691,23 @@ def hangs_on(body, sentence, claims=None, beside=""):
         if not _stands_without(units, n, claims):
             return "leans"
     return None
+
+
+def kit_sentences(text):
+    """[(block id, what brings it in, or None, the sentence as it stands)] of a kit's prepared blocks, in order: what
+    `mend` finds again. A line of a list or a table is brought in by the heading, the lead-in or the head before it, a
+    sentence by the heading over it alone. Not the headings themselves, nor a line that names a source."""
+    out = []
+    for bid, body, _, _ in _blocks(text):
+        over = None
+        for _, _, kind, said in _units(body.split("\n")):
+            if kind in ("heading", "head"):
+                over = said
+            elif kind != "source":
+                out.append((bid, over, said))
+                if kind == "sentence":
+                    over = said if _brings_in(said) else None
+    return out
 
 
 def without_element(text, name):
@@ -769,7 +803,8 @@ def mend(text, faults, claims, wrong=None):
     the order of the text: (text, [(the fault, the sentence as it stood, the one that stands there now, or None:
     taken out, why its narrowed one was refused, or None)], [(the fault, the sentence, why it was left in:
     hangs_on)]). A fault: {"block", "sentence", "narrowed"?, "kind"?}. One whose sentence is not there is in
-    neither list, nor is the second on one sentence. `claims`, `wrong`: as in narrowing_refused."""
+    neither list, nor is the second on one sentence. One of ADVICE has `alone` too (hangs_on). `claims`, `wrong`: as
+    in narrowing_refused."""
     ready, done, left = {}, {}, {}
     for f in faults:
         _, body, start, _ = _block(text, f["block"]) or (None, "", 0, 0)
@@ -784,9 +819,10 @@ def mend(text, faults, claims, wrong=None):
         narrowed), as the text now is."""
         f, was, now = ready[place]
         _, body, start, end = found = _block(text, f["block"])
-        hangs, why, new = hangs_on(body, was, claims, text[:start] + text[end:]), None, None
+        alone = bool(f.get("alone")) if f.get("kind") == ADVICE else None
+        hangs, why, new = hangs_on(body, was, claims, text[:start] + text[end:], alone), None, None
         if now:
-            on = hangs in ("leans", "list"), hangs == "limit"
+            on = hangs in ("leans", "list"), hangs in ("limit", "more")
             why = narrowing_refused(was, now, claims, wrong, f.get("kind"), *on)
             new = None if why else narrow(body, was, now)
             why = why or (None if new else "place")

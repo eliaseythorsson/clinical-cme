@@ -1281,6 +1281,9 @@ def card_check(E, work, nxt):
     )
     waiting = (out.get("verdicts") or {}).get("waiting") or 0
     folder = os.path.abspath(work)
+    against = (
+        E.requested_advice(work) if waiting else None
+    )  # also for a later request's checker (#941)
     if waiting and not E.in_work(work, E.REQUEST_EVIDENCE):
         if ledger_flags(E, work)["helpers"]:
             nxt.setdefault("helpers", []).append(
@@ -1292,11 +1295,12 @@ def card_check(E, work, nxt):
                     "background": True,
                     "wait": False,
                     "once": "unless one is checking these cards already",
-                    "brief": 'Follow %s. List: %s. Write: %s. Scope: cards.%s Reply only "done".'
+                    "brief": 'Follow %s. List: %s. Write: %s. Scope: cards.%s%s Reply only "done".'
                     % (
                         os.path.join(SKILL, "references", "evidence_check.md"),
                         os.path.join(folder, E.REQUEST_FILE),
                         os.path.join(folder, E.REQUEST_EVIDENCE),
+                        " Against them: %s." % against if against else "",
                         network_log(folder, "checker"),
                     ),
                 }
@@ -1307,6 +1311,10 @@ def card_check(E, work, nxt):
                 "a `## Cards` section (evidence_self_check.md, evidence_check.md §8)"
                 % os.path.join(folder, E.REQUEST_EVIDENCE)
             )
+            if against:
+                nxt["verify"] += (
+                    "; what the bank holds against them: %s (evidence_scope.md §2)" % against
+                )
             nxt.setdefault("read", []).append(
                 ref("evidence_self_check.md", "no checker: the requested cards")
             )

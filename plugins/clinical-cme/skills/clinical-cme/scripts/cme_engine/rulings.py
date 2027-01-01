@@ -7,6 +7,7 @@ import re
 
 from .keys import parse_rubrics
 from .lint import strip_citations
+from .mending import ADVICE
 from .round_text import key_id
 from .rubric import ACTION, OPTIONAL, is_optional, main_elements
 
@@ -27,6 +28,11 @@ from .rubric import ACTION, OPTIONAL, is_optional, main_elements
 # a focused question's best answer where its rubric has no such element. Where it has one, that is the same
 # decision: what the best answer asks for beside it costs no mark, and is shown to the examiner.
 #
+# **Advice** (#941, advice.py) is ruled on in the same words: a sentence of a prepared block or a card that tells the
+# learner to do more than its item asks for. What is not said to stand is a fault of the kind ADVICE, and never the
+# author's: the sentence is narrowed or taken out as one beyond its claims is, where that is shown to be safe, else
+# left in with a word to the examiner; the card is held back (mending.py, claims_checks._compose_part).
+#
 # **A ruling is on the words it was given on.** An action is found on the list by what it asks for and what it rests
 # on, never by its number alone, which may be another's by now. One that was made optional stays so, whatever is
 # said later of the same action on the same support. A line on what is not on the list counts for nothing: the
@@ -35,6 +41,11 @@ from .rubric import ACTION, OPTIONAL, is_optional, main_elements
 STANDS, WRONG_HERE = "stands", "wrong"
 RULINGS = (STANDS, OPTIONAL, WRONG_HERE)
 BEST = "best answer"  # of a focused question: `Q4 best answer`
+ADVICE_HOW = {  # said of advice that he gives no reason for
+    OPTIONAL: "not shown to be needed here",
+    WRONG_HERE: "wrong for this patient",
+    None: "the checker does not say that it stands",
+}
 
 
 def demand_item(name):
@@ -98,12 +109,34 @@ def demands_ruled(text, rows, lines, before=()):
             out.append(dict(one, main=n in main, ruling=ruling, why=why))
     decided = {d["item"] for d in out if d["main"]}
     for of, r in listed:
-        if "." in r["id"]:
+        if "." in r["id"] or "says" in r:
             continue
         ruling, why = said.get(demand_key(r["id"]), (None, ""))
         main = not r["id"].endswith(BEST) or of not in decided
         one = {"id": r["id"], "item": of, "n": None, "asks": r.get("asks"), "support": ids(r)}
         out.append(dict(one, main=main, ruling=ruling, why=why))
+    return out
+
+
+def advice_faults(rows, lines):
+    """The findings that the rulings on advice are (`rows`: what the checker was given; `lines`: his): one for each
+    line of it that he does not say stands. A sentence is found again by its words, a card by its fact key."""
+    said, narrowed, out = rulings_said(lines), {}, []
+    for x in lines:
+        if is_ruling(x) and isinstance(x.get("item"), str):
+            narrowed[demand_key(x["item"])] = x.get("narrowed")
+    for r in rows:
+        ruling, why = said.get(demand_key(r["id"]), (None, ""))
+        if "says" not in r or ruling == STANDS:
+            continue
+        place, _, fact = r["id"].partition(" card ")
+        one = {"kind": ADVICE, "item": demand_item(r["id"]), "note": why or ADVICE_HOW[ruling]}
+        if fact:
+            out.append(dict(one, item=demand_item(place), block="card " + fact))
+            continue
+        block = r["id"].rsplit(" ", 1)[0]
+        more = {"sentence": r["says"], "narrowed": narrowed.get(demand_key(r["id"]))}
+        out.append(dict(one, block=block, **{k: v for k, v in more.items() if v}))
     return out
 
 

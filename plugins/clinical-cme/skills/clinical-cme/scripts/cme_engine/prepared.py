@@ -72,7 +72,7 @@ from .claims_format import (
     read_bank_file,
     read_readings_file,
 )
-from .claims_search import claims_found_ok
+from .claims_search import claims_found_ok, item_blueprints
 from .claims_signing import IN_USE_JOB, signs_claims
 from .claims_used import SIDE_KEY, claims_used, live_claims, side_searches
 from .clock import note_sent_back, prep_cost, read_times, stamp
@@ -728,6 +728,7 @@ def cmd_finish_prepare(args):
             forms=forms_before(st, st.get("next_id")),
             kept=kept_readings(st),
             keyed=keyed,
+            blueprints=item_blueprints(st),
         )
         if plan.get("claims_first") is True and not args.no_evidence
         else None

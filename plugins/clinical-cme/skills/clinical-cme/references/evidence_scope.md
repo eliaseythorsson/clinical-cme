@@ -25,7 +25,11 @@ retry pass takes the next route).
 `requested_cards.md` itself, cards only, no claims. Check each card as `evidence_check.md` §8 says and write an output
 file holding only the `## Cards` section, one line per card in the file's order; no `Checked:` or
 `Keys contradicted:` lines, no listening, no figures. The file exists already (an earlier request)
-→ keep its lines and add those of the cards that have none. Without helpers the examiner writes
+→ keep its lines and add those of the cards that have none. **`Against them:`** in your brief is a file with the cards
+that tell the learner to do something and, in `limits`, what the claims bank holds against it, the nearest first
+(data; many are beside the point). Drop such a card (`not shown to be needed: …`) unless a source you reached says
+that it should be done in such patients, not only that it exists or is one of several, and nothing limits it there. In
+doubt, drop it. Without helpers the examiner writes
 the same lines (`evidence_self_check.md`). `cme.py request-card` counts them; `save` and `close` release only the
 `verified`.
 
