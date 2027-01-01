@@ -789,7 +789,8 @@ def test_a_round_checked_before_there_were_rulings_is_packed_as_it_was(tmp_path,
 def test_the_next_plans_round_starts_without_them(tmp_path, drafted):
     w = a_round(tmp_path, drafted, AS_DEMAND)
     stashed(judged(w, {"case.2": "optional"}))
-    names = [ASKED % "case", "made_optional_case.jsonl"]
+    names = [ASKED % "case", "made_optional_case.jsonl", "unruled_case.jsonl"]
+    write(w.p("next"), names[-1], jsonl([{"id": "case.3", "asks": "made up"}]))
     assert all(os.path.isfile(w.p("next", n)) for n in names)
     cme.checks_clear(w.p("next"))
     assert not any(os.path.exists(w.p("next", n)) for n in names)
@@ -1082,3 +1083,42 @@ def test_an_item_whose_named_diagnosis_stands_is_sound_without_an_action(tmp_pat
     result = stashed(judged(w, {"case.2": "optional", "case.4": "wrong"}))
     assert result["revise"] is False and "no_action" not in result["checks"]["findings"]
     assert result["checks"]["made_optional"] == 2
+
+
+def test_a_name_in_quotes_is_read_after_the_revision_of_another_item_too(tmp_path, drafted):
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    a_best_answer(w)
+    line = {"ruling": "stands", "item": "`case.2`", "note": "made up"}
+    went_back(w, judged(w, {"case.2": line, "Q1.1": "wrong"}), "Q1")
+    mended(w.p("next"), "Q1")
+    turn(w)
+    checked_again(w)
+    stashed(turn(w))
+    assert made_optional(w) == []
+
+
+def test_a_ruling_that_came_with_a_finding_is_on_its_words_as_well(tmp_path, drafted):
+    """The finding stays when the decision is another by now; the ruling on the older words does not."""
+    w = a_round(tmp_path, drafted)
+    begin(w)
+    one = {"kind": "teach_only_key", "block": "case model", "item": "case.3", "note": "made up"}
+    checked(w, {"case.3": dict(one, ruling="stands")})
+    other = "do [cc1]: the decision: start dranol at night || weeks of fever :: Start dranol"
+    with_rubric(w, lambda some: some[:2] + [other] + some[3:])
+    assert turn(w)["phase"] == "prepare_checking"
+    assert [x for x in cme.checks_lines(w.p("next", "item_check_case.jsonl")) if "kind" in x] == [
+        one
+    ]
+
+
+def test_at_the_re_check_too_he_is_started_once_more_for_a_ruling(tmp_path, drafted):
+    w = a_round(tmp_path, drafted)
+    a_best_answer(w)
+    went_back(w, judged(w, {"Q1.1": "optional"}), "Q1")
+    mended(w.p("next"), "Q1")
+    turn(w)
+    for n in range(2):
+        checked_again(w, {"Q1.1": None})
+        o = turn(w)
+        assert o["phase"] == ("prepared" if n else "prepare_revising")
+    assert stashed(o)["checks"]["findings"]["unruled"] == 1
