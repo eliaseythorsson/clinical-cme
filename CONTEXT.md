@@ -52,12 +52,16 @@ What an item is on: the rubric element that opens with `the decision:` or accept
 _Avoid_: key element, core demand
 
 **Ruling**:
-What the checker says of an action that a round asks for, in that patient: it stands, it is optional or it is wrong; in doubt, optional. The engine carries it out. It can only take a **demand** away: none adds one, or makes an optional one count (ADR 0053).
+What the checker says of an action that a round asks for, or advises in a teaching sentence or a card, in that patient: it stands, it is optional or it is wrong; in doubt, optional. The engine carries it out. It can only take a **demand** away: none adds one, or makes an optional one count (ADR 0053).
 _Avoid_: verdict (on a claim's page), finding (a fault of a text), mark
 
 **Set aside**:
 Of a demand, taken out of the count by the examiner while marking, because leaving it out would have changed nothing for this patient: no loss of score, no cause, error, gap or point, and nothing in the feedback advises it. A **limiting claim** obliges the examiner to say what would have changed; it does not decide (ADR 0009, amendment of 2026-12-31).
 _Avoid_: excused, waived, not applicable
+
+**Advice**:
+A prepared teaching sentence or a card that tells the learner to do more than its item asks for. It takes a **ruling** as a **demand** does; what does not stand is narrowed, taken out or left to the examiner, and a card is held back (ADR 0053).
+_Avoid_: recommendation (a guideline's), instruction, tip
 
 **Results bank**:
 The prepared results of tests the learner may order in Stage 1 of a case.

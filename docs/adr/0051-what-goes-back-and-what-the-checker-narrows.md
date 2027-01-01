@@ -17,6 +17,7 @@ Decided with the owner on 2026-12-27 (#920, part 2; #925). Amends ADR 0034. How 
 | A sentence beyond its claims in a teaching block, or one there on any other such claim | The checker's narrower sentence, put in by the engine, or it is taken out, each only where that is shown to be safe; else it stays and the examiner corrects it |
 | A card beyond its claims, or on any other such claim | Held back, as before, and no more than that |
 | An action that should not be asked for in that patient (#940, ADR 0053) | The engine: it is made optional, and its teaching is taken out. An item's main decision: the author |
+| A sentence of a prepared block, or a card, that advises what should not be done in that patient, or is not shown to be needed (#941, ADR 0053) | The engine, in any block: narrowed, or taken out where it is that advice and nothing more, else the examiner is told not to advise it. A card is held back |
 | A stem that gives the answer away, a key too narrow, a key on evidence not signed | Shown to the examiner, as before |
 
 - **A doubt is the author's**: a fault in a block nobody can name, one whose sentence is not there as quoted, and one in a reveal, which is no teaching block. So is a claim its page does not bear out when it is cited in a line that is no block, key or card, and when it is the second source, cited too, of what an answer or a dose rests on. One that nothing cites changes no word of the round, and starts nothing.

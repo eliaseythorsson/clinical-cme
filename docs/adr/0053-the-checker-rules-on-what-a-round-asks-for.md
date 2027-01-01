@@ -24,8 +24,21 @@ Decided with the owner on 2026-12-31 (#936); how it is carried out, on 2027-01-0
 - **A ruling is on the words it was given on.** The engine finds an action on the list by what it asks for and what it rests on, never by its number. One that reads otherwise by now has no ruling. One made optional stays so, whoever asks for it again on the same support. It is written as its author would write one (`do [optional]`), and called `unconfirmed` only where it was its support that fell (#939).
 - **A ruling on what is not on the list counts for nothing.** So the checker can neither add a demand nor bring an optional one back.
 - **The rulings are carried out before anything else is settled.** A claim that only an action made optional, or its teaching, rested on then bears on nothing. It sends nothing back, though it be a dose (ADR 0051), and so does a finding in that teaching.
-- **What else in the round asks for the same action stays where it is**, and is the examiner's to deal with as for every optional action: the draft names it above its block, and the action is on the list of what not to advise (#938).
+- **What else in the round asks for the same action** is advice (below), and what of it stays is the examiner's to deal with as for every optional action: the draft names it above its block, and the action is on the list of what not to advise (#938).
 - **What became of the demands is counted** in the round's usage record: how many he ruled on, how many of those could be made optional (`actions`: no main decision, keyed option or best answer), and how many he made optional, called wrong, and sent the round back for. `stats` shows them by round and as medians. Nothing printed or kept there names an item.
+
+### Advice in teaching and on cards (#941)
+
+In the round this began with, the advice to repeat the test stood in the teaching of another element than the one marked down, on a claim that only lists the test among several. **So the list also holds, after the actions, what the kit advises beyond what its item asks for**: each such sentence of a prepared block (teaching, the model answer, the reasons against other options, the discharge plan) and each such card. He rules on them in the same three words.
+
+- **What is listed is a rule on words** (`claims_limits.text_advises`, `advice.py`). A part of the sentence orders (`repeat it`), says that it is done (`should`, `is given`, `is stopped`, `the first test`), names something with the patient's going home, or names a test or a drug in a model answer or under `Plan:`. A threshold, a mechanism, a dose or an accuracy does none of these. It may list one too many, which costs a line.
+- **More than the item does**: it names something that no action of the item that counts names, or asks for an act that none of them asks for (`repeat` where the rubric has `measure`; to stop; to change).
+- **Advice that says no more than an action of its item stands or falls with that action.** It is not listed twice. When the action is made optional, the same advice in the model answer, in another element's teaching or on a card is treated as advice that does not stand.
+- **A sentence whose own claim gives just that advice, and names nothing else, is listed only together with a claim that limits it**, as far as 3,000 characters a part go. Else the item check, which holds it against that claim, is enough. A claim that names several is no such claim: taking one of them out of it is the fault this is for. Each card is listed, since it is drilled for months.
+- **What does not stand goes nowhere near the author.** A sentence is narrowed if he gives a narrower one, by the rules of ADR 0051. It is taken out where it is that advice and nothing more: it has no figure and no word of a limit, asks to stop or change nothing, nothing in its item that stands names what it is on, and nothing leans on it. So the rule of ADR 0051 that nothing is taken out beside a treatment does not hold here: it keeps what may limit a treatment, and this was ruled to be no such thing. Else it stays, and the examiner is told not to advise it. A card is held back and counted with the others held.
+- **Advice without a ruling falls**, unless nobody was asked. It does not stop the check.
+- **A card that the learner asks for** is checked by the one who checks those, with what the bank holds against it beside it. **A card rewritten** is of no item, and is ruled on with the kit it stands in. A card already in the deck is not looked at.
+- **The Under the hood explanation is not read for advice**: it is on no patient, and asks for nothing (#930).
 
 `cme_engine/rulings.py` says what a ruling means, `claims_checks.py` carries it out. What is wrong with a main decision (`main_decision`) has its place among the kinds of fault in `mending.py`.
 
@@ -48,3 +61,5 @@ Decided with the owner on 2026-12-31 (#936); how it is carried out, on 2027-01-0
 - **Every best answer as a main decision.** It often says the rubric's decision in more words. What it asks for beside that costs no mark, and would have sent the round back.
 - **Finding a ruling by the number of the element.** A line added above it, between the check and the packing, gives the number to another action.
 - **A helper of its own for the rulings.** Its start alone costs about 60,000 tokens (ADR 0034).
+- **Listing every sentence that advises** (#941). A usual round has about forty. Most say what a cited recommendation says, and the item check holds them against it.
+- **Sending back a model answer that advises what does not stand.** A sentence beyond its claims there is the author's (ADR 0051), since the learner is marked by it. This one costs no mark.

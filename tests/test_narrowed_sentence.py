@@ -1951,7 +1951,10 @@ def test_a_sentence_that_something_may_hang_on_stays_and_the_examiner_is_told(tm
         put(w, block, body)
     result = kept(w, findings=[finding("unsupported", block, x) for block, (_, (_, x)) in at])
     assert (result["checks"]["narrowed"], result["checks"]["cut"]) == (0, 0) and settled(w) == 0
-    assert set(reasons) == set(cme.LEFT_WHY) and result["checks"]["findings"] == {"unsupported": 4}
+    # `more` is of advice alone (tests/test_advice.py)
+    assert set(reasons) == set(cme.LEFT_WHY) - {"more"} and result["checks"]["findings"] == {
+        "unsupported": 4
+    }
     files = unpacked(w)["files"]
     for block, (why, (body, faulty)) in at:
         assert block_text(files[kit_of(block)], block) == body

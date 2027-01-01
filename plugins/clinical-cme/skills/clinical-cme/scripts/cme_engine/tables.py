@@ -1697,7 +1697,8 @@ WORK_FILES = (
         "the examiner: the cards the learner asked for in the round (`requests.md` §4); the "
         "checker, "
         "or the examiner without helpers: their verdicts (`evidence_check.md` §8)",
-        "`request-card`, `save` and `close` (released with the round's cards when verified)",
+        "`request-card`, `save` and `close` (released with the round's cards when verified); "
+        "`requested_limits.jsonl`: what limits those",
     ),
     (
         "`answers.md`",

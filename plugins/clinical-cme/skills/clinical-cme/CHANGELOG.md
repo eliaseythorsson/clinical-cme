@@ -125,6 +125,10 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   demand away. Such an action is made optional at once and no longer taught, and the round is not written again for it. Only
   when the decision that a question is about does not stand does that question go back to its author, once. Your
   statistics count, for each round you have played, what it asked for and how much of that was made optional.
+- **Advice in the teaching and on your cards gets the same look** (#941, ADR 0053): a prepared sentence or a card that tells
+  you to do more than the question asks for, the model answer and the discharge plan among them. What is not shown to be
+  needed in such a patient is taken out or not advised, and such a card never reaches your deck. A card you ask for in a
+  round is looked at in the same way. Cards that you already have are left as they are.
 - **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the
   form of those notes (how many, their tags, how long, where, whether with a clock time) and never their words (#705).
   It is for whoever maintains the skill and stays in the round's work folder; nothing in the round is different.

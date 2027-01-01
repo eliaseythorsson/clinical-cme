@@ -829,3 +829,34 @@ def test_a_card_that_the_learner_has_is_not_touched(tmp_path, drafted):
         k for k in before if k.startswith(("sessions", "cards")) and after[k] != before[k]
     ]
     assert not [k for k in after if k.startswith("cards")]
+
+
+@pytest.mark.parametrize("line, said", [("torvin; with: a scan", True), ("a scan", False)])
+def test_the_examiner_is_told_where_the_results_bank_still_offers_what_fell(
+    tmp_path, drafted, line, said
+):
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    sealed = read(w.p("next"), "sealed_case.md")
+    sealed += "<!-- bank -->\nTorvin: 9.\nAdd if not ordered: %s\n<!-- /bank -->\n" % line
+    w.write("next/sealed_case.md", sealed)
+    stashed(judged(w, {"case.2": "optional"}))
+    evidence = unpacked(w)["files"]["evidence_case.md"].split("## Made optional")[1]
+    assert ("on its line `Add if not ordered`: case.2." in evidence) is said
+
+
+def test_a_ruling_on_a_sentence_that_is_not_listed_is_none_on_the_action_of_its_element():
+    ids = ["case.4", "case.4 teach 2"]
+    assert cme.ruling_on("case.4 teach 2: x", ids) == "case.4 teach 2"
+    assert cme.ruling_on("case.4 teach 9", ids) is None and cme.ruling_on("case.4: x", ids)
+    assert cme.ruling_on("case", ids) is None or cme.ruling_on("case", ids) == "case.4"
+
+
+def test_a_round_whose_checker_had_no_list_loses_no_advice(tmp_path, drafted):
+    w = a_round(tmp_path, drafted)
+    teaches(w, REST, AGAIN)
+    begin(w)
+    checked(w)
+    os.remove(w.p("next", "demands_to_check_case.jsonl"))
+    os.remove(w.p("next", "demands_to_check_questions.jsonl"))
+    w.finish()
+    assert AGAIN in body(w)

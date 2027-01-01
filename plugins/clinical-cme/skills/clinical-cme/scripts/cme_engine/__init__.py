@@ -185,12 +185,13 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the words of a demand
 #     the claims that limit a demand
 #     other text that names what a demand asks for
+#     whether a text tells its reader to do something
 #   claims_search.py
 #     a search's words
 #     the claims found
 #     what a round gets -> claims-search
 #   advice.py
-#     what is listed of a kit (#941)
+#     what is listed of a kit
 #   claims_checks.py
 #     the three checks (issue #404)
 #   asides.py

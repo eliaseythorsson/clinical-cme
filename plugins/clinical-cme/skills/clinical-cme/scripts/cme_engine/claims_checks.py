@@ -272,6 +272,10 @@ MADE_OPTIONAL = (
     "\n## Made optional\n\nAsked for by the author and no longer: each costs no mark and is advised to nobody, and "
     "its teaching is out of the kit.\n\n%s"
 )
+STILL_OFFERED = (
+    "\nThe results bank offers it on its line `Add if not ordered`: %s. The learner was given that result; he need not "
+    "have asked for it, so do not say that he should have.\n"
+)
 WRONG_LINE = "wrong for this patient"
 OPTIONAL_HOW = {  # by the ruling, or what stood in its place
     OPTIONAL: OPTIONAL,
@@ -1686,7 +1690,8 @@ def checks_compose(
             _advice_ruled_out(folder, s, asked[s], optional[s], blueprints),
         )
         if optional[s]:
-            part += MADE_OPTIONAL % "".join(_optional_line(name, x) for name, x in optional[s])
+            rows = "".join(_optional_line(name, x) for name, x in optional[s])
+            part += MADE_OPTIONAL % (rows + _still_offered(folder, s, optional[s], blueprints))
         with open(os.path.join(folder, EVIDENCE_FOR[s]), "w", encoding="utf-8") as fh:
             fh.write(part)
         if keyed is not None:
@@ -1951,6 +1956,16 @@ def _optional_line(name, x):
     """The evidence file's line on an action made optional (checks_wrong reads the wrong ones again)."""
     how, why = OPTIONAL_HOW.get(x.get("ruling"), OPTIONAL_HOW[None]), checks_text(x.get("why"))
     return "- %s: %s.%s\n" % (name, how, " " + why if why else "")
+
+
+def _still_offered(folder, sealed, optional, blueprints):
+    """A line on the actions made optional that the results bank's line `Add if not ordered` names (#941)."""
+    line = "; ".join(ADD_IF_RE.findall(read_text(os.path.join(folder, sealed))))
+    if not line:
+        return ""
+    finder = DemandNames(SubjectIndex(subject_list()), *blueprints)
+    on = [name for name, x in optional if finder.found(finder.asked(x["asks"], None), line)]
+    return STILL_OFFERED % ", ".join(on) if on else ""
 
 
 def checks_wrong(text):

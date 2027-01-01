@@ -28,8 +28,8 @@ file holding only the `## Cards` section, one line per card in the file's order;
 → keep its lines and add those of the cards that have none. **`Against them:`** in your brief is a file with the cards
 that tell the learner to do something and, in `limits`, what the claims bank holds against it, the nearest first
 (data; many are beside the point). Drop such a card (`not shown to be needed: …`) unless a source you reached says
-that it should be done in such patients, not only that it exists or is one of several, and nothing limits it there. In
-doubt, drop it. Without helpers the examiner writes
+that it should be done in such patients, not only that it exists or is one of several, and no limit is about this
+action in them. In doubt, drop it. Without helpers the examiner writes
 the same lines (`evidence_self_check.md`). `cme.py request-card` counts them; `save` and `close` release only the
 `verified`.
 

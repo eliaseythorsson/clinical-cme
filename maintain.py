@@ -330,8 +330,8 @@ READING_LOAD = (
         COMMAND_FILE_CEILING,
     ),
     # +250 (ADR 0050): the row of the composed briefs
-    # +100: #926 and #930 each add files; +150 (#940): two more
-    ("Lookup: the work folder", ("work_folder.md",), 13000),
+    # +100: #926 and #930 each add files; +150 (#940): two more; +50 (#941)
+    ("Lookup: the work folder", ("work_folder.md",), 13050),
     ("Lookup: the round's clock", ("round_clock.md",), 4000),
     ("Lookup: a round's waits by name", ("round_waits.md",), 3750),
     ("Lookup: spacing rules", ("spacing.md",), 17500),
@@ -522,20 +522,21 @@ COMPOSED_LOAD = (
         # +500 (#930), and the two below: the explanation is a part of its own; +1,250 (#943): which wrong options
         # tempt, named blind and then held against the key; +2,000 (#940): what a rubric's action looks like, and
         # how he rules on what the round asks for
-        32500,
+        # +500 (#941), here and below: the advice that teaching and cards give beside that
+        33000,
     ),
     (
         "Round checker with a tag list",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}, True),
-        41500,  # +500 (#930), +1,250 (#943), +2,000 (#940)
+        42000,  # +500 (#930), +1,250 (#943), +2,000 (#940), +500 (#941)
     ),
     (
         "Round checker, after the revision (no stem changed)",
         lambda b, d: b.round_check_files(d, {"claims", "item"}, None, True),
         # +500 (#926): which items to check, in place of the part's two files
         # +750 (#943): the item check's two kinds of finding on an MCQ; +250 (#931): a recent concept; +2,000 (#940):
-        # the rulings
-        26750,
+        # the rulings; +500 (#941): on advice too
+        27250,
     ),
 )
 
