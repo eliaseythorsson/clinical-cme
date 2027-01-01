@@ -14,6 +14,7 @@ import shutil
 import sys
 
 from . import (
+    asides,
     backfill,
     bank_merge,
     bank_move,
@@ -62,6 +63,7 @@ from . import (
     record,
     round_commands,
     round_text,
+    rubric,
     scheduling,
     settings,
     signatures,
@@ -472,6 +474,7 @@ MODULES = (
     work,
     round_text,
     keys,
+    rubric,
     tables,
     store,
     websites,
@@ -506,6 +509,7 @@ MODULES = (
     settings,
     init,
     backfill,
+    asides,
     forms,
     draft,
     testing,

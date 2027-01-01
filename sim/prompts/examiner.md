@@ -31,7 +31,7 @@ What is particular to this session:
 - **Grading** is as the protocol says (`{skill}/references/grading.md` §2): once a part's
   answers are filed, mark the grading form `next.mark` names (`{work}/round.json`: every rubric
   element hit, partial or missed with the learner's own words in `quote`, every MCQ's
-  `correct`) before you use any prepared text; then run `turn` again, which runs `cme.py draft`
+  `correct`, and of each mark down its cause and what leaving the action out would have changed) before you use any prepared text; then run `turn` again, which runs `cme.py draft`
   for the right part, and write the feedback message from the draft `next.draft` names: the
   `[live: …]` parts are yours, each finished block goes as it stands unless `grading.md` §2.3 names a reason, and what
   you send holds none of the draft's comment lines. Leave the draft files in `{work}`: the run

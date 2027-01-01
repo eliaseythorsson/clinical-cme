@@ -37,6 +37,7 @@ from .lint import listening_topics
 from .page import page_lists
 from .podcasts import show_key
 from .round_text import focus_id, key_id
+from .rubric import elements_counted
 from .scheduling import adjusted_item_mastery
 from .usage import listening_status
 from .utilities import (
@@ -695,7 +696,8 @@ def read_lately(done):
 def provisional_mastery(item):
     """An item's score while its `mastery` is still to be written (the examiner writes it with the
     gap summary, and the episodes are matched before that): an MCQ's from `correct`, another
-    item's from its rubric marks, 0 to 5; None when it is not marked either."""
+    item's from its rubric marks, 0 to 5, less what was set aside (#938); None when it is not marked
+    either."""
     if item.get("mastery") is not None:
         return item["mastery"]
     if item.get("type") == "mcq":
@@ -704,7 +706,8 @@ def provisional_mastery(item):
     worth = {"hit": 1.0, "partial": 0.5, "missed": 0.0}
     if not marks or any(m not in worth for m in marks):
         return None
-    return 5.0 * sum(worth[m] for m in marks) / len(marks)
+    marks = [e["mark"] for _, e in elements_counted(item["rubric"])]
+    return 5.0 * sum(worth[m] for m in marks) / len(marks) if marks else 5.0
 
 
 def listening_problems(items, limit=None):
