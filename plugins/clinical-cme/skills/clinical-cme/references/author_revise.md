@@ -51,5 +51,5 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
     (issue #423): the item check again, the claims you add or change against their pages, the
     solver if a stem changed. A teaching sentence still found beyond its claims is then narrowed, taken
     out or left to the examiner; a key's is shown to him. The round is not sent back again.<!--end-->
-<!--if hood-->  - **The Under the hood explanation** (rule 17): correct in `sealed_concept.md` what `evidence_concept.md` names;
-    one left short or broken is written out again; `repeated_concept`: another. Still at fault then, it is left out.<!--end-->
+<!--if hood-->  - **The Under the hood explanation** (rule 17): correct what `evidence_concept.md` names;
+    one left short or broken: write it out again; `repeated_concept`: another. Still at fault then, it is left out.<!--end-->
