@@ -4,7 +4,7 @@
 `grading.md` and `feedback_live.md` (the parts only it writes, live), and the **author**, who
 writes the kits' prepared blocks to this file (rule 8 of `standards_kits.md`).<!--end-->
 
-The learner is a busy clinician who reads the feedback in the round, not later. The
+<!--if !mend-->The learner is a busy clinician who reads the feedback in the round, not later. The
 feedback therefore teaches the missing point itself — the decision rule, the numbers and the
 evidence behind them — rather than send the learner to a 40-page guideline.
 
@@ -30,12 +30,12 @@ to the same, by rules 2 and 3 and rule 4 (the pitch) of `standards.md`:
   they differ from the region's guideline, both are given and the exam's answer is the one
   keyed. The pitch never lowers the standard of the key.
 
-## 2. Structure of the feedback
+## 2. Structure of the feedback<!--end-->
 
 <!--if apart-->The order of the messages and of their sections, written live: `feedback_live.md` §2. What
 each section says, below.<!--end-->
 
-**One home per point.** A message explains each rule once. An element answered well has its
+<!--if !mend-->**One home per point.** A message explains each rule once. An element answered well has its
 step line and no more; an element marked down is a numbered point, the only place its rule is
 explained, and its step sends there (`→ ①`). Elements on one rule are one point; every other
 part names a point by its number or leaves it out. The elements, the learner's words and the
@@ -52,10 +52,11 @@ it 2/5". Name the prior open gaps this round re-tested. If the case was a drill
 In the order answered. For each question: the correct letter, the learner's answer, and the
 verdict. Then why the correct option is right (the decisive data point in the stem); why each
 tempting distractor is wrong, in one line each — what scenario it would be correct for; and an
-evidence briefing scaled to the answer (§4), with a granular source, holding nothing those lines said.
+evidence briefing scaled to the answer (§4), with a granular source, holding nothing those lines said.<!--end-->
 
 <!--if apart-->The mastery score: `feedback_live.md` §2 B.<!--end-->
 
+<!--if !mend-->
 ### B2. Focused questions
 In the order answered. Grade the reasoning against the key, not how well it is written:
 
@@ -67,11 +68,12 @@ In the order answered. Grade the reasoning against the key, not how well it is w
 3. **The decisive point**: the datum or rule that settles the decision, and the tempting wrong
    turn — what scenario it would be right for.
 4. **What to take from it**: a numbered point for each element marked down that the decisive
-   point does not teach (§3, §4), most important first.
+   point does not teach (§3, §4), most important first.<!--end-->
 
 <!--if apart-->The mastery score, 0–5, and when an answer outside the key is credited: `feedback_live.md`
 §2 B2.<!--end-->
 
+<!--if !mend-->
 ### C. Case
 1. **The result**, as for a focused question, then the final diagnosis in one or two sentences.
 2. **The case, step by step**, every time, by stage: Stage 1 reasoning (differential,
@@ -81,18 +83,19 @@ In the order answered. Grade the reasoning against the key, not how well it is w
    §6.2 says.
 4. **How the differential separates**: a compact table, typically 3–4 rows:
    diagnosis | features for | features against | test that separates | expected result.
-   No rule a point states; include the incidental findings and say why they were noise.
+   No rule a point states; include the incidental findings and say why they were noise.<!--end-->
 
 <!--if apart-->
 ### D. Round summary
 Written live: `feedback_live.md` §2 D.<!--end-->
 
+<!--if !mend-->
 ### E. Further reading (optional, short)
 At most two items, each with a reason it fits the gap, an estimated reading time and its link,
 pointed at the specific part: "ESC 2023 endocarditis guideline, section 9 (indications
 for surgery) and its surgery table — about 8 minutes". Use verified sources (the learner's
 `resource_preferences`, e.g. free only, apply; flag paid sources). The draft carries the kit's
-pointers; `templates/resource_library.md` lists dependable starting points by domain.
+pointers; `templates/resource_library.md` lists dependable starting points by domain.<!--end-->
 
 <!--if apart-->What of them goes into the grading form: `feedback_live.md` §2 E.
 
@@ -108,6 +111,7 @@ the kit's `## Figures` section (`author.md` §3).
 See `grading.md` §3. The round is recorded right after this message (reflection pending) and updated when
 the learner replies. One reflection covers the whole round.<!--end-->
 
+<!--if !mend-->
 ## 3. The evidence briefing
 
 For each missed or uncertain point, typically 120–300 words: an argument for this patient,
@@ -143,7 +147,7 @@ not a run of citations. A point's heading is its rule in one sentence.
 
 Lead with the learner's own words: if they said "I'm never sure when to stop
 aminoglycosides", answer exactly that first. A prepared block is written before the answer,
-so this opening is always yours (§7).
+so this opening is always yours (§7).<!--end-->
 
 <!--if examiner|!claims-->
 ## 4. Scale feedback to the answer, and to the learner's record on the topic
@@ -198,6 +202,7 @@ comes before the reveal (in pieces: the first's covers the part). Each
 message's line is complete on its own, the second repeating what it uses. It is part of the
 message as sent, so it is logged with it (`grading.md` §4). A message that uses no abbreviation has no line.<!--end-->
 
+<!--if !mend-->
 ### 6.2 Results the learner did not see (rule 10)
 
 The feedback teaches with every result the case was written with, including those the learner
@@ -219,7 +224,7 @@ instead the feedback says so and uses it:
 
 The differential table and the steps follow the same marking: a value the learner did
 not see carries "(not ordered)" beside it. A prepared block for a missed testing element is
-written for the test not ordered; one for a hit, for the result seen.
+written for the test not ordered; one for a hit, for the result seen.<!--end-->
 
 ### 6.3 Text for the learner speaks plainly (rule 11)
 

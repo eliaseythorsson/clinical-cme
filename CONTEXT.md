@@ -66,7 +66,7 @@ A sentence of a teaching block that said more than its claims, written again by 
 _Avoid_: corrected sentence (it never says something else), rewritten sentence (the author's)
 
 **Sent back** (of a prepared round):
-Returned to its author, once, to be mended: for a fault that bears on an answer, a dose or its limit, or a point of style he has not seen. Every other fault is settled without him or shown to the examiner (ADR 0051).
+Returned to its author, once, to be mended: for a fault that bears on an answer, a dose or its limit, or a point of style he has not seen. Every other fault is settled without him or shown to the examiner (ADR 0051). He is told which items came back; the rest stays as it was, and only what he changed is checked again (ADR 0052).
 _Avoid_: retry (a helper started anew), re-check (the checker's second look, which follows)
 
 **Step**:

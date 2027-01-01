@@ -54,6 +54,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   question, a model answer, a second right answer, and any dose, threshold, contraindication or change of a dose
   that its source gives otherwise. Whoever writes your feedback is told of every such sentence, with what its
   source says, and your statistics count them.
+- **A round that goes back is worked on only where it is faulty** (#926, ADR 0052). Its author is told which items
+  came back and why, with the rules that bear on those faults: a third of what was read before. The other items stay
+  as they were, and so does a fact that one of them rests on too. What changed is then checked again, and nothing
+  else: an item whose fact was corrected counts as changed though its words are the same. The blind answer is given
+  again only to a question that was rewritten.
 - **The final feedback of a round with a case arrives in pieces** (#928), so that you read sooner: first the case step by
   step as marked, then its points, then the summary, the reading and the reflection prompt. What it says and its order are
   the same, every mark is set before the first piece is written, and the log holds the feedback as one message. A

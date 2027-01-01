@@ -585,7 +585,11 @@ def test_a_dose_its_page_gives_otherwise_goes_back_as_anywhere_and_is_never_give
     assert "5 mg of oil" in read(folder, FILE) and "50 mg" in read(folder, cme.CONCEPT_EVIDENCE)
     # the author leaves it, and its page still says otherwise: now it is taken out
     runs = concept_checked(folder, again=True)
-    assert runs == {"claims": 0, "solver": False, "item": True}  # there is nothing in it to solve
+    assert runs == {
+        "claims": 0,
+        "solver": False,
+        "item": False,
+    }  # as it was, and nothing in it to solve
     rechecked(folder)
     write(folder, "claims_to_check_concept.jsonl", jsonl([figure]))
     write(folder, "claims_verdicts_concept.jsonl", jsonl([dict(wrong["hc2"], id="hc2")]))
@@ -771,12 +775,13 @@ def test_it_is_read_again_after_the_revision_too_and_each_stop_is_counted(tmp_pa
         out = t.turn("--prepare")
         assert "Parts: headers" in out["next"]["helpers"][0]["brief"]
     write(folder, FILE, GOOD)
-    concept_checked(folder)
+    concept_checked(folder, [{"kind": "repeated_concept", "note": "x"}])
     assert roles(t.turn("--prepare")["next"]) == [("author", True, None)]
+    write(folder, FILE, GOOD.replace("turns evenly", "turns on evenly", 1))
     t.turn("--prepare")  # he is done: the re-check
     rechecked(folder)
     cost = t.read_json("next", cme.PREP_COST_FILE)
-    assert cost["sent_back"] == {"claim_changed": 1, "kit": 2}
+    assert cost["sent_back"] == {"claim_changed": 1, "kit": 2, "repeated_concept": 1}
     write(folder, FILE, GOOD.replace("turns evenly", "turns very evenly", 1))
     assert cme.checks_missing(folder, FILE, revised=True) == ["item"]
     out = t.turn("--prepare")
@@ -792,7 +797,7 @@ def test_the_explanation_is_cleared_with_the_drafts_of_an_earlier_plan(tmp_path)
     t = learner(tmp_path)
     prepare(t, until="prepare_checking")
     checks(t.p("next"))
-    assert len([n for n in os.listdir(t.p("next")) if "concept" in n]) == 6
+    assert len([n for n in os.listdir(t.p("next")) if "concept" in n]) == 7
     os.remove(t.p("next", "plan.json"))
     t.turn("--prepare")
     left = os.listdir(t.p("next"))

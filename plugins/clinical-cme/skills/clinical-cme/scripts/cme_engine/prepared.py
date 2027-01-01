@@ -120,7 +120,9 @@ from .lint import (
 from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .readings import forms_before, kept_readings, note_figure_forms
+from .round_items import clear_sent_back, hold, lift_hold
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
+from .send_back import write_sent_back
 from .signatures import signing_again, signing_settled
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
@@ -698,6 +700,8 @@ def cmd_finish_prepare(args):
             "Nothing was stashed. Remove it, run the searches again (`claims-search --work %s "
             "--item N --find …`), then this command" % (CLAIMS_FOUND_FILE, folder, work)
         )
+    # what the revision changed outside the items that came back is as it was checked (#926)
+    put_back = hold(folder) if args.revised else 0
     # claims first (issue #404): the evidence files are written here, from the three checks' files
     keyed = {}
     checks = (
@@ -735,7 +739,7 @@ def cmd_finish_prepare(args):
         if args.revised and explained.get("kept") is False
         else explained.get("broken", ()),
     )
-    _stop_on_incomplete(folder, key_problems, lint)
+    _stop_on_incomplete(folder, key_problems, lint, args.revised)
     lint["notes"] += repeated_claims_problem(folder, plan)  # never a stop: read again (#756)
     if checks is not None:
         own = [text for name, text in files.items() if name not in EVIDENCE_FOR.values()]
@@ -770,7 +774,7 @@ def cmd_finish_prepare(args):
     # the engine whose lint the kits passed: `save` holds a round's cards to the form of the
     # engine that prepared them (kits_in_statement_form, ADR 0039)
     plan["prepared"] = dict(plan.get("prepared") or {}, engine=SKILL_VERSION)
-    results, tagged = _tag_check_counts(folder, plan, out)
+    results, tagged, moved_tags = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out, signed_only(st))
     recheck = _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks)
@@ -792,6 +796,12 @@ def cmd_finish_prepare(args):
     warnings = warnings + [
         "accepted as the author left it: %s" % line for line in lint_lines({"review": judged})
     ]
+    if checks is not None and out["revise"]:  # which items, for the author alone (#926)
+        write_sent_back(folder, plan, checks, lint["review"], LINT_KINDS, moved_tags)
+    elif not args.revised:
+        clear_sent_back(folder)
+    if put_back:
+        warnings = warnings + [PUT_BACK % put_back]
     if warnings:
         out["warnings"] = warnings
     if out["revise"] or recheck:
@@ -836,12 +846,19 @@ def _concept_holds(folder, files, plan, known, explained):
 STOP_HEADERS = "the key headers are not complete"
 STOP_KITS = "the kits are not complete"
 STOP_EVIDENCE = "the evidence check is not complete"
+PUT_BACK = (
+    "%d item(s), claim(s) or file(s) were changed in the revision where nothing came back: put back as they "
+    "were"
+)
 
 
-def _stop_on_incomplete(folder, key_problems, lint):
-    """Stop, with nothing stashed, on key headers or kits that are not complete."""
+def _stop_on_incomplete(folder, key_problems, lint, revised=False):
+    """Stop, with nothing stashed, on key headers or kits that are not complete. After the revision the author
+    may then have to change any item, and each that he changes is checked again (round_items.py)."""
     if not (key_problems or lint["blocking"]):
         return
+    if revised:
+        lift_hold(folder)
     note_sent_back(folder, {"key_header": len(key_problems), "kit": len(lint["blocking"])})
     stops = []
     if key_problems:
@@ -969,12 +986,18 @@ def _checks_warnings(args, checks):
 def _tag_check_counts(folder, plan, out):
     """The guideline tags checked with the round (issue #90): counted now, filed when the round is
     stashed; a review sweep (review_checks_<n>.md) is never waited for: `tag-checks --results`
-    files it afterwards. Returns (the results by tag, their counts or None), the counts also in
-    `out`."""
+    files it afterwards. Returns (the results by tag, their counts or None, the items' tags no longer in
+    force: {tag: its result, None when named twice}), the counts also in `out`."""
     asked = plan.get("tag_checks") or {}
-    results, tagged = {}, None
+    results, tagged, moved = {}, None, {}
     if asked.get("lists"):
         results, bad, missing, twice = read_tag_results_twice(round_tag_results(folder, asked))
+        # an item's tag named twice is not known to be current: back once, as a change (#629)
+        moved = {
+            t: results.get(t)
+            for t in asked.get("items") or []
+            if t in twice or (results.get(t) or {}).get("status") in ("changed", "superseded")
+        }
         filed = [downgrade_not_read(r)[0] for r in results.values()]  # as they are filed (#639)
         tagged = {
             "asked": asked.get("count") or 0,
@@ -983,12 +1006,7 @@ def _tag_check_counts(folder, plan, out):
             "by_status": {s: sum(1 for r in filed if r["status"] == s) for s in GUIDELINE_STATUSES},
             # `current` lines filed `uncertain`: no page read (#579), as `tag-checks --results`
             "not_read": sorted(t for t, r in results.items() if tag_not_read(r)),
-            # an item's tag named twice is not known to be current: back once, as a change (#629)
-            "items_changed": sum(
-                1
-                for t in asked.get("items") or []
-                if t in twice or (results.get(t) or {}).get("status") in ("changed", "superseded")
-            ),
+            "items_changed": len(moved),
         }
         if twice:  # not filed, so due again at the next preparation (#629)
             tagged["named_twice"] = twice
@@ -1001,7 +1019,7 @@ def _tag_check_counts(folder, plan, out):
                 )
             )
         out["tag_checks"] = tagged
-    return results, tagged
+    return results, tagged, moved
 
 
 def _card_checks(files, plan, out, signed_only=False):
@@ -1055,7 +1073,14 @@ def _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks=N
     return recheck
 
 
-LINT_KINDS = {3: "unit", 5: "abbreviation", 6: "time_anchor", 13: "known_fact"}
+# by rule, or by its check where a rule has two
+LINT_KINDS = {
+    3: "unit",
+    5: "abbreviation",
+    6: "time_anchor",
+    13: "known_fact",
+    "judgement": "judgement_card",
+}
 
 
 def _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded, checks):
@@ -1069,8 +1094,9 @@ def _sent_back_kinds(out, recheck, lint, total, tagged, checked, flagged, carded
 
     if out["revise"]:
         for r in lint["review"]:
-            kind = LINT_KINDS.get(r["rule"])  # rule 8 never sends back
-            add("judgement_card" if r.get("check") == "judgement" else kind, bool(kind))
+            add(
+                LINT_KINDS.get(r.get("check") or r["rule"]), r["rule"] in LINT_KINDS
+            )  # never rule 8
         add("guideline_tag", (tagged or {}).get("items_changed"))
         if checks is None:  # claims first, a key is contradicted by a changed claim, counted below
             add("key_contradicted", total)
@@ -1131,9 +1157,8 @@ def _send_back_steps(out, recheck, flagged, claims_first=False):
     """What to do before the command is run again with --revised."""
     if claims_first:  # issue #404: the evidence files hold the three checks' findings
         return [
-            "start the author once more with Parts `revise` on this folder (it reads the evidence "
-            "files written from the claims check, the item check and the solver, the tag results "
-            "and lint.md there) and wait for it"
+            "start the author once more with Parts `revise` on this folder (it reads there which items "
+            "came back and for what, send_back.md, and mends those alone) and wait for it"
         ]
     steps = []
     if recheck:

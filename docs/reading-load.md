@@ -5,8 +5,8 @@ reading. This file counts it per role, in characters (Python `len` of the text a
 
 **How it is counted.** In a round the engine composes one brief for each reader from `references/`,
 cut to the round (ADR 0050, `scripts/turn_briefs.py`). Those rows are measured by composing the brief
-for the two plans in `maintain.py` (`USUAL_PLAN`, `FULLEST_PLAN`) and for the settings
-`EXAMINER_FLAGS`; the column names the references in it. The other rows are references read whole: a
+for the two plans in `maintain.py` (`USUAL_PLAN`, `FULLEST_PLAN`), for a round that came back for made-up
+faults (`USUAL_FAULTS`, `EVERY_FAULT`; #926, ADR 0052) and for the settings `EXAMINER_FLAGS`; the column names the references in it. The other rows are references read whole: a
 pointer to a section costs the whole file. Not counted: `SKILL.md` (loaded with the skill in every
 round), the round's own files, the forms `cme.py` prints, what the text sends a reader to only when
 something happens (`standards_lint.md`, `claims_search.md`, `evidence_rows.md`, `disputes.md` and the
@@ -29,24 +29,26 @@ seen in a round.
 |---|---|---|---|
 | Examiner, while the learner answers (coding and listening with it) | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md`, `coding.md`, `listening.md` | 53,625 | 54,500 |
 | Examiner, a folder or carried files, the episodes to Spotify too | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `coding_cause.md`, `publishing.md`, `publishing_stores.md`, `coding.md`, `listening.md`, `spotify.md` | 56,755 | 57,500 |
-| Author, claims first, a usual round | `author_claims.md`, `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_concept.md`, `standards_kits_figures.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `figure_form.md`, `feedback_guide.md`, `case_design.md`, `question_design.md`, `case_formats.md` | 90,403 | 90,500 |
-| Author, claims first, every option on | `author_claims.md`, `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_concept.md`, `standards_kits_figures.md`, `evidence_depth.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_cards_rewrite.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `figure_form.md`, `feedback_guide.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `drills.md` | 115,782 | 118,500 |
-| Author, claims first, the revision | `author_claims.md`, `author.md`, `author_revise.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_concept.md`, `standards_kits_figures.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `figure_form.md`, `feedback_guide.md` | 73,446 | 73,500 |
-| Author, claims first, headers sent back | `author_claims.md`, `author.md`, `author_revise.md`, `standards.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_concept.md`, `standards_kits_figures.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `figure_form.md` | 61,284 | 61,500 |
+| Author, claims first, a usual round | `author_claims.md`, `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_concept.md`, `standards_kits_figures.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `figure_form.md`, `feedback_guide.md`, `case_design.md`, `question_design.md`, `case_formats.md` | 90,297 | 90,500 |
+| Author, claims first, every option on | `author_claims.md`, `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_concept.md`, `standards_kits_figures.md`, `evidence_depth.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_cards_rewrite.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `figure_form.md`, `feedback_guide.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `drills.md` | 115,676 | 118,500 |
+| Author, claims first, the revision | `author_revise.md`, `author.md`, `author_claims.md`, `figure_form.md`, `standards.md`, `standards_region.md`, `standards_kits_claims.md` | 23,600 | 25,000 |
+| Author, claims first, the revision for one fault of every kind | `author_revise.md`, `author.md`, `author_claims.md`, `figure_form.md`, `standards.md`, `standards_region.md`, `standards_kits_claims.md`, `standards_cards.md`, `standards_cards_writing.md`, `feedback_guide.md` | 46,762 | 47,000 |
+| Author, claims first, the revision when what came back is not known by item | `author_claims.md`, `author.md`, `author_revise.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_concept.md`, `standards_kits_figures.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `figure_form.md`, `feedback_guide.md` | 73,485 | 73,500 |
+| Author, claims first, headers sent back | `author_claims.md`, `author.md`, `author_revise.md`, `standards.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_concept.md`, `standards_kits_figures.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `figure_form.md` | 61,323 | 61,500 |
 | Author, a usual round | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_figures.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `feedback_guide.md`, `case_design.md`, `question_design.md`, `case_formats.md` | 80,881 | 83,500 |
 | Author, the questions alone, while the learner waits | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `case_design.md`, `question_design.md` | 47,848 | 48,500 |
-| Author, the revision | `author.md`, `author_revise.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_figures.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `feedback_guide.md` | 62,168 | 64,500 |
+| Author, the revision | `author.md`, `author_revise.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_figures.md`, `standards_listening.md`, `standards_cards.md`, `standards_cards_writing.md`, `feedback_guide.md` | 62,169 | 64,500 |
 | Evidence checker, a list whose kit is not there yet | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 38,019 | 39,000 |
-| Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `standards_region.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 29,341 | 29,500 |
-| Round checker with a tag list | `round_check.md`, `solver.md`, `standards_region.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `checker_rules.md`, `tag_check.md` | 38,623 | 38,750 |
-| Round checker, after the revision (no stem changed) | `round_check.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 23,706 | 23,750 |
-| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,991 | 20,000 |
-| Author without helpers, claims first, every option on (the references read whole) | `author.md`, `author_claims.md`, `figure_form.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 127,897 | 132,000 |
+| Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `standards_region.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 29,302 | 29,500 |
+| Round checker with a tag list | `round_check.md`, `solver.md`, `standards_region.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `checker_rules.md`, `tag_check.md` | 38,584 | 38,750 |
+| Round checker, after the revision (no stem changed) | `round_check.md`, `claims_check.md`, `figure_form.md`, `item_check.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 23,667 | 23,750 |
+| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,994 | 20,000 |
+| Author without helpers, claims first, every option on (the references read whole) | `author.md`, `author_claims.md`, `figure_form.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 128,465 | 132,000 |
 | Evidence checker of requested cards, or none composed (every option on) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `figure_form.md`, `figure_readings.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 65,807 | 66,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,418 | 9,500 |
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,632 | 4,650 |
-| Lookup: one command (the largest of the generated files, one per command) | `commands/turn.md` | 8,994 | 9,000 |
-| Lookup: the work folder | `work_folder.md` | 12,676 | 12,750 |
+| Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,973 | 9,000 |
+| Lookup: the work folder | `work_folder.md` | 12,789 | 12,850 |
 | Lookup: the round's clock | `round_clock.md` | 3,974 | 4,000 |
 | Lookup: a round's waits by name | `round_waits.md` | 3,562 | 3,750 |
 | Lookup: spacing rules | `spacing.md` | 17,316 | 17,500 |
@@ -62,7 +64,7 @@ seen in a round.
 | Lookup: a session entry | `state_session.md` | 6,232 | 6,250 |
 | Lookup: a round's usage record | `state_usage.md` | 3,567 | 3,750 |
 | Lookup: what preparing a round cost | `state_usage_prepared.md` | 4,205 | 4,250 |
-| Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,194 | 17,500 |
+| Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,197 | 17,500 |
 | Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,433 | 16,500 |
 | Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `coding_cause.md`, `publishing.md` | 37,014 | 37,250 |
 <!-- /reading-load-table -->

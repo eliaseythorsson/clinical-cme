@@ -1,5 +1,7 @@
 # One brief for each reader, composed from the references and cut to the round
 
+_Amended by ADR 0052: an author sent back with his faults known item by item gets a short brief, cut to those faults._
+
 Every cut of the reading load so far (#92, #473, #482 to #486) moved text into more and smaller files. By 8.16.0 a claims-first author opened up to 21 of them, each whole: the rules for settings its round did not have, for the other kind of author, and the sentences that only say which file holds what. The engine had the plan and knew all of that. Splitting further saves little: each new file brings its own heading and pointers.
 
 ## Decision
