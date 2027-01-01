@@ -830,13 +830,14 @@ def _note_used(work, pairs):
 # ---- one search
 
 
-def _best(bank, pool, asker, top, first=()):
+def _best(bank, pool, asker, top, cap, first=()):
     """(the best `top` claims of `pool` (search_pool's first) as printed, each with what its row says
     of it, and what limits them by the bank's links before them (`_linked`), {id: entry for the found file}).
-    `first`: [(claim number, link)] on the thing searched for itself."""
+    `cap`: of the places, how many those may take from what was found. `first`: [(claim number, link)] on the
+    thing searched for itself."""
     says = {c["id"]: x for c, x in pool}
     judged = {x[0]["id"]: x for x in _judge(bank, [c for c, _ in pool], asker)}
-    order, marks = _linked(bank, asker, judged, list(judged)[:top], first, top)
+    order, marks = _linked(bank, asker, judged, list(judged)[:top], first, top, cap)
     given, kept = [], {}
     for cid in order:
         x = judged[cid]
@@ -848,10 +849,10 @@ def _best(bank, pool, asker, top, first=()):
     return given, kept
 
 
-def _linked(bank, asker, judged, best, first, top):
-    """(the ids of what is given: `best`, the ids found, with all that limits them before them, at most `top`;
-    {id: what is printed of its links}). `judged`: {id: a claim as _judge has it}; the claims that a link
-    brings are added to it. One out of use, set aside or read differently by this round limits nothing."""
+def _linked(bank, asker, judged, best, first, top, cap):
+    """(the ids of what is given: `best`, the ids found, with what limits them before them, at most `top`
+    (limits_first); {id: what is printed of its links}). `judged`: {id: a claim as _judge has it}; the claims that
+    a link brings are added to it. One out of use, set aside or read differently by this round limits nothing."""
     links, look, todo, done = [], [link for _, link in first], list(best), set()
     while look or todo:  # what limits a claim may be limited itself
         done.update(todo)
@@ -869,12 +870,14 @@ def _linked(bank, asker, judged, best, first, top):
     for x in force:
         linked.setdefault(claim_link_limited(x), []).append(x["claim"])
     ahead = [link["claim"] for _, link in first if link in force]
-    order, marks = limits_first(best, linked, top, ahead), {}
+    order, marks = limits_first(best, linked, top, cap, ahead), {}
     for cid in order:
         mine = [x for x in force if x["claim"] == cid]
         by = [x for x in dict.fromkeys(linked.get(cid, ())) if x in order]
         marks[cid] = dict({"linked": linked_note(mine, order)} if mine else {})
         marks[cid].update({"limited_by": by} if by else {})
+        more = len(set(linked.get(cid, ())) - set(order))
+        marks[cid].update({"limited_by_more": more} if more else {})
     return order, marks
 
 
@@ -892,8 +895,10 @@ def _words_searched(bank, index, text, fact, prefer, asker):
     pool, unread, same = search_pool(bank, rows, asker.aside)
     first = []
     if prefer and not fact:  # what limits the thing itself, where it was asked for in this topic
-        first = limit_links(bank, one["subjects"], prefer, *asker.blueprints)
-    given, kept = _best(bank, pool, asker, FACT_TOP if fact else SEARCH_TOP, first)
+        both = {(x, stop) for x in one["subjects"] for stop in (False, True)}
+        first = limit_links(bank, both, prefer, *asker.blueprints)
+    top = FACT_TOP if fact else SEARCH_TOP
+    given, kept = _best(bank, pool, asker, top, top // 2, first)
     for entry, lacks in given:
         if lacks:
             entry["lacks"] = lacks
@@ -923,7 +928,7 @@ def _demand_searched(bank, limits, text, sid, asker):
     """The same of a demand on sub-topic `sid`: the claims that limit it. `limits`: LimitSearch."""
     got, pool, unread, same = limits_pool(bank, limits, text, sid, asker.aside)
     first = limit_links(bank, got["labels"], sid, *asker.blueprints)
-    given, kept = _best(bank, pool, asker, LIMITS_TOP, first)
+    given, kept = _best(bank, pool, asker, LIMITS_TOP, LIMITS_TOP - 1, first)
     known = {link["claim"]: (n, link) for n, link in reversed(first)}
     met = []  # the things looked for that a link says something limits
     for entry, note in given:

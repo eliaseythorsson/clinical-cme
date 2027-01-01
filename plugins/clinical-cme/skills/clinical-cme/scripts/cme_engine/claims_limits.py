@@ -762,12 +762,14 @@ def limit_case(sid, *blueprints):
 def demand_subjects(text, index):
     """What a demand asks for, as labels of the subject list, for a link (#942): the test, the drug or the step,
     never the patients nor a word that says nothing beside it (`test`, `treatment`). Without an action in it, all
-    it names but conditions. [] when the list has no name for it. `index`: SubjectIndex."""
+    it names but conditions. [] when the list has no name for it. And whether the demand is to stop it: of
+    several actions, those of the first one's direction. `index`: SubjectIndex."""
     parts = [p for p in demand_parts(text, LimitNames(index)) if p.labels and not p.condition]
     parts = [p for p in parts if not set(p.labels) & LIMIT_MANNER] or parts
     parts = [p for p in parts if p.action] or parts
     parts = [p for p in parts if not set(p.labels) <= LIMIT_BARE] or parts
-    return list(dict.fromkeys(x for p in parts for x in p.labels))
+    stops = bool(parts and parts[0].stops)
+    return list(dict.fromkeys(x for p in parts if p.stops == stops for x in p.labels)), stops
 
 
 def _within(place, spans):
@@ -1080,14 +1082,15 @@ def _stands_to(name, sid, topic):
 
 
 def limit_links(bank, labels, sid, *blueprints):
-    """[(claim number, link)] of the bank's links on an action that one of `labels` names, asked for in an item
-    of `sid` or of another sub-topic of its topic (#942): those of `sid` first, the newest first."""
+    """[(claim number, link)] of the bank's links on an action that one of `labels` names, {(label, whether it is
+    to be stopped)}, asked for in an item of `sid` or of another sub-topic of its topic (#942): those of
+    `sid` first, the newest first."""
     topic = (limit_case(sid, *blueprints) or (None,))[0]
     rows = [
         (n, link, _stands_to(on, sid, topic))
         for on, links in bank.links_on_action.items()
         for n, link in links
-        if set(link.get("subjects") or []) & set(labels)
+        if {(x, "stop" in link) for x in link.get("subjects") or []} & set(labels)
     ]
     rows = [x for x in rows if x[2] in ("own", "topic")]
     order = {x["id"]: k for k, x in enumerate(links_newest([link for _, link, _ in rows]))}
@@ -1424,8 +1427,8 @@ class LimitSearch:
 
     def against(self, demand, sid):
         """What limits `demand`, of an item on sub-topic `sid`: {"labels": those of what was looked for, and of
-        the classes it is one of (a link's subjects are held against them), "looked_for": the names of what was
-        looked for, "nothing_for": those of them that no claim limits, "condition": what was not, as the
+        the classes it is one of, each with whether it is to be stopped (limit_links), "looked_for": the names
+        of what was looked for, "nothing_for": those of them that no claim limits, "condition": what was not, as the
         item's own condition, "rows": [(claim number,
         {"on", "says", "near"}, the words of the sentence that limits)], the best first, "others": how
         many limit it in other patients only}."""
@@ -1447,7 +1450,7 @@ class LimitSearch:
                 rows.append((n, note, words))
         return {
             "labels": {
-                label
+                (label, bool(p.stops))
                 for p in asked
                 for label, how in self._names_of(p).items()
                 if how in ("own", "over")

@@ -19,6 +19,7 @@ from .cards import (
     CARD_RE,
     anki_text,
     card_files,
+    cards_limited,
     cards_lost,
     cards_lost_say,
     cards_second_reading,
@@ -1257,7 +1258,7 @@ def cmd_close(args):
     lost = {cid for cid, point, _ in gone if point}
     aside = cards_lost(st, sid, doc, lost, today, claims_misused(refl, names) - lost)
     if aside:  # not handed over with this very close (#905)
-        res["cards_lost"] = cards_lost_say(len(aside))
+        res["cards_lost"] = cards_lost_say(len(aside), cards_limited(st, aside))
     lost = not_held_at_close(st, sid)  # cards on a claim of the shared bank (#839): said once
     if lost:
         res["cards_not_held"] = lost
@@ -1456,16 +1457,16 @@ def _close_submit(work, st, info, sid, gone, times, today, res, late, dispute):
         if left:
             res["for_bank"]["left_out"] = left
     try:
-        links, n, said = links_at_close(
+        links, counts, said = links_at_close(
             work, st, info, *dispute, doc.get("findings") or [], first, today, late
         )
     except Exception as exc:  # noqa: BLE001 - as above
-        links, n = [], 0
+        links, counts = [], {}
         said = ["what the disputes link in the claims bank was not written: " + type(exc).__name__]
     files += links
-    if n:
+    if counts:
         res["for_bank"] = dict(
-            res.get("for_bank") or {"readings": 0, "findings": 0, "disputed": 0}, links=n
+            res.get("for_bank") or {"readings": 0, "findings": 0, "disputed": 0}, **counts
         )
     if said:
         res.setdefault("warnings", []).extend(said)

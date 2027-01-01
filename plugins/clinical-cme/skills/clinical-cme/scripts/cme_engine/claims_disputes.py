@@ -7,7 +7,7 @@ import re
 
 from .bank_merge import BANK_OUT_LINKS
 from .bank_own import BANK_LINKS_DOC, links_leave
-from .bank_place import own_bank
+from .bank_place import bank_listed, own_bank
 from .claims import claims_round, claims_secret
 from .claims_checks import checks_bank_points
 from .claims_cues import cue_mark
@@ -133,7 +133,8 @@ def _links_of(g, items, names, known, findings, index, points, date):
     """([the links that one dispute makes], [why one could not be made]). `known`: _known's two."""
     held, found = known
     limited = names.get(g["claim"]) if isinstance(g.get("claim"), str) else None
-    subjects = demand_subjects(str(g.get("demand") or ""), index)[:CLAIM_SUBJECTS_MAX]
+    subjects, stop = demand_subjects(str(g.get("demand") or ""), index)
+    subjects = subjects[:CLAIM_SUBJECTS_MAX]
     named = g.get("limited_by") or []
     named = [named] if isinstance(named, str) else named if isinstance(named, list) else []
     if not named:
@@ -157,7 +158,7 @@ def _links_of(g, items, names, known, findings, index, points, date):
                 said = held.get(limited[0], (None, None))[1] or found.get(limited[0], (None,))[-1]
                 words.update({"limits": said} if said else {})
             if subjects:
-                link["subjects"] = subjects
+                link.update({"subjects": subjects}, **({"stop": True} if stop else {}))
             if words:
                 link["words"] = words
             near = [
@@ -174,11 +175,43 @@ def _links_of(g, items, names, known, findings, index, points, date):
     return out, why
 
 
+LINKS_KEPT = "claims_links"  # in the ledger: {session: [its links]}
+LINKS_ROUNDS = 30  # of so many rounds: a dispute is corrected soon, or `bank --unlink` is there
+LINK_UNDONE = (
+    "a link that an earlier run of this close took back is made again, and the bank keeps it as taken back: tell "
+    "the learner that it does not count"
+)
+
+
+def _links_taken_back(st, sid, links, doc_id, date):
+    """(what a close run again adds to its `links`, as `undone`: those its earlier run made that the disputes do
+    not make any longer, once the bank may have them, their document being off the ledger's list; the ids of those
+    it makes that were taken back). Keeps in the ledger what this close made (in place)."""
+    kept = st.get(LINKS_KEPT) if isinstance(st.get(LINKS_KEPT), dict) else {}
+    was = kept.get(sid) if isinstance(kept.get(sid), list) else []
+    was = {x["id"]: x for x in was if isinstance(x, dict) and not claim_link_problems(x)}
+    now = {x["id"] for x in links}
+    waits = doc_id in [x["id"] for x in bank_listed(st)]
+    back = [dict({"undone": date}, **x) for k, x in was.items() if k not in now]
+    # of a document that no bank has taken yet, only what an earlier one had is to be taken back
+    back = [x for x in back if not waits or "undone" in was[x["id"]]]
+    blocked = {k: was[k]["undone"] for k in now if "undone" in was.get(k, {}) and not waits}
+    rows = [dict(x, undone=blocked[x["id"]]) if x["id"] in blocked else x for x in links] + back
+    rest = {k: v for k, v in kept.items() if k != sid}
+    rest = dict(list(rest.items())[1 - LINKS_ROUNDS :], **({sid: rows} if rows else {}))
+    if rest:
+        st[LINKS_KEPT] = rest
+    else:
+        st.pop(LINKS_KEPT, None)
+    return back, list(blocked)
+
+
 def links_at_close(work, st, info, sess, refl, names, findings, created, today, late):
     """What the disputes of a round add to the learner's bank beside what the close leaves for it (in place):
-    ([(store path, document)] to publish, how many links, [a line for each dispute that made none])."""
+    ([(store path, document)] to publish, {"links": how many, "links_undone": how many are taken back}, [a line for
+    each dispute that made none])."""
     if not own_bank(st):
-        return [], 0, []
+        return [], {}, []
     sid, date = sess["id"], iso(today)
     items = [it for it in sess.get("items") or [] if isinstance(it, dict)]
     links, said = [], []
@@ -199,7 +232,11 @@ def links_at_close(work, st, info, sess, refl, names, findings, created, today, 
         "engine": SKILL_VERSION,
         BANK_OUT_LINKS: links,
     }
+    back, blocked = _links_taken_back(st, sid, links, doc["id"], date)
+    doc[BANK_OUT_LINKS] = links + back
+    said += [LINK_UNDONE] if blocked else []
     left = links_leave(st, doc)
     if left:
         st["claims_secret"] = secret
-    return ([left] if left else []), len(links), said
+    counts = {"links": len(links), "links_undone": len(back)}
+    return ([left] if left else []), {k: n for k, n in counts.items() if n}, said

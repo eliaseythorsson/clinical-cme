@@ -1556,7 +1556,8 @@ def read_readings_file(text, points=None, point=None, claims=None, own=False):
 # Of a link: `id`, by what it links (claim_link_id), so that the same one made twice is one; `claim`, the
 # limiting claim, and its `point`; `limits`, the claim it limits, as `<id>@<point>`, left out when the demand
 # rested on none; `on`, the sub-topic in which the action was asked for; `subjects`, what was asked for, as
-# labels of the subject list (needed where `limits` is not there); `date`; `by`, how it was made
+# labels of the subject list (needed where `limits` is not there); `stop`, true when the demand was to stop or to
+# withhold it; `date`; `by`, how it was made
 # (CLAIM_LINK_BY); `words`, {"claim", "limits"}: the digest of what each of the two said that day
 # (claim_exact), a side left out when nobody could tell; `undone`, the day the bank's owner took it back: it
 # then stays, so that the same link does not come again. Ids, labels, days and digests, and no other field:
@@ -1570,7 +1571,7 @@ def read_readings_file(text, points=None, point=None, claims=None, own=False):
 BANK_LINKS = "links/links.jsonl"
 CLAIM_LINK_PREFIX = "lnk-"
 CLAIM_LINK_FIELDS = ("id", "claim", "point", "on", "date", "by")
-CLAIM_LINK_OPTIONAL = ("limits", "subjects", "words", "undone")
+CLAIM_LINK_OPTIONAL = ("limits", "subjects", "stop", "words", "undone")
 CLAIM_LINK_BY = ("dispute", "check")
 CLAIM_LINK_GONE = ("withdrawn", "lapsed")  # a claim of either standing takes its links with it
 
@@ -1581,9 +1582,10 @@ def claim_link_limited(link):
 
 
 def claim_link_id(link):
-    """A link's name: a hash of the two claims, the sub-topic and the subjects of the action."""
+    """A link's name: a hash of the two claims, the sub-topic, the subjects of the action and its direction."""
     subjects = link.get("subjects") if isinstance(link.get("subjects"), list) else []
     key = [link.get("claim"), claim_link_limited(link), link.get("on"), sorted(map(str, subjects))]
+    key += ["stop"] if link.get("stop") else []
     said = json.dumps(key, separators=(",", ":"))
     return CLAIM_LINK_PREFIX + hashlib.sha256(said.encode("ascii")).hexdigest()[:16]
 
@@ -1622,6 +1624,8 @@ def claim_link_problems(link, points=None):
         out.extend(_claim_subjects_problems(subjects, None))
     elif "limits" not in link:
         out.append("subjects: what was asked for, when it names no claim that it limits")
+    if "stop" in link and not (link["stop"] is True and "subjects" in link):
+        out.append("stop: true, with the `subjects` that were to be stopped, or left out")
     if not claim_date_ok(link["date"]):
         out.append("date: the day it was made, YYYY-MM-DD")
     if "undone" in link and not claim_date_ok(link["undone"]):

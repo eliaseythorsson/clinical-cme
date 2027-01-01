@@ -223,6 +223,63 @@ def test_the_same_holds_for_a_fact_and_keeps_its_number(w):
     assert len(got) <= cme.FACT_TOP and got[0] == NOT_FOLLOWED and LISTED in got
 
 
+def crowd(n, limiting=NOT_FOLLOWED):
+    """`n` more claims as the limiting one, each with a link to LISTED."""
+    c = CLAIMS[limiting]
+    return [
+        dict(c, id="lib-1-%016x" % k, statement=c["statement"][:-1] + ", %d." % k)
+        for k in range(1, n + 1)
+    ]
+
+
+@pytest.mark.parametrize("how, top", [("--fact", cme.FACT_TOP), ("--find", cme.SEARCH_TOP)])
+@pytest.mark.parametrize("links", [3, 4, 9])
+def test_a_claim_found_is_never_left_out_for_what_limits_it(w, how, top, links):
+    rows = twin_claims() + crowd(links)
+    known = {c["id"]: c for c in rows}
+    bank_of(w, [link(c["id"], rows=known) for c in rows[3:]], rows)
+    with in_a_repository(w):
+        argv = ["claims-search", "--work", w.path, "--subjects", w.p("subjects.json")]
+        out = json.loads(w.run(*argv, how, rows[0]["statement"]).stdout)
+    got = {c["id"]: c for c in out["searches"][0]["claims"]}
+    assert LISTED in got and len(got) <= top
+    shown = [x for x in got[LISTED]["limited_by"]]
+    assert shown and list(got)[: len(shown)] == shown
+    assert got[LISTED].get("limited_by_more", 0) == links - len(shown)
+
+
+def test_links_take_at_most_their_places_while_claims_wait_for_them():
+    linked = {c: [c + str(k) for k in range(3)] for c in "abcdefgh"}
+    assert cme.limits_first("abcdefgh", linked, 8, 4) == ["a0", "b0", "c0", "d0"] + list("abcd")
+    assert cme.limits_first("a", linked, 8, 4) == ["a0", "a1", "a2", "a"]
+    assert cme.limits_first("ab", {}, 8, 4, "vwxyz") == list("vwxyzab")
+    assert cme.limits_first("abcdefgh", {}, 8, 4, "vwxyz") == list("vwxyabcd")
+    assert cme.limits_first("ab", {"a": ["b"]}, 8, 4) == ["b", "a"]
+
+
+def test_a_demand_that_five_links_answer_still_gives_the_best_claim_that_its_words_found(w):
+    rows = twin_claims() + [
+        dict(c, statement="Velkaritis is blue, %d." % k) for k, c in enumerate(crowd(6))
+    ]
+    known = {c["id"]: c for c in rows}
+    bank_of(w, [link(c["id"], None, known) for c in rows[3:]], rows)
+    got = given(ask(w, DEMANDS[0]))
+    assert len(got) == 5 and NOT_NEEDED in got
+
+
+def test_what_was_to_be_stopped_is_told_from_what_was_to_be_given(w):
+    rows = twin_claims()
+    rows[1] = dict(rows[1], statement="Velkaritis is plain from its rash and the wrists.")
+    one = link(NOT_NEEDED, None, {c["id"]: c for c in rows}, stop=True)
+    assert cme.claim_link_problems(one) == [] and one["id"] != link(NOT_NEEDED, None)["id"]
+    assert cme.claim_link_problems(dict(one, stop=False))
+    bank_of(w, [one], rows)
+    assert NOT_NEEDED not in given(ask(w, "Give torvin"))
+    out = ask(w, "Stop torvin")
+    assert given(out)[0] == NOT_NEEDED
+    assert out["searches"][0]["claims"][0]["linked"]["action"] == ["stop torvin"]
+
+
 def test_a_demand_is_given_what_a_link_says_limits_it_first_also_where_no_word_does(w):
     rows = twin_claims()
     rows[1] = dict(rows[1], statement="Velkaritis is plain from its rash and the wrists.")

@@ -49,7 +49,7 @@ from .guidelines import (
     write_tag_lists,
 )
 from .keys import RUBRIC_MARKS, parse_key_headers
-from .layout import CARDS_ON_PAGE, DECK_HOMES, deck_home, session_path
+from .layout import CARDS_ON_PAGE, DECK_HOMES, LIMITED, deck_home, session_path
 from .record import gap_id_for
 from .round_text import ANKI_SLOT, figure_line_flaws, key_id, version_tuple
 from .scheduling import carded_fact_topics, number_gaps
@@ -2386,9 +2386,6 @@ UNSIGNED_OK_DAYS = 7  # the weekly audit reads the bank again
 CARD_UNSIGNED = "unsigned"  # on a released card, outside CARD_SHAPE like CARD_FIGURE
 UNSIGNED_MARK = "[UNSIGNED: no physician has signed this figure] "  # deck.html holds the same
 TWICE = "twice"  # on a waiting card with `unsigned_ok`: two forms of its figures were equal (#840)
-LIMITED = (
-    "limited"  # on an entry in `doubt`: the demand its card may teach is, not its claim (#942)
-)
 PLAIN = "plain"  # on an entry of `cards_unsigned`: its card carries no mark (#840)
 PLAIN_READ = 12  # sub-topics whose bank files one preparation reads for the entries that are PLAIN
 HELD = "_held"  # on a card within `save` alone: the claims whose signature it lacks (take_held)
@@ -2590,7 +2587,7 @@ def settle_unsigned_cards(st, doc, today):
         state = settled.get(e["fact"])
         if e.get("signed") or state not in ("signed", "doubt", "open"):
             continue
-        if e.get(LIMITED):  # only a card written anew settles it
+        if e.get(LIMITED):  # only a card written anew settles it (limited_held)
             continue
         was = "doubt" if e.get("doubt") else "open"
         if state == was:
@@ -2616,7 +2613,8 @@ def cards_lost(st, sid, doc, lost, today, limited=()):
     figure in any round, and this round's others by the document's `claims_held` (#905). A signature from
     before the dispute goes with it (ADR 0044). `limited`: claims that stand, on which this round rested a
     demand that went beyond them (#942): of the cards on those, this round's own alone, since they may teach that
-    demand; each waits to be written anew. Returns the facts of this round's: not to be handed over."""
+    demand; each waits to be written anew, or for a close run again with the dispute corrected. Returns the
+    facts of this round's: not to be handed over."""
     held = doc.get("claims_held") if isinstance(doc.get("claims_held"), dict) else {}
     lost, limited = set(lost), set(limited)
     on = {}  # {fact: the claims it rests on, "<id>@<point>"} of the round's cards on one lost
@@ -2627,10 +2625,15 @@ def cards_lost(st, sid, doc, lost, today, limited=()):
     entries, out = cards_unsigned(st), set()
     for e in entries:
         rests = {signature_claim(x)[0] for x in e["claims"] + waiting_all(e)}
+        if e.get(LIMITED) and e["round"] == sid and not rests & limited:
+            e.pop(LIMITED)
+            e.pop("doubt", None)
         if not rests & (lost | limited if e["round"] == sid else lost):
             continue
         if not rests & lost:
-            e[LIMITED] = True
+            e[LIMITED] = iso(today)
+        else:
+            e.pop(LIMITED, None)
         for k in ("signed", "found"):
             e.pop(k, None)
         e.setdefault("doubt", iso(today))
@@ -2645,7 +2648,7 @@ def cards_lost(st, sid, doc, lost, today, limited=()):
                     c, {"claims": on[c["fact"]], "made": c.get("released")}, sid, True
                 )
                 if not {signature_claim(x)[0] for x in on[c["fact"]]} & lost:
-                    e[LIMITED] = True
+                    e[LIMITED] = iso(today)
                 new.append(dict(e, doubt=iso(today)))
     put_cards_unsigned(st, entries + new)
     if new and CARDS_TO_SIGN_KEY in st:  # each has its place in one of the lists
@@ -2653,11 +2656,26 @@ def cards_lost(st, sid, doc, lost, today, limited=()):
     return out
 
 
-def cards_lost_say(n):
-    """What `close` prints as `cards_lost`: how many of the round's cards it held back, and the one line."""
-    line = "%d card%s from this round %s held back: what %s is in doubt after what we settled."
-    line = line % ((n, "", "is", "it says") if n == 1 else (n, "s", "are", "they say"))
-    return {"count": n, "line": line}
+def cards_limited(st, facts):
+    """How many of the cards `facts` are held back for what their round asked, not for their claim (#942)."""
+    return len({e["fact"] for e in cards_unsigned(st) if e.get(LIMITED)} & set(facts))
+
+
+def cards_lost_say(n, much=0):
+    """What `close` prints as `cards_lost`: how many of the round's cards it held back (`n`), and one line:
+    those whose claim is in doubt, and the `much` on a sound one that the round had asked too much of."""
+    out = []
+    if n - much:
+        line = "%d card%s from this round %s held back: what %s is in doubt after what we settled."
+        few = n - much == 1
+        out.append(line % ((1, "", "is", "it says") if few else (n - much, "s", "are", "they say")))
+    if much:
+        line = (
+            "%d card%s from this round %s held back until written anew: the fact stands, but the round asked for "
+            "more than it supports."
+        )
+        out.append(line % ((1, "", "is") if much == 1 else (much, "s", "are")))
+    return {"count": n, "line": " ".join(out)}
 
 
 def marked_unsigned(st):

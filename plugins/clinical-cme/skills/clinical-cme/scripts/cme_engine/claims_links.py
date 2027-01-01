@@ -17,10 +17,12 @@ from .claims_format import (
 # ---------------------------------------------------------------- linked claims
 #
 # What a link is, and when it counts: claims_format.py, "links". Here is what follows from one where claims
-# are offered to an author (claims.py) or found by a search (claims_search.py): **a claim is given with
-# everything that limits it, or not at all**, and what limits stands before the others, within the
-# number and the length that the list had before. A link on an action that rested on no claim gives its limiting
-# claim wherever that action is met: to an item on its sub-topic, to a search for its subject there.
+# are offered to an author (claims.py) or found by a search (claims_search.py): what limits a claim is given
+# with it and stands before the others, within the number and the length that the list had before. An author's
+# list, which is long, has **a claim with everything that limits it, or not at all**; a search, which gives
+# few, never leaves out what it found, and says how much more limits it. A link on an action that rested on no
+# claim gives its limiting claim wherever that action is met: to an item on its sub-topic, to a search for
+# its subject there.
 #
 # Two claims of a link mostly lie in one sub-topic, and not always: what is read of the bank for a plan
 # therefore takes in the files that its links point to (links_elsewhere). On a page those are parts, which
@@ -91,18 +93,39 @@ def limits_all(cid, linked):
     return out
 
 
-def limits_first(ranked, linked, most, first=()):
+def limits_first(ranked, linked, most, cap, first=()):
     """The ids that are given of `ranked`, the best first, at most `most` together: what limits before the
-    others. `first`: what limits the thing asked for itself, given whatever else is found. One that does not
-    fit with all that limits it is passed over for the next that does."""
-    ahead, rest = list(dict.fromkeys(first))[:most], []
+    others. **A claim that was found is never left out for its links**: what limits takes at most `cap` of
+    the places while claims wait for them, one for each claim before a second for any, and then whatever is left.
+    `first`: what limits the thing asked for itself. What is not given is said (`limited_by_more`)."""
+    first, ahead, rest = list(dict.fromkeys(first)), [], []
+
+    def put(cid, limits):
+        if cid in ahead or cid in rest and not limits:
+            return
+        if cid in rest:  # found as well: it moves to the front, and takes no other place
+            rest.remove(cid)
+        elif len(ahead) + len(rest) >= most:
+            return
+        (ahead if limits else rest).append(cid)
+
+    def links(cid, room):
+        for x in limits_all(cid, linked)[:room]:
+            if len(ahead) < cap or x in rest:
+                put(x, True)
+
+    for x in first[:cap]:
+        put(x, True)
     for cid in ranked:
-        limiting = limits_all(cid, linked)
-        new = [x for x in limiting + [cid] if x not in ahead + rest]
-        if len(ahead) + len(rest) + len(new) > most:
-            continue
-        ahead += [x for x in limiting if x not in ahead]
-        rest = [x for x in rest + [cid] if x not in ahead]
+        if len(ahead) + len(rest) >= most:
+            break
+        put(cid, False)
+        links(cid, 1)
+    cap = most
+    for x in first:
+        put(x, True)
+    for cid in list(rest):
+        links(cid, None)
     return ahead + rest
 
 
@@ -111,6 +134,6 @@ def linked_note(links, given):
     limits, the action it was asked against, and how and when that was found."""
     links = links_newest(links)
     limits = [x for x in dict.fromkeys(map(claim_link_limited, links)) if x in given]
-    action = sorted({label for x in links for label in x.get("subjects") or []})
+    action = sorted({"stop " * ("stop" in x) + s for x in links for s in x.get("subjects") or []})
     out = dict({"limits": limits} if limits else {}, **({"action": action} if action else {}))
     return dict(out, by=links[0]["by"], date=links[0]["date"])

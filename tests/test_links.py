@@ -401,6 +401,14 @@ def test_a_demand_at_fault_leaves_its_claim_alone_and_links_what_limits_it(tmp_p
     assert nxt.read_json("publish", "data", "state.json")["claims_out"] == st["claims_out"]
 
 
+def test_a_demand_to_stop_says_so(tmp_path):
+    nxt = played(tmp_path)
+    for demand, stop in (("Stop metformin", True), ("Give metformin", None)):
+        close(nxt, grade_changes=[dispute(claim=BANK_Q2, demand=demand, limited_by=BANK_C)])
+        (made,) = links_doc(nxt)[0]["links"]
+        assert made["subjects"] == ["metformin"] and made.get("stop") is stop
+
+
 def test_what_was_at_fault_decides_what_becomes_of_the_claim(tmp_path):
     nxt = played(tmp_path)
     more = {"claim": BANK_Q2, "demand": ACTION, "limited_by": BANK_C}

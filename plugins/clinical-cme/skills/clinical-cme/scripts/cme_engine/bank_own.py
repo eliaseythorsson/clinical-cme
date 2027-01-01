@@ -189,7 +189,8 @@ def links_leave(st, doc):
     """The links of a round, `doc` {"id", "created", "engine", "links"}, as one more document for the
     learner's bank (in place): (its store path, it), None with nothing to leave. **A document of its own**: an
     engine from before links leaves it waiting, and what else the round left would wait with it. A close run
-    again that has none takes back those its first run left, unless they are in the bank by now."""
+    again that has none empties the one its first run left; what is in the bank by then it names as `undone`
+    (claims_disputes.py)."""
     if not doc["links"] and doc["id"] not in [x["id"] for x in bank_listed(st)]:
         return None
     return bank_leave(st, dict(doc, round=None))
