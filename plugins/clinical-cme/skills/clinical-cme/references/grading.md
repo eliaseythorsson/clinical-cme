@@ -105,7 +105,7 @@ With a case to follow, mark the questions one at a time in the feedback's order:
 each (`--item`) and its piece goes out before you mark the next; the last closes the part.
 
 Blocks sit between `<!-- block: Q4.2 missed -->` and `<!-- /block -->`. Read the draft, not the kit.
-What was set aside is listed at its top, and a `check` line flags each block that names it.
+What was set aside is listed at its top.
 
 ### 2.3 What you write live, and what you may change
 
