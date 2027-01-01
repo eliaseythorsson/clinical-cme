@@ -7,6 +7,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The search over your claims bank makes better use of subject labels** (#802): a claim labelled with both things you
+  look for no longer comes after one that only has the words side by side. A bank without labels is searched as before.
 - **A reading of a claim counts only for the words it was made on** (#906). When a claim in your bank is corrected,
   the readings of the old wording stay on file and no longer count as agreeing with the new one. No claim changes
   its standing by this. Two devices on different versions: one that is not updated yet still reads your bank. What

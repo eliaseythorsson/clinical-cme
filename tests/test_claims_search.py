@@ -154,6 +154,38 @@ def test_a_claims_own_subjects_find_it_whatever_its_words(w):
     assert ids(search(w, "night")) == ["b1"]  # words alone
 
 
+def test_a_claim_with_the_label_and_the_words_comes_before_one_with_either(w):
+    bundle(
+        w,
+        [
+            say("b3", "Turn it off at night.", subjects=["sprocket"]),
+            say("b4", "A sprocket is oiled weekly."),
+            say("b5", "Clean the sprocket by hand.", subjects=["sprocket"]),
+        ],
+    )
+    assert ids(search(w, "sprocket")) == ["b5", "b3", "b4"]
+
+
+def test_two_subjects_that_a_claims_labels_name_count_as_standing_near_each_other(w):
+    bundle(
+        w,
+        [
+            say("b6", "Turn both off at night.", subjects=["sprocket", "widget"]),
+            say("b7", "A sprocket holds the widget.", subjects=["sprocket"]),
+        ],
+    )
+    assert ids(search(w, "sprocket widget")) == ["b6", "b7"]  # as much, so by their ids
+
+
+def test_a_name_whose_stem_is_an_everyday_word_is_not_looked_for_in_the_text(w):
+    bundle(w, [say("h3", "Turn it on or off."), say("h4", "Stir the slurry.")])
+    named = {"slurry": {"also": ["ORS", "medication"]}, "cog": {}}
+    w.write("subjects.json", json.dumps({"v": 1, "subjects": named}))
+    assert ids(search(w, "ORS")) == ["h4"] == ids(search(w, "slurry"))
+    # nor is an everyday word a subject because it shares its stem with a name
+    assert search(w, "medical cog")["searches"][0]["subjects"] == ["cog"]
+
+
 def test_each_claim_comes_with_its_source_standing_point_and_uses(w):
     bundle(w, [say("c1", "Widgets hum.", "corroborated"), say("c2", "Widgets rattle.")])
     one, two = search(w, "widget")["searches"][0]["claims"]
