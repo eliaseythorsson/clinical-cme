@@ -78,6 +78,7 @@ from .mending import (
     ITEM_FINDINGS,
     WRONG,
     claim_mended_by,
+    figures_not_held,
     is_card,
     mend,
     mended_by,
@@ -129,8 +130,8 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 # verdicts from their claims (`## Cards`), and the two end lines. Which fault sends the round back to
 # the author, once, and which is mended without him: mending.py alone says it (ADR 0051). A sentence
 # of a teaching block beyond its claims, or on a claim its page does not bear out, is narrowed or taken
-# out of the kit here, at this check and at the next (checks_cut), or left in where the rest would then
-# say something else; the evidence file and the draft tell the examiner of each. After the one revision the part is
+# out of the kit here, at this check and at the next (checks_cut), or left in where neither is shown to be
+# safe; the evidence file and the draft tell the examiner of each. After the one revision the part is
 # checked again (issue #423; checks_recheck): the first pass's files are set aside (FIRST: the
 # list, the verdicts and the item check, and the solver's when the stems changed), the item checker
 # runs again, the claims checker on the claims the revision added or changed (checks_reread), the
@@ -191,15 +192,20 @@ MENDED_OUT = "the block says it no more"
 LEFT_FIELD = "Left in"  # why it could be neither narrowed nor taken out (mending.hangs_on)
 LEFT_WHY = {
     "all": "it is all the block says",
-    "limit": "it limits a treatment",
-    "leans": "what follows leans on it",
+    "limit": "it may limit a treatment",
+    "leans": "what follows may lean on it",
     "list": "a heading or a lead-in brings it in",
 }
 TOLD_FIELD = (
     "Told by sentence"  # of a claim: the blocks where each sentence on it has a line of its own
 )
-# and what he does. Never `nothing to correct`: a sentence less, or half a one, can change what the rest says
-DO_IN = "%s: say no more than that, and see that every limit still stands with it"
+NO_FIGURE = 'nothing of "%s" as it stands here'  # of a figure that no claim of a sentence gives
+# and what he does. Never `nothing to correct`: a sentence less, or half a one, can change what the rest says; and
+# nobody has read a narrowed one after the checker
+DO_IN = (
+    "%s: read it against what its claims say, every figure and every limit, and correct it here where they do not "
+    "hold it"
+)
 DO_OUT = "read what is left: it must be true and whole without this. Say it only as its claims do, or not at all"
 DO_LEFT = "left in, as %s: correct it here from what its claims say; never drop it in silence"
 # a kind the item checker wrote that ITEM_FINDINGS does not hold (#584 review): kept, shown to the
@@ -1239,9 +1245,9 @@ def _count_back(out, kind):
 
 def _authors_claims(folder, parts, claims, wrong):
     """The ids of the claims of `wrong` that go back to the author (mending.claim_mended_by), by every
-    place the round's parts cite them in. A line that is no block, key or card (a rubric's, against
-    author_claims.md §3) decides as a key does; and what rests on a claim rests on its second source
-    too, the claim that shares its `fact`."""
+    place the round's parts cite them in; never one that nothing cites. A line that is no block, key or card (a
+    rubric's, against author_claims.md §3) decides as a key does; and what rests on a claim rests on its second
+    source too, the cited claim that shares its `fact`."""
     places = {}
     for s in parts:
         for cid, blocks in checks_cited(folder, s).items():
@@ -1263,7 +1269,8 @@ def _authors_claims(folder, parts, claims, wrong):
     return {
         cid
         for cid, v in wrong.items()
-        if claim_mended_by(claims[cid], alike.get(fact(cid)), v.get("says")) == BY_AUTHOR
+        if cid in places
+        and claim_mended_by(claims[cid], alike[fact(cid)], v.get("says")) == BY_AUTHOR
     }
 
 
@@ -1369,7 +1376,8 @@ def checks_cut(folder, sealed, claims=None, wrong=None, author=(), lines=None, l
     claims, narrowed as its line says or taken out; and each of the rest that rests on a claim of
     `wrong` ({id: its verdict line}), taken out. One on a claim of `author` too is left to him, as the
     claim is. Run again, it changes nothing. Returns ({(kind, item, block, sentence)} of the findings
-    settled, now or by an earlier run, how many were not). `claims`: {id: claim}; `lines`: _item_lines;
+    settled, now or by an earlier run, how many were not). `claims`: {id: claim}, those that stand and those of
+    `wrong`, by which alone a change is shown to be safe; `lines`: _item_lines;
     `left`, a list when given, gets the faults that could be neither narrowed nor taken out: each with its
     `cut`, that key, the sentence as it `stands`, and `left`, why it could not go (LEFT_WHY)."""
     kit = os.path.join(folder, KIT_FOR[sealed])
@@ -1477,25 +1485,27 @@ def _compose_part(
     all of the round, whose findings may be on words that this one has too."""
     author = () if revised else author  # never a second time
     found, left = _item_lines(folder, sealed, parts, claims), []  # before the kit is mended
-    cut, _ = checks_cut(folder, sealed, claims, wrong, author, found, left)
+    stand = {c for c in claims if checks_status(c, bank, verdicts, revised)[0] == "confirmed"}
+    stand -= {c for c in stand if (uses.get(c) or {}).get("why") == [CLASH_WHY]}  # two under one id
+    known = {c: claims[c] for c in claims if c in stand or c in (wrong or {})}
+    cut, _ = checks_cut(folder, sealed, known, wrong, author, found, left)
     kit = os.path.join(folder, KIT_FOR[sealed])
     kit_text = read_text(kit) if os.path.isfile(kit) else ""
     told = _told_by_sentence(folder, sealed, kit_text, wrong or {}, left)
     cited = checks_cited(folder, sealed)
 
     def held(sentence):
-        """What the claims a sentence cites say, for the examiner (HELD_FIELD)."""
-        said = []
+        """What the claims a sentence cites say, for the examiner (HELD_FIELD): first which of its figures none that
+        stands gives."""
+        said = [NO_FIGURE % x for x in figures_not_held(sentence, known, wrong)]
         for cid in citation_ids(sentence):
             if cid in (wrong or {}):
                 said.append(
                     "the page: %s" % (wrong[cid].get("says") or "it does not bear that out")
                 )
             elif cid in claims:
-                sound = checks_status(cid, bank, verdicts, revised)[0] == "confirmed"
-                said.append(
-                    '"%s"%s' % (claims[cid].get("statement"), "" if sound else " (not verified)")
-                )
+                sound = "" if cid in stand else " (not verified)"
+                said.append('"%s"%s' % (claims[cid].get("statement"), sound))
         return checks_text("; ".join(said))
 
     order = [c["id"] for c in new] + [
@@ -1706,11 +1716,11 @@ def _left_fields(held, why):
 def _mended_lines(e, kit_text, findings, held):
     """The evidence file's block on one sentence that `checks_cut` mended (`e`, of checks_mended): for the
     examiner, who writes from the block, and for the author, who has nothing left to do there. None for one
-    that stands as it did, that he has written anew since, or that one of the `findings` left is on
-    again. `held`: what a sentence's claims say."""
+    that stands as it did, on all its claims, that he has written anew since, or that one of the `findings` left
+    is on again. `held`: what a sentence's claims say."""
     (kind, _, block, quoted), now = e["cut"], e.get("now")
     was = e.get("was") or quoted
-    if sentence_key(now) == sentence_key(was):
+    if sentence_key(now) == sentence_key(was) and citation_ids(now) == citation_ids(was):
         return []
     stands = sentence_in(kit_text, block, now or was) is not None
     again = [

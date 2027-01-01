@@ -33,7 +33,7 @@ One finding per fault and place, each with its `kind`:
   "only", "equal", "first-choice", "pivotal") no claim holds, a qualifier dropped, a frequency
   or a duration added, a judgement stated as a fact, two claims joined into a fact neither holds; and
   **every** teaching sentence that cites a claim whose verdict is `changed` or `overstated`, with `narrowed`
-  (below): the part of it the page holds, or all of it as it is, or none where the page says otherwise;
+  (below): as it is where the page bears it out, or less, or none;
 - `missing_fact`: a key that rests on a fact the author's log lists as still to be found;
 - `id_leak`: a claim id, or words like "claim qc3", in text the learner will see (a stem, the
   results bank, a reveal, a card);
@@ -68,18 +68,18 @@ key's prose or an item-level finding, `card <fact key>` for a card.
 
 **`narrowed`: a teaching sentence is mended from your line, and nobody reads it after you.** For an
 `unsupported` or `overstated` one in a `teach`, `decisive`, `differential` or `deeper` block, give the same
-sentence saying **less**, in its order, with the ids of the claims that hold it: without the word of rank or
-strength, or the whole part between commas or joining words, that they do not hold; or with a qualifier
-put back, in the words of its claims or the page.
+sentence word for word, with the ids of the claims that hold it, but:
 
-- **A limit is never the half left out**: a figure, a condition (in, if, with, unless, except, only, until,
-  after), a maximum, another dose for some, how it is given, `may`, `not`, or a word that says of what (`ideal`
-  body weight, a `markedly` raised level).
-- **In a sentence with a figure, only leave out**: put nothing in.
-- **Never a correction**: where its claims or the page say otherwise, give none.
+- **praise or certainty they do not hold goes**: `always` in `is always given` or `Always give`, `clearly` before
+  a verb, `the best drug` (`a drug`), `all` in `in all patients with`, a last `in every patient` or
+  `, which is the best studied course`;
+- **in a sentence on facts** (no figure; no claim of it a recommendation, dose or threshold) also a weaker verb:
+  `always causes` (`can cause`), `is always` (`is usually`), `never` (`rarely`); or one of its claims, whole.
 
-The engine refuses any other. It takes the sentence out or, where it limits a treatment or the next one leans
-on it, leaves it in, and the examiner corrects it from your `note`: say there what the claim or the page holds.
+**Nothing else goes out or in**, no condition either. A figure stays only if a claim you name gives it, of the
+same drug. Where the claims or the page say otherwise, give none. The engine refuses any other. It takes a
+sentence out only where no treatment is spoken of; else the examiner corrects it from your `note`: say what the
+claim or the page holds, and which figure is not theirs.
 
 A finding of the first six kinds, `solver_disagrees` or `second_answer` sends the round back to the
 author once, but not a teaching sentence or a card beyond its claims (held back). After the re-check
