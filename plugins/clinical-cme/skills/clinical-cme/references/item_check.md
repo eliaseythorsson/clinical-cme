@@ -56,8 +56,8 @@ no kit or solver; **nobody checks it after you**:
 
 - a sentence that states how something works needs its claims, or is `unsupported`; so is one on a
   claim you found `unreachable`, with `narrowed`: the sentence on the claims that hold it, without that id;
-- `repeated_concept`, which goes back: it explains what the round's basis question asks (`basis: yes` in a
-  key header), or one marked `recent` in `concepts_past.jsonl`, by any name.<!--end-->
+- `repeated_concept`: it explains what the round's basis question asks (`basis: yes` in a key header), or
+  a concept marked `recent` in `concepts_past.jsonl`, under any name; it goes back.<!--end-->
 
 ## What to write
 

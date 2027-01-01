@@ -494,7 +494,8 @@ def test_a_new_plan_clears_the_checks_of_the_round_before(on):
     os.remove(os.path.join(folder, "plan.json"))
     turn(on)
     assert os.path.isfile(os.path.join(folder, "plan.json"))
-    assert not [n for n in os.listdir(folder) if n.endswith(".jsonl")]
+    left = [n for n in os.listdir(folder) if n.endswith(".jsonl")]
+    assert left == [cme.CONCEPTS_PAST]  # the new plan's own (#931)
 
 
 def test_which_repeats_are_two_claims(tmp_path):

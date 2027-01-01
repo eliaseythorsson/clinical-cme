@@ -732,7 +732,7 @@ def checks_clear(folder):
                 path = checks_file(folder, kind, sealed, first=first)
                 if os.path.isfile(path):
                     os.remove(path)
-    for name in (CLAIMS_FOUND_FILE, CHECKS_FORMS, CONCEPT_GIVEN):
+    for name in (CLAIMS_FOUND_FILE, CHECKS_FORMS, CONCEPT_GIVEN, CONCEPTS_PAST):
         if os.path.isfile(os.path.join(folder, name)):
             os.remove(os.path.join(folder, name))
 
