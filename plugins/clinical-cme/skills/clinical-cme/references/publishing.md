@@ -27,7 +27,7 @@ late reflection closed first): `--today <date> start --work <work> --utc-offset 
 - **Read** (one call): the read-files tool with the paths `data/state.json`, `data/page.json`,
   `data/prepared.json` and `index.html`, as saved local files; copy them with `cp -p` into an empty
   `<work>/store/` under any names, and always pass `--version`. A path the store lacks (an older store) → repeat the read without it.
-  To prepare a round (`preparing.md` §2, `prepare_only.md` §1) or for a review, read `data/guidelines.json` too, and to prepare `data/concepts.json`
+  To prepare a round (`preparing.md` §2, `prepare_only.md` §1) or for a review, read `data/guidelines.json` and `data/concepts.json`
   (one it lacks: none yet); a round's start never needs it. In
   the same batch read the page's settings document `cme/prefs` and pass it as `--prefs`
   (missing → no page settings). If the read returns content into the conversation instead of
