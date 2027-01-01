@@ -28,6 +28,7 @@ Open this file before that message only when a step there fails or the store is 
 | What a round adds to the learner's own claims bank (`claims_bank`, ADR 0044), until it is merged; then only its id and date | `data/claims/<id>.out.json` | `save`, `close`; emptied by `close`, `finish-prepare` |
 | A claims bank kept in the store (`claims_bank` `"page"`): its files in up to 64 parts, and which there are | `data/bank/3f.json`, …, `data/bank/bank.json` | `finish-prepare` |
 | The guideline tags' check records (`guideline_records.md` §10): read only to prepare a round and at a review | `data/guidelines.json` | `finish-prepare`, `tag-checks` |
+| What the rounds have explained under the hood, one row a round: its session, day, concept and other names (rule 17, #931): read only to prepare a round | `data/concepts.json` | `finish-prepare` |
 
 The page renders `data/page.json` and nothing else of the store (it opens a session or review
 document when the learner clicks one; only its Export button reads the ledger). A store last

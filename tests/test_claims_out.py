@@ -39,7 +39,8 @@ def verdicts(folder, part, rows):
 
 @pytest.fixture
 def on(tmp_path):
-    nxt = Next(tmp_path).setup(config={"claims_first": True})
+    # without an Under the hood explanation, whose claims are written out too (test_concept_explanation.py)
+    nxt = Next(tmp_path).setup(config={"claims_first": True, "under_the_hood": False})
     folder = nxt.p("next")
     cited_round(folder)
     checks(folder)  # the solver's and the item checker's files, whole and without findings

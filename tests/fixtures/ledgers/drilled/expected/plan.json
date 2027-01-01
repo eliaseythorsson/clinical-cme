@@ -207,5 +207,5 @@
  "show_coding": true,
  "specialty": "Internal/hospital medicine",
  "testing": false,
- "under_the_hood": true
+ "under_the_hood": false
 }

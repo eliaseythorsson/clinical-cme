@@ -563,8 +563,8 @@ def draft_figure_notes(work, aside=()):
 
 
 def hood_block_of(work, has_case, plan, answered, blocks=None):
-    """The id of the round's Under the hood block, from the kit of its last part (rule 8), or None
-    when there is none (skipped, the plan asks for none, or a round prepared before the note).
+    """The id of the Under the hood note of a round prepared before the explanations (#930), from the kit of its
+    last part, or None when there is none: no round written since has one, and its explanation is in no draft.
     Only the final message carries it, so it is never read before the round's last answers are
     in; and only for an item the learner answered (`answered`, key ids of the grading form): a
     round stopped before its case gives nothing away of the case set aside."""
@@ -1159,6 +1159,10 @@ SUMMARY_LIVE = (
 )
 
 
+# what the examiner does with the note of an older round: no reference speaks of it any more
+HOOD_LINE = "<!-- draft: an older round's Under the hood note: send it here, under its heading, as it stands -->"
+
+
 def _draft_closing(
     work,
     rnd,
@@ -1174,7 +1178,7 @@ def _draft_closing(
     asides=None,
 ):
     """The closing parts of the final feedback: the case set aside, the round summary, reading,
-    listening, the Under the hood note and the reflection prompt. Returns their lines."""
+    listening, an older round's Under the hood note and the reflection prompt. Returns their lines."""
     lines = []
     if set_aside:
         lines.append(
@@ -1207,7 +1211,8 @@ def _draft_closing(
             )
         )
     hood = hood_block_of(work, has_case, plan, answered, blocks)
-    if hood:  # last before the reflection prompt (feedback_live.md §2 E3)
+    if hood:  # last before the reflection prompt
+        lines.append(HOOD_LINE)
         lines.extend(flag_line(f) for f in flags.get(hood, []))
         repeat = repeat_line(hood, cites, {} if carried is None else carried)
         if repeat:  # the mechanism a point already explained (issue #749)

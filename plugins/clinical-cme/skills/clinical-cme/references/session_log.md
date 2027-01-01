@@ -43,9 +43,10 @@ with `cme.py answer`, `feedback_questions.md` and `feedback.md`. The
 "Questions" sections hold the MCQs and the focused questions together; a round without a case has no case sections. `save` adds the metadata from the round record (id, date, title, summary,
 tags, topics, score, format, drill), the reading pointers as the document's `reading` list,
 when the round had a Listening section the picks as its `listening` list, with figures on
-the figure links the feedback gave as its `figures` list, and, when the final feedback as sent
-carries the Under the hood note, that as its `under_the_hood` (`{"item", "topic",
-"title", "text"}`, the prepared text) (`round_forms.md` §2; the page shows all four under
+the figure links the feedback gave as its `figures` list, and the Under the hood explanation as its
+`under_the_hood` (`{"item", "topic", "title", "text", "sources", "concept", "also"}`), which `save` adds when its item
+was played (rule 17; an older round's note has no `sources`)
+(`round_forms.md` §2; the page shows all four under
 "Reading, listening & figures"). Each figure is listed with its item and rubric
 element, the finding, the link, the source (`sign_in` when its page needs one), what to look at,
 and whether it was prepared with the round (`found: kit`) or found after the answers (`search`).

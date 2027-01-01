@@ -26,6 +26,7 @@ from .round_items import (
     SENT_BACK,
     SENT_BACK_TEXT,
     STEM,
+    THE_CONCEPT,
     clear_sent_back,
     finding_items,
     item_claims,
@@ -35,7 +36,7 @@ from .round_items import (
     part_of,
 )
 from .utilities import read_text, save_json
-from .work import SEALED_FILES
+from .work import CHECKED_FILES, SEALED_FILES
 
 # ---------------------------------------------------------------- what came back (#926)
 #
@@ -69,7 +70,7 @@ class Round:
 
     def __init__(self, folder):
         self.folder, self.files, self.claim_files = folder, {}, {}
-        for sealed in SEALED_FILES:
+        for sealed in CHECKED_FILES:
             for name in part_files(sealed):
                 path = os.path.join(folder, name)
                 if os.path.isfile(path):
@@ -79,7 +80,7 @@ class Round:
             self.claim_files[name] = read_text(path) if os.path.isfile(path) else ""
         self.claims = claim_rows_held(folder)
         self.parts = {
-            s: part_items(self.files, s)[0] for s in SEALED_FILES if self.files.get(s, "").strip()
+            s: part_items(self.files, s)[0] for s in CHECKED_FILES if self.files.get(s, "").strip()
         }
 
     def items(self, sealed=None):
@@ -174,6 +175,9 @@ def tag_faults(rnd, plan, tags):
     named twice). The items: those written on a sub-topic whose points cite it, and those on a claim of it, or on
     the claim that shares its fact;
     where the plan's item cannot be told among those written, all."""
+    asked = [
+        kid for kid in rnd.items() if kid != THE_CONCEPT
+    ]  # the explanation: by its claims alone
     headers = {}
     for name in SEALED_FILES:
         headers.update(parse_key_headers(rnd.files.get(name) or "", name)[0])
@@ -195,7 +199,7 @@ def tag_faults(rnd, plan, tags):
                 kid
                 for kid, h in headers.items()
                 if h.get("topic") == it.get("topic") and h.get("type") == it.get("slot")
-            ] or rnd.items()
+            ] or asked
         said = "named on more than one line of the tag results: see them (`tag_results_<n>.md`)"
         if result:
             said = result["status"]
@@ -203,7 +207,7 @@ def tag_faults(rnd, plan, tags):
             said = ". ".join(x for x in (said, result.get("note"), result.get("source")) if x)
         known = [kid for kid in rnd.items() if kid in of]
         note = "%s: %s" % (tag, said)
-        out.append({"kind": "guideline_tag", "items": known or rnd.items(), "note": note})
+        out.append({"kind": "guideline_tag", "items": known or asked, "note": note})
     return out
 
 
@@ -242,8 +246,14 @@ def _fault_line(rnd, f):
     )
 
 
+NAMED = {
+    REWRITE_ITEM: "the cards written again",
+    THE_CONCEPT: "the Under the hood explanation (`sealed_concept.md`)",
+}
+
+
 def _items_named(items):
-    return ", ".join("the cards written again" if x == REWRITE_ITEM else x for x in items)
+    return ", ".join(NAMED.get(x, x) for x in items)
 
 
 def came_back_text(named, groups, shared, wrong=()):
@@ -310,7 +320,7 @@ def write_sent_back(folder, plan, checks, review, kinds, tags):
         return rnd.alike_all(ids)
 
     # a claim found wrong is no sound item's support, and its line, where it is his, is his to correct
-    own = {c["id"] for s in SEALED_FILES for c in checks_new_claims(folder, s)}
+    own = {c["id"] for s in CHECKED_FILES for c in checks_new_claims(folder, s)}
     kept = claims_of(rest) - (set(checks["wrong"]) & own)
     back, settled = {f.get("claim") for f in faults}, []
     for cid, v in checks["wrong"].items():

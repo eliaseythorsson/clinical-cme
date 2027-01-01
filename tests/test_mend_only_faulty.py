@@ -12,9 +12,10 @@ import re
 
 import pytest
 
+import examples
 from conftest import SKILL
 from examples import cme
-from test_claims_checks import claim, jsonl, read, write
+from test_claims_checks import checks, claim, jsonl, read, write
 from test_guideline_tags import lines
 from test_judged_style import in_question
 from test_narrowed_sentence import (
@@ -234,24 +235,41 @@ def test_a_claim_id_the_learner_would_see_names_the_question_it_is_in(tmp_path):
     assert named(w) == ["Q2"]
 
 
-@pytest.mark.parametrize("block", ["Q2 hood", "hood", "case hood"])
-def test_a_fault_of_the_note_under_the_hood_names_the_item_it_serves(tmp_path, block):
-    """The note on question 2 stands in the case's kit, and its checker may name it by its kind alone."""
+@pytest.mark.parametrize("block", ["case concept", "concept"])
+def test_a_fault_of_the_explanation_sends_back_the_explanation_alone(tmp_path, block):
+    """It is an item of its own (#930), whatever its checker calls it: no other is mended or read again, what the
+    author changes in one is put back, and his brief holds the explanation's rule."""
     w = written(tmp_path)
-    note = "**Under the hood: oil**\n\nOil clings [cc1].\n\n**How this changes what you do:** Oil it [cc1]."
-    text, n = re.subn(
-        r"<!-- block: case hood -->\n.*?\n<!-- /block -->",
-        "<!-- block: Q2 hood -->\n%s\n<!-- /block -->" % note,
-        read(w.p("next"), CASE),
-        flags=re.S,
-    )
-    assert n == 1
-    write(w.p("next"), CASE, text)
-    sent_back(w, finding("overstated", block, "Oil clings [cc1].", item="case"))
-    assert named(w) == ["Q2"]
-    edit(w, CASE, "Oil clings [cc1].", "Oil may cling [cc1].")
+    folder = w.p("next")
+    said = examples.concept_sentence(3, 2)
+    fault = {"kind": "repeated_concept", "item": "case", "block": block, "note": "made up"}
+    checks(folder, findings={"concept": [fault]})
+    assert turn(w)["phase"] == "prepare_revising"
+    assert cme.sent_back(folder)["items"] == ["concept"]
+    assert named(w) == ["the Under the hood explanation (`sealed_concept.md`)"]
+    assert "the explanation is on a concept" in read(folder, "send_back.md").lower()
+    brief = read(folder, "brief_author_mend.md")
+    assert "# Rule 17" in brief
+    was = read(folder, CASE)
+    write(folder, CASE, was.replace("[cc1]", "[cc1, hc1]", 1))
+    edit(w, "sealed_concept.md", said, said.replace("evenly", "on evenly"))
     turn(w)
-    assert to_check(w, "case") == ["Q2"] and to_check(w) == []
+    assert read(folder, CASE) == was and to_check(w, "case") == [] and to_check(w) == []
+    assert cme.checks_missing(folder, "sealed_concept.md", True) == ["item"]
+
+
+def test_a_fault_of_an_item_leaves_the_explanation_as_it_was_read(tmp_path):
+    w = written(tmp_path)
+    folder = w.p("next")
+    sent_back(w, {"kind": "missing_fact", "item": "Q1", "block": "Q1 model", "note": "made up"})
+    assert named(w) == ["Q1"] and "# Rule 17" not in read(folder, "brief_author_mend.md")
+    was = read(folder, "sealed_concept.md")
+    said = examples.concept_sentence(3, 2)
+    edit(w, "sealed_concept.md", said, said.replace("evenly", "on evenly"))
+    key(w, "Q1", "It is so.")
+    turn(w)
+    assert read(folder, "sealed_concept.md") == was
+    assert cme.checks_missing(folder, "sealed_concept.md", True) == []
 
 
 def test_a_fault_nobody_can_place_names_every_item_of_its_part(tmp_path):

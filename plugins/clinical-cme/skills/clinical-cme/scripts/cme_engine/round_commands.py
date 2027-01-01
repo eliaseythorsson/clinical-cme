@@ -77,6 +77,7 @@ from .clock import (
     stamp_time,
     stamped,
 )
+from .concept import concept_given
 from .constants import (
     CLAIMS_SUBMISSION_FILE,
     DISPUTE_FAULTS,
@@ -350,10 +351,10 @@ def _flagged_sent(work, warnings):
 
 
 def under_the_hood_note(work, rnd, warnings=None):
-    """What `save` keeps in the session document of the round's Under the hood note (ADR 0017):
-    {"item", "topic", "title", "text"}, the prepared and source-checked text, when the final
-    draft offered it and the final feedback as sent carries it (not left out). None otherwise:
-    no note this round, no final draft, or the round ended before its last part."""
+    """What `save` keeps in the session document of the Under the hood note of a round prepared before the
+    explanations (#930; theirs: concept.concept_given): {"item", "topic", "title", "text"}, the prepared and
+    source-checked text, when the final draft offered it and the final feedback as sent carries it (not left
+    out). None otherwise: no note this round, no final draft, or the round ended before its last part."""
     dp, sp = in_work(work, DRAFT_FILES["final"]), in_work(work, FEEDBACK_FILE)
     if not dp or not sp:
         return None
@@ -791,8 +792,10 @@ def cmd_save(args):
     sent_words = sent_feedback_words(feedback_questions, feedback)
     adapted = prepared_feedback(work, warnings)
     _flagged_sent(work, warnings)
-    hood = under_the_hood_note(work, rnd, warnings)
+    kept_off = []
+    hood = concept_given(work, st, rnd, kept_off) or under_the_hood_note(work, rnd, warnings)
     res = record_round(st, copy.deepcopy(rnd), today, again)
+    res.update({"under_the_hood": kept_off[0]} if kept_off else {})
     # the episodes given, each with its focus, for the learner's verdicts to come (#751)
     note_cases(st, sid, listening, matched)
     if (
@@ -1110,7 +1113,7 @@ def _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards):
     if figures is not None:
         doc["figures"] = figures
     if hood is not None:
-        doc["under_the_hood"] = hood  # the round's Under the hood note, as sent (rule 8)
+        doc["under_the_hood"] = hood  # the round's explanation (rule 17), or an older round's note
     if adapted is not None:
         doc["prepared_feedback"] = (
             adapted  # the log only: never in the feedback, never in the ledger

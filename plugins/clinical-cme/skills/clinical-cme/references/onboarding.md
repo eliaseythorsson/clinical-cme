@@ -152,8 +152,9 @@ offers it):
 >   review daily. A few minutes more preparation per round, and about 10–15 minutes of review a day.
 > - **Podcast picks**: episodes at the end of a round, one for each point you missed, with a
 >   link for Apple Podcasts and one that opens any podcast app.
-> - **Under the hood**: a short note at the end of the feedback on how something behind a decision
->   works, and what it changes. About a minute to read.
+> - **Under the hood**: after each round prepared ahead, an explanation in your Library of how
+>   something behind it works, such as how a laboratory measures an ion. Three to five minutes to
+>   read, when you choose.
 > - **Basis questions**: about one round in five, a question asks what a decision rests on. It
 >   takes the place of a question, so a round is no longer.
 

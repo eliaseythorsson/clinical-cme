@@ -279,7 +279,6 @@ AUTHOR_ALWAYS = (
     "standards.md",
     "standards_region.md",
     "standards_kits.md",
-    "standards_kits_hood.md",  # on by default: the plan's `under_the_hood`
     "standards_kits_figures.md",  # on by default: the plan's `figures.on`
     "standards_cards.md",
     "standards_cards_writing.md",
@@ -331,7 +330,8 @@ READING_LOAD = (
         COMMAND_FILE_CEILING,
     ),
     # +250 (ADR 0050): the row of the composed briefs
-    ("Lookup: the work folder", ("work_folder.md",), 13000),  # +250 (#940): two files of `next/`
+    # +100: #926 and #930 each add files; +150 (#940): two more
+    ("Lookup: the work folder", ("work_folder.md",), 13000),
     ("Lookup: the round's clock", ("round_clock.md",), 4000),
     ("Lookup: a round's waits by name", ("round_waits.md",), 3750),
     ("Lookup: spacing rules", ("spacing.md",), 17500),
@@ -340,7 +340,7 @@ READING_LOAD = (
     ("Lookup: the grading form", ("round_forms.md",), 16500),
     ("Lookup: the reflection form", ("reflection_form.md",), 6000),
     # +250 (#751): the ledger's `listening` record
-    ("Lookup: a field of the ledger", ("state_layout.md",), 17500),
+    ("Lookup: a field of the ledger", ("state_layout.md",), 17750),  # +250 (#931): `concepts_gen`
     ("Lookup: a setting or the profile", ("state_settings.md",), 18500),
     ("Lookup: the learner's own claims bank", ("claims_bank.md",), 2500),
     ("Request: the claims bank exported or moved", ("claims_bank_move.md",), 2250),
@@ -490,17 +490,20 @@ COMPOSED_LOAD = (
     (
         "Author, claims first, the revision for one fault of every kind",
         _author(FULLEST_PLAN, "revise", back=EVERY_FAULT),
-        # +2,500 (#943): how an MCQ is designed, for one whose options or data do not hold; +500 (#939): the
-        # rule on what supports an action; +500 (#940): what to do about a main decision that does not stand
-        50000,
+        # +500 (#930): rule 17, when the explanation is among what came back; +2,500 (#943): how an MCQ is
+        # designed, for one whose options or data do not hold; +500 (#939): what supports an action; +500 (#940):
+        # what to do about a main decision that does not stand
+        50250,  # 500 below the sum: what the role needs
     ),
     (
         "Author, claims first, the revision when what came back is not known by item",
         _author(USUAL_PLAN, "revise"),
-        74000,  # +500 (#943): how such an MCQ is mended
+        # +250 (#931): how the concept is chosen, in rule 17; +500 (#943): how such an MCQ is mended; +250 (#940):
+        # what to do about a main decision that does not stand
+        74000,
     ),
-    # +250 (#940): the text on a main decision that does not stand is in every whole pass back
-    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 62000),
+    # +250 (#931), +250 (#940): the text on a main decision that does not stand is in every whole pass back
+    ("Author, claims first, headers sent back", _author(USUAL_PLAN, "headers"), 62250),
     ("Author, a usual round", _author(USUAL_PLAN, "all", "author.md"), 83500),
     (
         "Author, the questions alone, while the learner waits",
@@ -515,22 +518,23 @@ COMPOSED_LOAD = (
     ),
     (
         "Round checker, claims first (one a round)",
-        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None),
-        # +1,250 (#943): which wrong options tempt, named blind and then held against the key; +750 (#940): how
-        # he rules on each thing the round asks for
-        31000,
+        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, None, True),
+        # +500 (#930), and the two below: the explanation is a part of its own; +1,250 (#943): which wrong options
+        # tempt, named blind and then held against the key; +1,250 (#940): how he rules on what the round asks for
+        31750,
     ),
     (
         "Round checker with a tag list",
-        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}),
-        40000,  # +1,250 (#943), +500 (#940)
+        lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}, True),
+        40750,  # +500 (#930), +1,250 (#943), +1,250 (#940)
     ),
     (
         "Round checker, after the revision (no stem changed)",
         lambda b, d: b.round_check_files(d, {"claims", "item"}, None, True),
         # +500 (#926): which items to check, in place of the part's two files
-        # +750 (#943): the item check's two kinds of finding on an MCQ; +1,000 (#940): the rulings
-        25500,
+        # +750 (#943): the item check's two kinds of finding on an MCQ; +250 (#931): a recent concept; +1,250 (#940):
+        # the rulings
+        26000,
     ),
 )
 

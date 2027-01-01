@@ -430,6 +430,7 @@ mark{color:inherit;background:color-mix(in srgb, var(--acc) 20%, var(--bg))}
 .entry .lib-links a{min-height:44px;display:inline-flex;align-items:center}
 .entry .more{max-width:42rem}
 .entry .read{font-size:1.125rem;padding-bottom:10px}
+.entry .read .link{font-family:var(--sans);font-size:.9375rem}
 .is-done .title{color:var(--mut)}
 /* settings */
 .places{display:flex;flex-wrap:wrap;gap:0 20px;font-size:.9375rem}

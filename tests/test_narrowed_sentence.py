@@ -14,7 +14,7 @@ import re
 import pytest
 
 from conftest import SKILL
-from examples import cme
+from examples import cme, concept_checked
 from test_claims_checks import MENDED, claim, drafted, jsonl, mended, read, ruled, write
 from test_guideline_tags import lines
 from test_judged_style import last_check
@@ -98,6 +98,9 @@ def checker(
             "item_check_%s.jsonl" % part,
             jsonl(ruled(folder, part, rulings) + mine + [{"end": True, "findings": len(mine)}]),
         )
+    concept_checked(
+        folder
+    )  # the Under the hood explanation, without a fault: test_concept_explanation.py
 
 
 def cost(w):
@@ -172,8 +175,8 @@ NARROW = "Tune it [qc1]."  # offered with each: the engine takes it in a teachin
         ("Q1 stem", "Example stem 1."),
         ("case results bank", "Example result: sodium 140 mmol/L."),
         ("Q1 reveal", FILLER % ("item 1 reveal", "qc1")),
+        # a doubt is the author's: nobody can say what these are about (`hood`: no kit has one since #930)
         ("case hood", "SEALED mechanism behind the decision of case [cc1]."),
-        # a doubt is the author's: nobody can say what these are about
         (None, KEY),
         ("Q1.1 teach", "A sentence the block does not hold [qc1]."),
         ("Q7 teach", "A sentence of a block that is not there [qc1]."),
@@ -224,11 +227,6 @@ CITED_BY = {  # where a claim decides an answer
     "a model answer": lambda w: put(w, "Q1 model", "Oil it first [qc3]."),
     "the reasons against the other options": lambda w: put(w, "Q2 distractors", "Too dry [qc3]."),
     "a reveal": lambda w: put(w, "Q1 reveal", "Oil comes first [qc3]."),
-    "the Under the hood note": lambda w: put(
-        w,
-        "case hood",
-        "**Under the hood: oil**\n\nOil clings [qc3].\n\n**How this changes what you do:** Oil it [cc1].",
-    ),
 }
 
 

@@ -9,7 +9,7 @@ when, is `preparing.md` §1.
 The learner is not there: ask nothing, and never write anything about the round's content.
 
 1. Read the store as at the start of a round (SKILL.md, "Starting a round", step 1: `state.json`,
-   `page.json`, `prepared.json`, and `cme/prefs` when it exists) and `data/guidelines.json`.
+   `page.json`, `prepared.json`, and `cme/prefs` when it exists) `data/guidelines.json` and `data/concepts.json`.
 2. `python3 cme.py turn --work <work> --prepare --store <work>/store --version <version read>`
    (plus `--prefs '<the cme/prefs JSON>'`, so the round is written for the mix and the
    paragraphs set on the page). A scheduled task has no message from the learner: pass no

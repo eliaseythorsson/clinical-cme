@@ -16,6 +16,7 @@ import os
 import re
 
 from conftest import NO_BANK
+from examples import cme
 from test_claims_checks import checks, cited_round
 from test_claims_checks import claim as round_claim
 from test_claims_plan import bank_file, claim, claims
@@ -89,6 +90,7 @@ KIT = {
     "case hood": "**Under the hood: how torvin is measured**\n\nBy a ring that swells.\n\n"
     "**How this changes what you do:** a level drawn late reads low.",
 }
+OLDER = "case hood"  # a note, which only a round prepared before #930 has: put into it once it is stashed
 NAMING = ("case model", "case.4 teach", "case hood")
 
 # The same case written under the rule of #939: each action alone on its line, with the claims that support it
@@ -129,7 +131,11 @@ def author_case(folder, rubric=RUBRIC):
     path = os.path.join(folder, "kit_case.md")
     with open(path, encoding="utf-8") as fh:
         kit = re.sub(r"<!-- block: .*?<!-- /block -->\n", "", fh.read(), flags=re.S)
-    texts = {k: v for k, v in KIT.items() if k != "case.2 teach" or AS_OPTIONAL not in rubric}
+    texts = {
+        k: v
+        for k, v in KIT.items()
+        if k != OLDER and (k != "case.2 teach" or AS_OPTIONAL not in rubric)
+    }
     blocks = "".join("<!-- block: %s -->\n%s\n<!-- /block -->\n" % x for x in texts.items())
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(kit.replace("## Blocks\n", "## Blocks\n" + blocks, 1))
@@ -186,7 +192,7 @@ def twin(tmp_path, **config):
 def prepared_twin(tmp_path, **config):
     """The twin's round prepared claims first with the case above, checked without a finding and stashed:
     what reaches a learner while nothing in the preparation asks what speaks against a demand."""
-    w = twin(tmp_path, **dict({"basis_questions": False}, **config))
+    w = twin(tmp_path, **dict({"basis_questions": False, "under_the_hood": False}, **config))
     claims(w)
     claims(w, "--fetched")
     w.draft()
@@ -195,7 +201,20 @@ def prepared_twin(tmp_path, **config):
     checks(w.p("next"))
     _, out = w.finish()
     assert out["stashed"] is True, out
+    with_its_note(w)
     return w
+
+
+def with_its_note(w):
+    """The stashed round as an engine before #930 left it: the note in the kit of its last part."""
+    path = os.path.join("publish", "data", "prepared.json")
+    doc = w.read_json(path)
+    inner = cme.unpack(doc["payload"])
+    inner["files"]["kit_case.md"] += (
+        "## Under the hood\n<!-- block: %s -->\n%s\n<!-- /block -->\n" % (OLDER, KIT[OLDER])
+    )
+    inner["plan"]["under_the_hood"] = True
+    w.write(path, dict(doc, payload=cme.pack(inner)))
 
 
 def written_twin(tmp_path, measured=AS_DEMAND, rubric=None, **config):

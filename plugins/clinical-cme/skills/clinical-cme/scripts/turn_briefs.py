@@ -143,7 +143,7 @@ def author_on(folder, plan, mode, claims):
         "figures": figures.get("on") is not False and not fast,
         "one_figure": figures.get("round") is not None,
         "basis": bool(plan.get("basis_question")),
-        "hood": bool(plan.get("under_the_hood") or plan.get("basis_question")) and not fast,
+        "hood": bool(plan.get("under_the_hood")) and claims and not fast,  # lint.concept_expected
         "cards": plan.get("cards_per_round") != 0 and not fast,
         "rewrite": bool(plan.get("cards_rewrite")) and not fast,
         "library": os.path.isfile(os.path.join(folder, "cards.jsonl")),
@@ -172,7 +172,7 @@ def author_files(on, mode):
         ("standards_region.md", mode != "headers"),
         ("standards_kits.md", True),
         ("standards_kits_claims.md", on["claims"] and on["kit"]),
-        ("standards_kits_hood.md", on["hood"]),
+        ("standards_concept.md", on["hood"]),
         ("standards_kits_figures.md", on["figures"]),
         ("evidence_depth.md", on["depth"] and on["kit"]),
         ("standards_listening.md", on["listening"]),
@@ -211,6 +211,7 @@ def came_back(folder):
         with open(os.path.join(folder, "send_back.md"), encoding="utf-8") as fh:
             text = fh.read()
         kinds = {k: int(n) for k, n in doc["kinds"].items()}
+        kinds["hood"] = int("concept" in doc["items"])  # the explanation is among them (rule 17)
         return (kinds, bool(doc["cards"]), text) if text.strip() else None
     except (OSError, UnicodeDecodeError, ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -247,7 +248,7 @@ def mend_on(on, kinds, cards):
     writing an item anew is off, and each kind of fault is a condition of its own, so that a rule comes with
     the faults it bears on. A kind nobody counted is met, as ever."""
     on = dict(on, mend=True, **dict.fromkeys(WRITING, False))
-    on.update((k, n > 0) for k, n in kinds.items() if k not in WRITING)
+    on.update((k, n > 0) for k, n in kinds.items() if k not in WRITING or k == "hood")
     return dict(on, cards=cards or any(on.get(k, True) for k in ("known_fact", "judgement_card")))
 
 
@@ -271,6 +272,7 @@ def mend_files(on):
         ("standards_rubric_claims.md", True),
         ("standards_region.md", any(on.get(k, True) for k in SOURCED)),
         ("standards_kits_claims.md", True),
+        ("standards_concept.md", on.get("hood", False)),
         ("standards_cards.md", on["cards"]),
         ("standards_cards_writing.md", on.get("known_fact", True)),
         ("feedback_guide.md", on.get("undefined_term", True)),
@@ -298,11 +300,12 @@ def author_brief_file(folder, parts, brief):
 # ---------------------------------------------------------------- the checkers
 
 
-def round_check_files(folder, steps, tags, again=False):
+def round_check_files(folder, steps, tags, hood=False, again=False):
     """The round checker's composed briefs: the blind solve's in one file, everything after it in
     another, which is opened only once every solver file is written (round_check.md, ADR 0034).
-    `steps`: the kinds of steps asked for (`solve`, `claims`, `item`); `again`: after a revision. Cards of
-    earlier rounds bring their own reference, named in the helper's brief (turn.py's `with_card_readings`)."""
+    `steps`: the kinds of steps asked for (`solve`, `claims`, `item`); `hood`: the Under the hood explanation
+    is among the parts; `again`: after a revision. Cards of earlier rounds bring their own reference, named
+    in the helper's brief (turn.py's `with_card_readings`)."""
     on = {
         "author": False,
         "examiner": False,
@@ -311,6 +314,7 @@ def round_check_files(folder, steps, tags, again=False):
         "mend": False,
         "again": again,
         "solve": "solve" in steps,
+        "hood": hood,
         "tags": bool(tags),
         "depth": True,
     }
@@ -358,7 +362,6 @@ def evidence_check_file(folder, sealed, kit, scope):
         on["cards"] = "<!-- card:" in text or "<!-- suggestion:" in text
         on["figures"] = "| must show:" in text or "\nvisual:" in text
         on["depth"] = bool(re.search(r"<!-- block: \S+ deeper", text))
-        on["hood"] = bool(re.search(r"<!-- block: \S+ hood", text))
     names = ["evidence_check.md", "checker_rules.md", "standards_region.md", "standards_kits.md"]
     names.append("standards_cards.md")  # rule 13 with cards, rule 15 for the MCQs in any case
     if on.get("figures"):

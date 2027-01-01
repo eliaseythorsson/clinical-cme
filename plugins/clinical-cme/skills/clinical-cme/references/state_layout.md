@@ -77,7 +77,8 @@ older writer would leave wrong (a top-level field, an upgrade step, a change to 
 `tests/test_ledger_format.py` keeps the snapshot).
 
 `guidelines_gen`: the generation of the guideline tags' check records last written
-(`guideline_records.md` §10): a job with an older copy does not publish over them.
+(`guideline_records.md` §10): a job with an older copy does not publish over them. `concepts_gen`: so
+for `data/concepts.json`.
 
 `applied_steps` (kept only once a command has written it) lists the tokens of the latest
 writing steps (up to 64), from which a rebase reads which of a job's steps the store already holds (ADR 0010).

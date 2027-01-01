@@ -7,7 +7,7 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
 <!--if !mend-->- `Parts: headers`: the round is written and `cme.py finish-prepare` refused it for its key
   headers or its kits (the lint's blocking problems, `standards_lint.md`). The
   problems are listed in your prompt by file, key, field and kit section. Correct those
-  headers (rule 9), kit sections and prepared blocks (rule 8) and run the check of `author.md` §4 until it prints
+  headers (rule 9), kit sections and prepared blocks (rule 8), and `sealed_concept.md` (rule 17), and run the check of `author.md` §4 until it prints
   `"ok": true`. Change nothing else.<!--end-->
 <!--if !mend-->- `Parts: revise`: the round is written and `cme.py finish-prepare` printed `"revise": true`:
   a key is contradicted or an MCQ flagged pure recall, or the lint made a judgement call, or both; or the checker retried
@@ -73,3 +73,5 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
     (issue #423): each item that is another than it was, or rests on a claim that is, the claims you add or
     change against their pages, the solver if a stem changed. A teaching sentence still found beyond its claims is then narrowed, taken
     out or left to the examiner; a key's is shown to him. The round is not sent back again.<!--end-->
+<!--if hood-->  - **The Under the hood explanation** (rule 17): correct what `evidence_concept.md` names;
+    one left short or broken: write it out again; `repeated_concept`: another. Still at fault then, it is left out.<!--end-->

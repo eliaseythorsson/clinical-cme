@@ -17,6 +17,7 @@ from .constants import (
     MINUTES_PER,
     PAGE_VERSION,
     POSITION_LAPSE_DAYS,
+    READING_WPM,
     ROUND_LIMITS,
     SIGNING_REMINDER_DAYS,
     SKILL_REPO,
@@ -102,11 +103,13 @@ def page_session(doc):
 
 
 # The library (issue #51): the reading pointers, listening picks and figure links (ADR 0016) of
-# past sessions, and their Under the hood notes (#111), as the page's "Reading, listening &
+# past sessions, and their Under the hood explanations (#111, #930), as the page's "Reading, listening &
 # figures" view lists them. Only what a saved session document holds goes in, so nothing of it
 # can be about a coming round; the reasons (`why`) stay in the session document, since they are
-# written about what the learner missed. A note has no link and no minutes: its own text (`text`)
-# is shown on the page instead, as safe Markdown.
+# written about what the learner missed. What is under the hood has no link: its own text is shown on the
+# page, as safe Markdown. That of an older round's note (at most 150 words) is here (`text`); an explanation's
+# is not, or years of them would be read at every visit: `text` is empty, and the page takes it, with its
+# sources, from the session document when the learner opens it.
 PAGE_LIBRARY_MAX = 400  # more than six weeks of rounds: done_lately finds the marks here (#815)
 PAGE_LIBRARY_KINDS = {
     "reading": ("section",),
@@ -128,12 +131,17 @@ def page_library_entry(e):
     ):
         return None
     base = [k for k in PAGE_LIBRARY_BASE if linked or k not in ("link", "minutes")]
-    return {k: e.get(k) for k in base + list(PAGE_LIBRARY_KINDS[e["kind"]])}
+    out = {k: e.get(k) for k in base + list(PAGE_LIBRARY_KINDS[e["kind"]])}
+    # an explanation, whose text is elsewhere, says how long it is, and by what names its concept is known: the
+    # next preparation counts it by them (concept.py, #931); the page shows neither
+    more = () if linked else ("minutes", "concept", "also")
+    return dict(out, **{k: e[k] for k in more if e.get(k) is not None})
 
 
 def page_library_of(doc):
     """The library entries of one session document: its `reading` list, then its `listening`,
-    then its `figures` (a figure's title is the finding it shows), then its Under the hood note."""
+    then its `figures` (a figure's title is the finding it shows), then what it has under the hood: an
+    explanation, which lists its sources, or an older round's note."""
     out = []
     for kind in PAGE_LIBRARY_KINDS:
         items = doc.get(kind)
@@ -141,6 +149,9 @@ def page_library_of(doc):
         for it in items if isinstance(items, list) else []:
             if isinstance(it, dict):
                 it = dict(it, title=it.get("finding")) if kind == "figures" else it
+                if kind in PAGE_LIBRARY_UNLINKED and isinstance(it.get("sources"), list):
+                    words = len(str(it.get("text") or "").split())
+                    it = dict(it, text="", minutes=max(1, round(words / READING_WPM)))
                 out.append(
                     page_library_entry(
                         dict(it, session=doc.get("id"), date=doc.get("date"), kind=kind, label=None)

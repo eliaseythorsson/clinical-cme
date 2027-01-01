@@ -107,9 +107,6 @@ its form and what goes into `round.json` are in `listening.md`.
 Linked live, beside what each belongs to: `feedback_live.md` §2, Figures. The author's part is
 the kit's `## Figures` section (`author.md` §3).
 
-### E3. Under the hood (when the draft carries the note)
-Sent live: `feedback_live.md` §2, E3.
-
 ### F. Reflection prompt (ends the final message)
 See `grading.md` §3. The round is recorded right after this message (reflection pending) and updated when
 the learner replies. One reflection covers the whole round.<!--end-->

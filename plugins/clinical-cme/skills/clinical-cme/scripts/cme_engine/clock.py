@@ -12,7 +12,7 @@ import re
 from .bank_place import BANK_PAGE, own_bank
 from .claims_bundle import bundle_header, claims_bundle_path
 from .keys import parse_key_headers, parse_rubrics
-from .mending import ENGINE_SEND_BACK, ITEM_SEND_BACK
+from .mending import CONCEPT_FAULT, ENGINE_SEND_BACK, ITEM_SEND_BACK
 from .network import page_text, page_text_lines
 from .record import position_for_round, standing_positions
 from .round_text import ANSWER_RE
@@ -34,9 +34,9 @@ from .utilities import (
     today_from,
 )
 from .work import (
+    CHECKED_FILES,
     FEEDBACK_FILE,
     FEEDBACK_QUESTIONS_FILE,
-    KIT_FOR,
     NEXT_DIR,
     PLAN_FILE,
     SEALED_FILES,
@@ -47,6 +47,7 @@ from .work import (
     job,
     job_round,
     job_session,
+    text_file,
     work_info,
 )
 
@@ -365,6 +366,7 @@ HELPER_REASONS = ("first_writing", "first_check", "revision", "recheck", "retry"
 SENT_BACK_KINDS = (
     ITEM_SEND_BACK
     + ENGINE_SEND_BACK
+    + (CONCEPT_FAULT,)
     + ("claim_changed", "claim_overstated", "claim_clash", "claim_unread", "claim_not_verified")
     + ("key_contradicted", "key_header", "kit", "guideline_tag", "card", "figure")
     + ("unit", "abbreviation", "time_anchor", "known_fact", "judgement_card")
@@ -663,7 +665,7 @@ def note_sent_back(folder, kinds, settled=None, accepted=None, demands=None):
         kinds = {k: n for k, n in kinds.items() if n}
         drafts = [
             read_text(p) if os.path.isfile(p) else ""
-            for p in (os.path.join(folder, f) for s in SEALED_FILES for f in (s, KIT_FOR[s]))
+            for p in (os.path.join(folder, f) for s in CHECKED_FILES for f in (s, text_file(s)))
         ]
         state = hashlib.sha1(json.dumps([kinds, drafts], sort_keys=True).encode()).hexdigest()
         if kinds and doc.get("sent_back_at") != state:

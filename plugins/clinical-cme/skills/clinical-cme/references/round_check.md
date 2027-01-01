@@ -2,7 +2,7 @@
 
 The checker's brief for a round prepared with the setting `claims_first` on (ADR 0031; issue
 #404, one agent in place of three a part: issue #452). Your brief names this file and, for each
-part of the round (`questions`, `case`), the steps it needs with their files, and perhaps a tag
+part of the round (`questions`, `case`<!--if hood-->, `concept`<!--end-->), the steps it needs with their files, and perhaps a tag
 list. You do the steps in the order below. <!--if apart-->Three briefs beside this file hold the rules of each
 step, and each is read **only when its step starts**, never before: `solver.md`, `claims_check.md`,
 `item_check.md` (and `tag_check.md` for a tag list).<!--end-->

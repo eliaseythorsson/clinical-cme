@@ -11,7 +11,6 @@ import re
 from .cards import CARD_OPEN_RE, CARD_RE, REWRITE_ITEM, SUGGESTION_RE
 from .keys import KEY_ID_RE, RUBRIC_RE
 from .lint import (
-    BLOCK_HOOD,
     BLOCK_OPEN_RE,
     BLOCK_RE,
     FIGURE_SLOT_RE,
@@ -29,7 +28,7 @@ from .lint import (
 )
 from .round_text import BANK_RE, PRESENT_RE, key_id, present_blocks
 from .utilities import CmeError, load_json, read_text, save_json
-from .work import KIT_FOR, SEALED_FILES
+from .work import CHECKED_FILES, CONCEPT_FILE, KIT_FOR, SEALED_FILES
 
 # ---------------------------------------------------------------- what belongs to an item (#926)
 #
@@ -40,6 +39,7 @@ from .work import KIT_FOR, SEALED_FILES
 #   sealed_questions.md  an item's key, from its header to the next one (the last one's goes on to the text to
 #                        present, as key_prose reads it), and its question in the text to present
 #   sealed_case.md       all of it is the case's
+#   sealed_concept.md    all of it is the Under the hood explanation's, an item by itself (rule 17)
 #   a kit                each block, card, listening line and figure line by the id it names, wherever it
 #                        stands; what else stands under a question's heading is that question's, and in the
 #                        case's kit the case's. Headings, `Sources |` and the questions' reading pointers
@@ -53,6 +53,9 @@ from .work import KIT_FOR, SEALED_FILES
 # of it, so a change anywhere in it is a change of each.
 
 THE_CASE = "case"
+THE_CONCEPT = (
+    "concept"  # the Under the hood explanation (rule 17), a part that is one item: all of its file
+)
 WHOLE = "whole"  # the name of the one piece of a file that could not be cut
 STEM = "stem"
 _KEY_AT = re.compile(r"<!--[ \t]*key:[ \t]*([A-Za-z0-9_]+)[ \t]*-->")
@@ -66,12 +69,14 @@ _ID_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 
 
 def part_files(sealed):
-    """The two files of a part: what is sealed, and its kit."""
-    return (sealed, KIT_FOR[sealed])
+    """The files of a part: what is sealed, and its kit; the explanation has one alone."""
+    return (sealed, KIT_FOR[sealed]) if sealed in KIT_FOR else (sealed,)
 
 
 def part_of(name):
     """The sealed file of the part that a file of the round belongs to, by its name."""
+    if THE_CONCEPT in os.path.basename(name):
+        return CONCEPT_FILE
     return SEALED_FILES[1] if THE_CASE in os.path.basename(name) else SEALED_FILES[0]
 
 
@@ -201,8 +206,8 @@ def _kit_pieces(name, text):
 def file_pieces(name, text):
     """[(owner: an item's key id, or None, the piece's name, its text)] of one file of a round, whose texts
     joined are the file's; None when it cannot be cut by item."""
-    if name == SEALED_FILES[1]:
-        return [(THE_CASE, "sealed", text)]
+    if name in (SEALED_FILES[1], CONCEPT_FILE):
+        return [(THE_CASE if name == SEALED_FILES[1] else THE_CONCEPT, "sealed", text)]
     pieces = _questions_pieces(text) if name == SEALED_FILES[0] else _kit_pieces(name, text)
     for owner, _, said in pieces or ():
         if owner is None and not all(KEY_ID_RE.match(key_id(x)) for x in citation_ids(said)):
@@ -231,6 +236,8 @@ def part_items(texts, sealed):
 def item_stems(text, sealed):
     """{item: what the solver is given of it} of a sealed file: a question with its own text, the case with its
     text and the results bank. Where the questions cannot be told apart, each has all of them."""
+    if sealed == CONCEPT_FILE:
+        return {}
     if sealed == SEALED_FILES[1]:
         shown = [body for _, body in sorted(present_blocks(text).items())]
         bank = [ADD_IF_RE.sub("", b).strip() for _, b in BANK_RE.findall(text)]
@@ -278,17 +285,14 @@ def holds_card(pieces, fact):
 
 def finding_items(row, parts):
     """The items a finding is about: of the block it names, or of its card, or else its `item`; [] when that
-    cannot be told. The note under the hood, of which a round has one, is found by its kind alone: it may serve a
-    question and stand in the case's kit. `parts`: part_items' dicts, the older ones last (a card may have
+    cannot be told. The Under the hood explanation, of which a round has one, is found by its kind alone: its
+    block names the item it belongs to. `parts`: part_items' dicts, the older ones last (a card may have
     left the kit since)."""
     block, item = (
         x.strip() if isinstance(x, str) else "" for x in (row.get("block"), row.get("item"))
     )
-    if block.lower().split(" ")[-1] == BLOCK_HOOD:
-        for items in parts:
-            for kid, pieces in items.items():
-                if any(name.endswith(" " + BLOCK_HOOD) for _, name, _ in pieces):
-                    return [kid]
+    if block.lower().split(" ")[-1] == THE_CONCEPT:
+        return [THE_CONCEPT] if any(THE_CONCEPT in items for items in parts) else []
     if block.lower().startswith("card "):
         for items in parts:
             own = [kid for kid, pieces in items.items() if holds_card(pieces, block[5:])]
@@ -426,7 +430,7 @@ def hold(folder):
     def stays(owner):
         return owner is None or not (free or owner in named)
 
-    for sealed in SEALED_FILES:
+    for sealed in CHECKED_FILES:
         files = {
             n: doc["files"][n] for n in part_files(sealed) if isinstance(doc["files"].get(n), str)
         }

@@ -76,6 +76,14 @@ from .claims_search import claims_found_ok
 from .claims_signing import IN_USE_JOB, signs_claims
 from .claims_used import SIDE_KEY, claims_used, live_claims, side_searches
 from .clock import note_sent_back, prep_cost, read_times, stamp
+from .concept import (
+    CONCEPT_KEY,
+    concept_given,
+    concept_ready,
+    concept_take,
+    concepts_for_author,
+    concepts_to_keep,
+)
 from .constants import (
     CLAIMS_SEARCHES_FILE,
     CLAIMS_SUBMISSION_FILE,
@@ -104,6 +112,9 @@ from .lint import (
     CLAIMS_DOUBT_FILE,
     CLAIMS_FOUND_FILE,
     CLAIMS_PLAN_FILE,
+    concept_expected,
+    concept_files,
+    concept_problems,
     folder_claim_statements,
     lint_judged,
     lint_lines,
@@ -133,6 +144,7 @@ from .usage import (
     helpers_on,
     signed_only,
     speed_settings,
+    under_the_hood_this_round,
 )
 from .utilities import (
     CmeError,
@@ -150,6 +162,9 @@ from .utilities import (
 )
 from .websites import listed_entry, plugin_sites
 from .work import (
+    CHECKED_FILES,
+    CONCEPT_FILE,
+    CONCEPT_READY,
     ENGINE_FILES,
     EVIDENCE_FOR,
     KIT_FOR,
@@ -244,6 +259,9 @@ def cmd_prepare(args):
             }
     if claims_first(st):  # written claims first (spec #394): the brief and the lint follow it
         plan["claims_first"] = True
+    plan["under_the_hood"] = under_the_hood_this_round(st)  # its explanation, rule 17
+    if plan["under_the_hood"]:  # what was explained before, and what was missed (#931)
+        plan["concepts"] = concepts_for_author(work, info, st, plan, today, folder)
     plan["prepared"] = {"gen": content_gen(st), "made": iso(today), "session_id": st.get("next_id")}
     save_json(plan, out)
     if tags is not None:
@@ -324,12 +342,18 @@ def plan_for_prepared(st, plan_path):
     return plan
 
 
-def prepared_doc(st, plan, files, has, claims=None, own=None):
+def prepared_doc(st, plan, files, has, claims=None, own=None, concept=None):
     """The prepared round as it is kept in the store (data/prepared.json), packed. `claims`: the
     round's claims and readings written out (_write_claims_out's carry), packed beside it, for the
     learner's store and a later preparation of the same round id. `own`: this preparation's own
     claims and readings by part (_write_claims_out's), packed inside the round itself, so that
-    they go where its sealed files go and with nothing of another preparation (issue #498)."""
+    they go where its sealed files go and with nothing of another preparation (issue #498). `concept`: its
+    Under the hood explanation (concept_ready), packed beside them: no file of the round, so `has` is silent."""
+    # the author's list of concepts stays behind: the round has no use for it
+    plan = {k: v for k, v in plan.items() if k != "concepts"}
+    inner = {"plan": plan, "files": files, **({"claims": own} if own else {})}
+    if concept:
+        inner[CONCEPT_KEY] = concept
     doc = {
         "v": 2,
         "gen": content_gen(st),
@@ -337,7 +361,7 @@ def prepared_doc(st, plan, files, has, claims=None, own=None):
         "session_id": st.get("next_id"),
         "counts": plan.get("counts") or {},
         "has": has,
-        "payload": pack(dict({"plan": plan, "files": files}, **({"claims": own} if own else {}))),
+        "payload": pack(inner),
     }
     if claims:
         doc["claims"] = pack(claims)
@@ -712,13 +736,20 @@ def cmd_finish_prepare(args):
     _, key_problems = check_key_headers(
         [os.path.join(folder, n) for n in SEALED_FILES if n in files], plan
     )
+    explained = dict((checks or {}).get("explanation") or {})
+    known = folder_claim_statements(folder)
+    if args.revised and not _concept_holds(folder, files, plan, known, explained):
+        explained["kept"] = False  # the round is never stopped for it again: it goes without
     lint = lint_round(
-        files,
+        dict(files, **concept_files(folder)),
         plan,
         kits_required=True,
         candidates=not args.no_evidence,
-        claims=folder_claim_statements(folder),
+        claims=known,
         revised=args.revised,
+        spared=None
+        if args.revised and explained.get("kept") is False
+        else explained.get("broken", ()),
     )
     _stop_on_incomplete(folder, key_problems, lint, args.revised)
     lint["notes"] += repeated_claims_problem(folder, plan)  # never a stop: read again (#756)
@@ -800,7 +831,28 @@ def cmd_finish_prepare(args):
         )
         print(json.dumps(out, ensure_ascii=False))
         return
-    _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed)
+    concept = concept_ready(folder) if explained.get("kept") else None
+    if concept_expected(plan):  # that there is one, and nothing of it (rule 17)
+        out["under_the_hood"] = bool(concept)
+        if not concept:
+            out.setdefault("warnings", []).append(NO_CONCEPT % CONCEPT_WHY[checks is not None])
+    _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed, concept)
+
+
+NO_CONCEPT = "the round goes without its Under the hood explanation: %s"
+CONCEPT_WHY = {
+    False: "no checker has read it",
+    True: "what its check found was not settled in the one revision",
+}
+
+
+def _concept_holds(folder, files, plan, known, explained):
+    """After the one revision: is there an explanation that the lint finds nothing wrong with?"""
+    if not explained.get("kept"):
+        return False
+    texts = dict(files, **concept_files(folder))
+    found = concept_problems(texts, plan, known, spared=explained["broken"])
+    return not any(p.startswith(CONCEPT_FILE) for p in found)
 
 
 # ---- cmd_finish_prepare's steps
@@ -1150,9 +1202,9 @@ def _send_back_steps(out, recheck, flagged, claims_first=False):
     return steps
 
 
-def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed):
+def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out, keyed, concept):
     """File the tag results with the round and stash it as data/prepared.json, through the
-    publish set."""
+    publish set. `concept`: its Under the hood explanation (concept_ready), or None."""
     doc = None
     if results:
         doc, how = load_guidelines(work, info, st)
@@ -1233,13 +1285,16 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             )
         # nothing is submitted here (issue #498): the round is sealed until it is answered, so its
         # own claims travel inside it and `save` writes the submission (round_submission)
-        publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has, carry, own))
+        packed = prepared_doc(st, plan, files, has, carry, own, concept)
+        publish_json(work, PREPARED_PATH, packed)
         out.update({"gen": content_gen(st), "has": has, "stashed": True})
         return out
 
     # the guideline records filed with the round: a write that cannot alter it (the claims
     # secret, made now, likewise)
     moved = deck_suspensions(st) != listed  # a deleted card too, which the counts leave out
+    # the concepts given since, into the store's file of them (#931)
+    had = concepts_to_keep(work, info, st, today_from(args)) if concept_expected(plan) else []
     taken = take_network(work, info, st, today_from(args), "prepare")  # the fetches (#670)
     commit(
         work,
@@ -1258,8 +1313,10 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         and not twice
         and not noted
         and not banked
+        and not had
         else NEUTRAL,
         guidelines=doc,
+        files=had,
         then=stashed,
     )
 
@@ -1368,7 +1425,7 @@ def _write_claims_out(work, info, st, today, keyed=None):
     out["readings"] = read
     own = {"v": 1, "parts": {}}
     bank = checks_bank_claims(folder)
-    for sealed in SEALED_FILES:
+    for sealed in CHECKED_FILES:
         part = {
             "claims": [c for c in claims if c["id"] in of_claims.get(sealed, ())],
             "readings": [r for r in readings if r["claim"] in of_readings.get(sealed, ())],
@@ -1470,12 +1527,13 @@ def round_claims(work):
 
 
 def drop_round_claims(work):
-    """A round begins: nothing of an earlier round's claims or submission stays in the folder."""
+    """A round begins: nothing of an earlier round's claims, submission or explanation stays in the folder."""
     for name in (
         ROUND_CLAIMS_FILE,
         CLAIMS_SUBMISSION_FILE,
         LIVE_FINDINGS_FILE,
         CLAIMS_SEARCHES_FILE,
+        CONCEPT_READY,
     ):
         path = os.path.join(work, name)
         if os.path.isfile(path):
@@ -1514,9 +1572,11 @@ def round_submission(work, st, rnd, created, warnings=None):
     if not parts:
         return None
     graded = _graded_parts(rnd)
+    if concept_given(work, st, rnd):  # the explanation's claims go with it
+        graded.add(CONCEPT_FILE)
     claims, readings, words = [], [], {}
     left_out = {"parts": 0, "claims": 0, "readings": 0}
-    for sealed in SEALED_FILES:  # a part not in the record keeps its lines sealed
+    for sealed in CHECKED_FILES:  # a part not in the record keeps its lines sealed
         part = parts.get(sealed) if sealed in graded else None
         if part is not None and not isinstance(part, dict):
             left_out["parts"] += 1
@@ -1896,12 +1956,13 @@ def take_prepared(args, st, today, path, work, plan_path):
     plan.update(show_coding=st["config"]["show_coding"], **speed_settings(st))
     plan["prepared"] = dict(plan.get("prepared") or {}, used=True)
     plan["prepared"].pop("claims", None)
+    key = hashlib.sha256(doc["payload"].encode("utf-8")).hexdigest()
+    concept_take(work, plan, inner.get(CONCEPT_KEY), key)
     own = inner.get("claims")
     if isinstance(own, dict) and own.get("v") == 1 and isinstance(own.get("parts"), dict):
         # the round's own claims come with it (issue #498), tied to this plan by the key of the
         # prepared round they were packed in; nothing of them is printed, and nobody opens the
         # file before `save` writes the submission from it
-        key = hashlib.sha256(doc["payload"].encode("utf-8")).hexdigest()
         plan["prepared"]["claims"] = key
         save_json(dict(own, key=key), os.path.join(work, ROUND_CLAIMS_FILE))
     save_json(plan, plan_path)

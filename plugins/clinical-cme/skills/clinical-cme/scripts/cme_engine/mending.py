@@ -8,6 +8,7 @@ import re
 from .claims_format import CLAIM_STATEMENT_MAX, claim_needs_signature
 from .library_format import fold_text, fts_words
 from .lint import (
+    BLOCK_CONCEPT,
     BLOCK_RE,
     BLOCK_TEACH,
     CITATION_LIST_MARK_RE,
@@ -43,14 +44,26 @@ from .subjects import SEARCH_STOP
 #
 # A doubt goes to the author: a fault of a block nobody can name, and one of a teaching block whose
 # sentence is not there as quoted, since nobody can say what it is about. After the one revision
-# nothing goes back: what was his to mend is shown to the examiner.
+# nothing goes back: what was his to mend is shown to the examiner. Nobody shows the learner's examiner the
+# Under the hood explanation, so what cannot be mended there is the author's, and after his revision
+# the round goes without it (claims_checks.py, rule 17).
 
 BY_AUTHOR, BY_ENGINE, BY_EXAMINER = "author", "engine", "examiner"
 
-# the prepared blocks that teach (rule 8), whose sentences the engine may narrow or take out; never a
-# key's prose, the `model` block, the distractors (why an option is wrong), a reveal, the Under the hood
-# note or a rubric line
-TEACH_KINDS = ("hit", "partial", "missed", "teach", "decisive", "differential", "pearls", "deeper")
+# the prepared blocks that teach (rule 8), whose sentences the engine may narrow or take out, the Under the
+# hood explanation among them (rule 17, `concept`, the one block of its own file: claims_checks.py); never a
+# key's prose, the `model` block, the distractors (why an option is wrong), a reveal or a rubric line
+TEACH_KINDS = (
+    "hit",
+    "partial",
+    "missed",
+    "teach",
+    "decisive",
+    "differential",
+    "pearls",
+    "deeper",
+    BLOCK_CONCEPT,
+)
 SENTENCE_FAULTS = ("unsupported", "overstated")
 WRONG = ("changed", "overstated")  # the verdicts on a claim whose page does not say all it says
 LIMITING_KINDS = ("recommendation", "mechanism")  # advice, or its reason: never a trial's result
@@ -59,6 +72,7 @@ LIMITING_KINDS = ("recommendation", "mechanism")  # advice, or its reason: never
 CLAIM_FAULTS = {
     "claim_changed": "a sentence on a claim that its page gives otherwise",
     "claim_overstated": "a sentence on a claim that its page holds only in part",
+    "claim_not_verified": "a sentence on a claim that was not confirmed on its page",  # the explanation's alone
 }
 # the item check's findings: (sends the round back once, the label the examiner reads)
 ITEM_FINDINGS = {
@@ -71,6 +85,8 @@ ITEM_FINDINGS = {
     # issue #554: against the rulebook, read by the item checker without it (item_check.md)
     "undefined_term": (True, "a term the learner would act on, its content not named"),  # rule 11
     "not_clinical": (True, "the decision is how a document is written, not a clinical choice"),
+    # the Under the hood explanation (rule 17, #930)
+    "repeated_concept": (True, "the explanation is on a concept the learner has just had"),
     # issue #943: an MCQ that tests little, by what the solver said of it before he knew the key
     "weak_options": (True, "fewer than two wrong options that would tempt a competent doctor"),
     "unreal_datum": (True, "the answer depends on a datum nobody would have at that point"),
@@ -89,6 +105,9 @@ ENGINE_FINDINGS = {
     "no_action": (True, "no action that counts is left in it"),
     "best_answer": (False, "the best answer asks for more than stands for this patient"),
 }
+# and of the Under the hood explanation: the mending left it too short or broken, or its checker found a fault
+# that has no kind here; it goes back as this (rule 17, claims_checks.py)
+CONCEPT_FAULT = "explanation"
 # the kinds that can send a round back (SENTENCE_FAULTS among them: not from a teaching block or a card)
 ITEM_SEND_BACK = tuple(k for k, (back, _) in ITEM_FINDINGS.items() if back)
 ENGINE_SEND_BACK = tuple(kind for kind, what in ENGINE_FINDINGS.items() if what[0])

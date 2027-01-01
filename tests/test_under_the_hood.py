@@ -1,19 +1,15 @@
-"""Issue #111 (ADR 0017): the Under the hood note. One short note per round on the mechanism behind
-a decision the round tested, written by the author at preparation in the kit of the round's last
-part as the block `<key id> hood` (rule 8, standards_kits_hood.md), source-checked with the round and
-sealed with it; skipped with a `none:` line when no mechanism changes a decision. The lint checks
-its place and form; the final draft offers it last before the reflection prompt; `save` keeps it
-in the session document as `under_the_hood`; the page file lists it in the library beside reading
-and listening, with the same done mark."""
+"""Issue #111 (ADR 0017): the Under the hood note, as rounds had it until #930 gave each an explanation in the
+Library in its place (test_concept_explanation.py). One short note a round on the mechanism behind a
+decision it tested, in the kit of its last part as the block `<key id> hood`. No round is written with one any
+more, but one prepared before is played as it was written: the final draft offers the note last before
+the reflection prompt, `save` keeps it in the session document as `under_the_hood`, and the page lists it. And
+the notes kept so far still show."""
 
-import copy
 import json
 
-import examples
 from examples import cme
 from test_forms import answered, fill, form
 from test_keys import CASE_KEY, Q_KEYS
-from test_page import STATE
 from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS, draft, read
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
@@ -28,7 +24,6 @@ def hood(kid="Q2", note=NOTE):
     return "## Under the hood\n<!-- block: %s hood -->\n%s\n<!-- /block -->\n" % (kid, note)
 
 
-PLAN = {"under_the_hood": True, "counts": {"mcqs": 1, "focused": 1, "case": 1}}
 FILES = {
     "sealed_questions.md": Q_KEYS,
     "sealed_case.md": CASE_KEY,
@@ -37,123 +32,31 @@ FILES = {
 }
 
 
-def problems(plan=PLAN, **files):
-    return cme.hood_problems(dict(FILES, **files), plan)
+def older(rnd):
+    """The round in the work folder as one prepared while there were notes: its plan says so."""
+    rnd.write("plan.json", dict(rnd.read_json("plan.json"), under_the_hood=True))
 
 
-# ---------------------------------------------------------------- the plan: one place decides
+# ---------------------------------------------------------------- which older round had one
 
 
-def test_the_plan_says_whether_the_note_is_expected(rnd):
-    rnd.start()
-    assert rnd.read_json("plan.json")["under_the_hood"] is True
-    assert cme.under_the_hood_this_round(copy.deepcopy(STATE), []) is True
+def test_an_older_plan_says_whether_its_round_had_a_note():
     assert cme.under_the_hood_expected({"under_the_hood": True})
-    # a round planned before the note (no key), or one with the note turned off, expects none
+    # a round planned before the note (no key), or one with the note turned off, had none
     assert not cme.under_the_hood_expected({}) and not cme.under_the_hood_expected(
         {"under_the_hood": False}
     )
     assert not cme.under_the_hood_expected(None)
 
 
-# ---------------------------------------------------------------- the lint (rule 8)
-
-
-def test_a_note_in_form_in_the_last_kit_passes():
-    assert problems() == []
-    assert cme.kit_problems(FILES, dict(PLAN, items=[], listening=False)) == []
-    # the questions written first (Parts: questions): the last kit is not there yet, nothing to say
-    assert (
-        cme.hood_problems({"sealed_questions.md": Q_KEYS, "kit_questions.md": KIT_QUESTIONS}, PLAN)
-        == []
-    )
-
-
-def test_a_round_without_a_case_keeps_its_note_in_the_questions_kit():
-    plan = dict(PLAN, counts={"mcqs": 1, "focused": 1, "case": 0})
-    files = {"sealed_questions.md": Q_KEYS, "kit_questions.md": KIT_QUESTIONS + hood("Q1")}
-    assert cme.hood_problems(files, plan) == []
-    files["kit_questions.md"] = KIT_QUESTIONS
-    assert any(
-        "kit_questions.md: section 'Under the hood' missing" in p
-        for p in cme.hood_problems(files, plan)
-    )
-
-
-def test_the_note_may_be_skipped_with_a_none_line_but_not_left_out():
-    assert (
-        problems(
-            **{
-                "kit_case.md": KIT_CASE
-                + "## Under the hood\n- none: SEALED nothing changes a decision\n"
-            }
-        )
-        == []
-    )
-    empty = problems(**{"kit_case.md": KIT_CASE + "## Under the hood\n\n"})
-    assert len(empty) == 1 and "holds no note" in empty[0]
-    missing = problems(**{"kit_case.md": KIT_CASE})
-    assert len(missing) == 1 and "section 'Under the hood' missing" in missing[0]
-
-
-def test_one_note_per_round_in_the_last_kit_for_an_item_of_the_round():
-    two = problems(
-        **{
-            "kit_case.md": KIT_CASE
-            + hood()
-            + "<!-- block: case hood -->\n%s\n<!-- /block -->\n" % NOTE
-        }
-    )
-    assert any("2 Under the hood notes, one per round" in p for p in two)
-    wrong_kit = problems(**{"kit_questions.md": KIT_QUESTIONS + hood("Q1")})
-    assert any(
-        "kit_questions.md: the Under the hood note goes in kit_case.md" in p for p in wrong_kit
-    )
-    stranger = problems(**{"kit_case.md": KIT_CASE + hood("Q7")})
-    assert any("Q7 hood names no item of this round" in p for p in stranger)
-    # the block_problems of the case kit do not count the note as a stray block
+def test_no_kit_is_written_with_a_note_any_more():
+    """The lint refuses it where it stood (rule 17), and does not take its block for a stray one."""
+    plan = {"under_the_hood": True, "claims_first": True, "counts": {"mcqs": 1, "focused": 1}}
+    (line,) = [p for p in cme.concept_problems(FILES, plan) if "kit_case.md" in p]
+    assert "the explanation is in sealed_concept.md alone" in line and "HOOD" not in line
     assert (
         cme.block_problems("sealed_case.md", "kit_case.md", CASE_KEY, KIT_CASE + hood(), None) == []
     )
-
-
-def test_the_note_keeps_its_form_heading_length_and_closing_line():
-    long = NOTE.replace("HOODMECH", "word " * 150)
-    flawed = problems(**{"kit_case.md": KIT_CASE + hood(note=long)})
-    assert len(flawed) == 1 and "words, at most 150" in flawed[0]
-    no_heading = problems(**{"kit_case.md": KIT_CASE + hood(note=NOTE.split("\n\n", 1)[1])})
-    assert "its first line is not its heading" in no_heading[0]
-    no_close = problems(**{"kit_case.md": KIT_CASE + hood(note=NOTE.rsplit("\n\n", 1)[0])})
-    assert "its last paragraph does not start 'How this changes what you do'" in no_close[0]
-    hashed = problems(
-        **{"kit_case.md": KIT_CASE + hood(note=NOTE.replace("HOODMECH", "### HOODMECH"))}
-    )
-    assert len(hashed) == 1 and "a Markdown heading ('#') inside it" in hashed[0]
-    for p in flawed + no_heading + no_close + hashed:  # names no content
-        assert "HOOD" not in p and "SEALED" not in p
-
-
-def test_no_note_where_the_plan_has_none_and_none_required_of_an_older_plan():
-    off = problems(plan=dict(PLAN, under_the_hood=False))
-    assert len(off) == 1 and "this round has no Under the hood note" in off[0]
-    assert problems(plan=dict(PLAN, under_the_hood=False), **{"kit_case.md": KIT_CASE}) == []
-    older = dict(PLAN)
-    del older["under_the_hood"]
-    assert problems(plan=older, **{"kit_case.md": KIT_CASE}) == []
-
-
-def test_finish_prepare_and_keys_block_on_a_missing_note(tmp_path):
-    """The lint of a whole written round: the example kits carry the note; without it nothing is kept."""
-    st = examples.load_ledger("fresh")
-    plan = dict(
-        cme.plan_round(cme.make_current(st), None, examples.dt.date(2026, 11, 20)),
-        under_the_hood=True,
-    )
-    files = examples.sealed_files(st, plan)
-    assert not any("Under the hood" in p for p in cme.kit_problems(files, plan))
-    last = "kit_case.md" if "kit_case.md" in files else "kit_questions.md"
-    files[last] = files[last].split("## Under the hood")[0]
-    assert any("section 'Under the hood' missing" in p for p in cme.kit_problems(files, plan))
 
 
 # ---------------------------------------------------------------- blinding: sealed until the final feedback
@@ -161,6 +64,7 @@ def test_finish_prepare_and_keys_block_on_a_missing_note(tmp_path):
 
 def test_present_and_the_questions_draft_never_show_the_note(rnd):
     answered(rnd, "questions")
+    older(rnd)
     rnd.write("kit_questions.md", KIT_QUESTIONS)
     rnd.write("kit_case.md", KIT_CASE + hood())
     shown = rnd.run("present", "--work", rnd.path, "--part", "questions", ok=False).stdout
@@ -183,6 +87,7 @@ def test_a_round_stopped_before_its_case_shows_no_note_on_the_case(rnd):
     """The learner stops after the questions: the final feedback (`draft --part all`) is written
     without the case, which comes back in a later round. A note on the case would give it away."""
     answered(rnd, "questions")
+    older(rnd)
     rnd.write("kit_questions.md", KIT_QUESTIONS)
     rnd.write("kit_case.md", KIT_CASE + hood("case"))
     rnd.write("round.json", fill(form(rnd)))
@@ -196,6 +101,7 @@ def test_a_round_stopped_before_its_case_shows_no_note_on_the_case(rnd):
 
 def test_a_round_stopped_before_its_case_still_offers_a_note_on_a_question_answered(rnd):
     answered(rnd, "questions")
+    older(rnd)
     rnd.write("kit_questions.md", KIT_QUESTIONS)
     rnd.write("kit_case.md", KIT_CASE + hood("Q2"))
     rnd.write("round.json", fill(form(rnd)))
@@ -216,32 +122,12 @@ def test_a_plan_without_the_note_gets_none_in_the_draft(rnd):
     assert "hood" not in read(rnd, "draft.md")
 
 
-def test_a_card_in_the_note_is_refused():
-    card = "<!-- card: Q2 -->\nfact: a/b/c\ncloze: SEALED {{c1::x}}\n<!-- /card -->\n"
-    found = problems(**{"kit_case.md": KIT_CASE + hood() + card})
-    assert (
-        len(found) == 1 and "the note never becomes cards" in found[0] and "SEALED" not in found[0]
-    )
-
-
-def test_only_a_none_line_skips_the_note():
-    loose = problems(
-        **{"kit_case.md": KIT_CASE + "## Under the hood\nNonetheless SEALED a thought.\n"}
-    )
-    assert len(loose) == 1 and "holds no note" in loose[0]
-    assert (
-        problems(
-            **{"kit_case.md": KIT_CASE + "## Under the hood\n**None:** SEALED nothing changes\n"}
-        )
-        == []
-    )
-
-
 # ---------------------------------------------------------------- the final draft and the session document
 
 
 def final_round(rnd, note=True):
     answered(rnd, "questions", "case", "final")
+    older(rnd)
     rnd.write("kit_questions.md", KIT_QUESTIONS)
     rnd.write("kit_case.md", KIT_CASE + (hood() if note else ""))
     rnd.write("round.json", fill(form(rnd)))
@@ -253,6 +139,7 @@ def test_the_final_draft_ends_with_the_note_before_the_reflection_prompt(rnd):
     out = final_round(rnd)
     text = read(rnd, "draft.md")
     assert "<!-- block: Q2 hood -->" in text and "HOODPRACTICE" in text and "(verify)" not in text
+    assert cme.HOOD_LINE + "\n" in text and "as it stands" in cme.HOOD_LINE  # no reference says so
     assert (
         text.index("READING-POINTER") < text.index("Q2 hood") < text.index("the reflection prompt")
     )
@@ -263,6 +150,7 @@ def test_the_final_draft_ends_with_the_note_before_the_reflection_prompt(rnd):
 
 def test_a_claim_of_the_note_the_check_did_not_confirm_is_flagged(rnd):
     answered(rnd, "questions", "case", "final")
+    older(rnd)
     rnd.write("kit_questions.md", KIT_QUESTIONS)
     rnd.write("kit_case.md", KIT_CASE + hood())
     rnd.write(
