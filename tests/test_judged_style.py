@@ -8,6 +8,7 @@ import os
 
 import pytest
 
+from test_author_claims import decided
 from test_claims_checks import FAULTS, checks, drafted
 from test_finish_prepare import edit
 from test_guideline_tags import Learner, lines
@@ -169,6 +170,7 @@ def test_what_the_check_showed_is_noted_without_its_content(learner):
 
 def test_with_claims_first_another_fault_sends_back_and_the_accepted_one_stays_counted(tmp_path):
     w = drafted(tmp_path)
+    decided(w)
     an_abbreviation(w)
     last_check(w)
     turn(w)

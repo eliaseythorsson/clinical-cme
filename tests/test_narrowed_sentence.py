@@ -15,6 +15,7 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
+from test_author_claims import decided
 from test_claims_checks import MENDED, claim, drafted, jsonl, mended, read, write
 from test_guideline_tags import lines
 from test_judged_style import last_check
@@ -201,7 +202,10 @@ def test_a_sentence_beyond_its_claims_that_decides_an_answer_goes_back(
 )
 def test_every_other_kind_that_went_back_still_does_wherever_it_is(tmp_path, kind, block):
     w = written(tmp_path)
-    one = finding(kind, block, FILLER % (block.replace("Q", "item "), "qc1"), NARROW)
+    item = "Q1"
+    if kind in ("weak_options", "unreal_datum"):  # of the MCQ alone (#943), which has no elements
+        item, block = "Q2", block.replace("Q1.1", "Q2").replace("Q1", "Q2")
+    one = finding(kind, block, FILLER % (block.replace("Q", "item "), "qc1"), NARROW, item=item)
     goes_back(w, {kind: 1}, findings=[one], said=["**Status:** " + cme.ITEM_FINDINGS[kind][1]])
 
 
@@ -2387,6 +2391,7 @@ def test_what_the_author_judged_stays_judged_when_the_engine_mends_beside_it(
     paragraph, or the one with the value, and quotes it in its evidence file: neither is a new finding,
     also when the step first stops on a key header."""
     w = written(tmp_path, fact("qc3", "The D-dimer was 0.8 mg/L."))
+    decided(w)
     put(w, "Q1 decisive", body)
     assert len(last_check(w)["review"]) == 1
     sealed = read(w.p("next"), "sealed_case.md")
@@ -2407,6 +2412,7 @@ def test_what_the_author_judged_stays_judged_when_the_engine_mends_beside_it(
 def test_a_lab_value_that_the_author_was_not_shown_goes_back_as_ever(tmp_path):
     """The engine's mending carries over what he judged, and nothing else."""
     w = written(tmp_path, fact("qc3", "The D-dimer was 0.8 mg/L."))
+    decided(w)
     last_check(w)
     put(w, "Q1 decisive", LAB + " Oil always helps [qc1].")
     turn(w)

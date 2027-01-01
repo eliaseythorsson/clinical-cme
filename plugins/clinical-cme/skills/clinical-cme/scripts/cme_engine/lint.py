@@ -255,17 +255,17 @@ _KEY_SCORE_RE = re.compile(
     re.I,
 )
 _SCORE_ALONE_RE = re.compile(_SCORE + _BARE, re.I)
-_OPENS = r"\A[\s>*_`-]*"
+_KEY_OPENS = r"\A[\s>*_`-]*"
 _MARKS_LINE_RE = re.compile(
-    _OPENS
+    _KEY_OPENS
     + r"(?:scor(?:ing|es?)|marks?|marking|grading|credit|mastery|(?:full|half|partial)(?:\s+(?:marks?|credit))?)"
     r"\b[^.:=]{0,40}[:=]|%s(?:(?:mastery|(?:full|half|partial)\s+(?:marks?|credit))\b|[0-5](?:\.5)?\s*=)"
-    % _OPENS,
+    % _KEY_OPENS,
     re.I,
 )
 _MARKS_RE = re.compile(r"\b(?:full|half|partial|extra|any|no)\s+(?:marks?|credit)\b", re.I)
 _ACCEPTS_RE = re.compile(
-    _OPENS + r"(?:(?:also|other|not)\s+)?(?:un)?accept(?:able|ed)?\b[^.:]{0,40}:", re.I
+    _KEY_OPENS + r"(?:(?:also|other|not)\s+)?(?:un)?accept(?:able|ed)?\b[^.:]{0,40}:", re.I
 )
 _BOUNDS_RE = re.compile(
     r"(?:\b(?:above|over|below|under|beyond|than|least|most|up\s+to|until|within|for|every|after)|[<>\u2264\u2265])\s*\Z",

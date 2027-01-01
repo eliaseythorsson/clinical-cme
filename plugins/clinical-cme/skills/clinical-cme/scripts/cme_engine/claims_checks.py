@@ -1388,13 +1388,13 @@ def checks_compose(
 
     def stands(cid):
         """Whether an action may go on resting on a claim (#939): its page bears it out and it may carry a
-        sentence; or the author is to settle it first, and it is read again. A claim of the bank's whose page
-        could not be reached is as the bank holds it, as if it had not been read again: a site that is down says
-        nothing against it."""
+        sentence; or the author is to settle it first, and it is read again. One whose page could not be reached
+        is as the bank holds it, as if nobody had looked: a site that is down says nothing against it. One that the
+        bank does not hold is borne out by nobody then."""
         may = uses.get(cid) or {}
         if not revised and (cid in author or may.get("why") in ([UNREAD_WHY], [CLASH_WHY])):
             return True
-        down = cid in bank and (verdicts.get(cid) or {}).get("verdict") == "unreachable"
+        down = (verdicts.get(cid) or {}).get("verdict") == "unreachable"
         sound = checks_status(cid, bank, {} if down else verdicts, revised)[0] == "confirmed"
         return cid in claims and sound and bool(may.get("teach") or may.get("key"))
 
