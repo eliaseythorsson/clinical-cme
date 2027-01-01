@@ -635,4 +635,7 @@ def sealed_files(st, plan):
             files["kit_case.md"] += listening_section(["case"])
     if cme.concept_expected(plan):
         files.update(concept_files("case" if case else "Q1"))
+        if st.get("next_id") != "S0001":  # a later round's is on another concept (#931)
+            names = "<!-- concept: gearing of %s | also: none -->" % st.get("next_id")
+            files[cme.CONCEPT_FILE] = files[cme.CONCEPT_FILE].replace(CONCEPT_NAMES, names)
     return files
