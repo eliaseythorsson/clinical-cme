@@ -1096,13 +1096,15 @@ def test_one_that_names_an_optional_action_stays_off_the_page(tmp_path, text, gi
 # ---------------------------------------------------------------- beside the checks of the items (#939, #943)
 
 
-def with_an_action(folder):
-    """The case's rubric asks for one thing more, on a claim of its own."""
+def with_an_action(folder, *more):
+    """The case's rubric asks for one thing more, on a claim of its own, and then for `more`, each on cc1."""
     text = read(folder, "sealed_case.md")
     line = "- do [cc9]: oil the hinge || it sticks :: Oil it\n"
+    line += "".join("- do [cc1]: %s || it stops :: %s\n" % (x, x.capitalize()) for x in more)
     text = re.sub(r"(<!-- rubric: case -->\n(?:Stage 1\n)?- )", r"\1the decision: ", text)
     write(folder, "sealed_case.md", text.replace("<!-- /rubric -->", line + "<!-- /rubric -->", 1))
-    block = "<!-- block: case.4 teach -->\nA dry hinge is heard [cc1].\n<!-- /block -->\n"
+    teach = "<!-- block: case.%d teach -->\nA dry hinge is heard [cc1].\n<!-- /block -->\n"
+    block = "".join(teach % n for n in range(4, 5 + len(more)))
     kit = read(folder, "kit_case.md").replace("<!-- block: ", block + "<!-- block: ", 1)
     write(folder, "kit_case.md", kit)
     rows = [claim("cc1"), claim("cc9", statement="A dry hinge sticks.", kind="mechanism")]
@@ -1125,7 +1127,7 @@ def test_what_it_says_to_do_is_no_demand_of_the_round(on):
 def test_support_that_fell_stays_in_the_evidence_when_the_checks_are_read_again(on):
     """The action is optional by then and names no claim; what its page said is the examiner's all the same."""
     folder = on.p("next")
-    with_an_action(folder)
+    with_an_action(folder, "wind the clock")  # an item left without an action goes back (#940)
     checks(folder)
     rows = [{"id": "cc1", "verdict": "confirmed"}]
     rows.append({"id": "cc9", "verdict": "changed", "says": "it does not"})

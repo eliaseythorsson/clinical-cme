@@ -3558,7 +3558,6 @@ def finish_error(E, work, flags, error, revised=False):
                 E.checks_recheck(folder, s)
             else:
                 E.checks_inputs(folder, s)
-            E.demands_to_check(folder, s)
             helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s, revised))
         helpers = round_checker(helpers, flags, folder=folder, again=revised)
         return {

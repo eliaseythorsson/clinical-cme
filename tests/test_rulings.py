@@ -189,6 +189,29 @@ def test_he_is_given_at_most_five_claims_that_limit_an_action_and_a_short_list(t
     assert len(whole) < 3000
 
 
+def test_the_claims_that_limit_share_a_room_that_is_bounded(tmp_path, drafted):
+    """However much the bank holds against each: the list is carried by the checker to his end."""
+    names = {"n1": "torvin", "n2": "marzin", "n4": "boltex", "n5": "quindol"}
+    line = "do [%s]: measure %s today || the velkaritis is missed :: Measure it"
+    lines = {n: line % (LISTED, name) for n, name in names.items()}
+    w = a_round(tmp_path, drafted, AS_DEMAND, **lines)
+    said = (
+        "When velkaritis is evident, %s is not needed on day %d of it"
+        + ", nor in a ward" * 28
+        + "."
+    )
+    against = [
+        dict(twin_claims()[1], id="lib-1-%016x" % (64 + 9 * i + n), statement=said % (name, n))
+        for i, name in enumerate(names.values())
+        for n in range(5)
+    ]
+    bank_file(w, against[0]["point"], against)
+    begin(w)
+    limits = [asked(w)["case.%s" % n[1]].get("limits", []) for n in names]
+    assert 4 < sum(map(len, limits)) < 20 and all(len(x) <= 5 for x in limits)
+    assert len(json.dumps(limits)) < cme.CHECK_ROOM == 6000
+
+
 def test_a_claim_is_written_out_once_and_his_authors_reason_stands_beside_it(tmp_path, drafted):
     line = "do [%s, cc2]: repeat torvin before discharge || he falls ill again :: Repeat torvin"
     w = a_round(tmp_path, drafted, AS_DEMAND, n4=line % LISTED)
