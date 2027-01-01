@@ -528,7 +528,7 @@ COMPOSED_LOAD = (
     (
         "Round checker with a tag list",
         lambda b, d: b.round_check_files(d, {"solve", "claims", "item"}, {"list": "x"}, True),
-        42000,  # +500 (#930), +1,250 (#943), +2,000 (#940), +500 (#941)
+        42250,  # +500 (#930), +1,250 (#943), +2,000 (#940), +750 (#941)
     ),
     (
         "Round checker, after the revision (no stem changed)",

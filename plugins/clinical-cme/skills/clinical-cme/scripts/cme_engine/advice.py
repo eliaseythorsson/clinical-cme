@@ -213,7 +213,7 @@ def advice_fallen(advice, stand, fell, finder):
     for x in advice:
         down = [d for d in fell if d["item"] == x["item"]]
         up = [d["asks"] for d in stand if d["item"] == x["item"]]
-        if for_others(x["says"]) or not down or not asks_for_more(x["says"], up, finder, x["sid"]):
+        if not down or not asks_for_more(x["says"], up, finder, x["sid"]):
             continue
         by = [d for d in down if not asks_for_more(x["says"], up + [d["asks"]], finder, x["sid"])]
         if by or not asks_for_more(x["says"], up + [d["asks"] for d in down], finder, x["sid"]):

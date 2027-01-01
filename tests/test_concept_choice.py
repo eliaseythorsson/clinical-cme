@@ -371,6 +371,7 @@ def test_what_an_older_install_strips_from_the_page_is_put_back_from_the_stores_
     """An engine before #931 writes the page file without an explanation's length and its concept's names. A later
     preparation of this one has the names in the store's file."""
     history = [dict(row("S0005", "2026-10-20", "feedback loops", "servo"), minutes=4)]
+    history += [row("S0004", "2026-10-10", "Cam")]
     bare = {"text": "", "title": "How a clock keeps time"}
     notes = [
         note("S0005", "2026-10-20", bare["title"], text=""),

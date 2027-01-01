@@ -158,6 +158,7 @@ STATES = (
     "He has no need of torvin.",
     "There is no need for torvin.",
     "The need for dranol falls with age.",
+    "The need falls with age.",
     "Torvin is rarely needed.",
     "Torvin is optional.",
     "Torvin is not needed before discharge.",
