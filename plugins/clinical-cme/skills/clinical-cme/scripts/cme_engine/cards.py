@@ -1357,7 +1357,19 @@ def cards_line(name, counts):
     )
 
 
-def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_given=0, waiting=None):
+def release_cards(
+    work,
+    rnd,
+    graded,
+    sid,
+    today,
+    warnings,
+    st=None,
+    figures_given=0,
+    waiting=None,
+    told=None,
+    held_topics=None,
+):
     """The cards `save` releases into the session document: those of the items graded
     (`graded`: their key ids) that the checker verified (issue #103: its evidence file's verdict,
     evidence_check.md §8, is the only route to `verified`), each in CARD_SHAPE with the source and
@@ -1380,7 +1392,9 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     `figures_given` the feedback gave (card_figure_room): gap cards first, the rest are released
     without theirs (a warning). A card of an item graded whose verdict is `waiting` (#711) is not
     released: it goes into `waiting` when a list is given, with its claims (counted in `counts`'s
-    `waiting` when any)."""
+    `waiting` when any). `told(card)`: the action set aside while marking that the card tells the learner to
+    do, or None (#938): such a card is held back, a requested one too, named in a warning (`set_aside`), and
+    its topic put into `held_topics`; one that may as well be on an action that was missed goes out with a warning."""
     files = card_files(work)
     caps = card_caps(st)
     if caps_off(caps):
@@ -1431,6 +1445,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             "mark_kept",
             "moved",
             "asked_waiting",
+            "set_aside",
         ),
         0,
     )
@@ -1471,6 +1486,16 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             continue
         if not _card_may_go(c, twin, graded, caps, taken, n):
             continue
+        aside = told(c) if told else None
+        if aside:
+            say = CARD_IN_DOUBT if aside.get("doubt") else CARD_TELLS_ASIDE
+            who = ASKED_CARD if c.get("requested") else "the card"
+            warnings.append(say % (who, c["fact"], c["item"], aside["id"], aside["what"]))
+            if not aside.get("doubt"):
+                n["set_aside"] += 1
+                if held_topics is not None and c.get("topic"):
+                    held_topics.add(c["topic"])
+                continue
         verdict = card_verdict(evidence.get(c["kit"]), c["fact"], c)
         if verdict["verdict"] == "dropped":
             n["dropped"] += 1
@@ -1542,6 +1567,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                 ("repeated", n["repeated"]),
                 ("updated", updated),
                 ("waiting", n["waiting"]),
+                ("set_aside", n["set_aside"]),
             )
             if v
         }
@@ -1549,6 +1575,18 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     if n["asked"]:
         counts["requested"] = sum(1 for c in released if c["requested"])
     return released, counts
+
+
+ASKED_CARD = "the requested card"
+CARD_TELLS_ASIDE = (
+    "%s %s (%s) is held back: it tells the learner to do what was set aside while marking (%s: %s). If it is "
+    "on another use of the same thing, write it as a requested card, the same fact key if you like, in words "
+    "that say which use (references/requests.md §4)"
+)
+CARD_IN_DOUBT = (
+    "%s %s (%s) is released, as it fits an action that was missed as well as one that was set aside (%s: %s): "
+    "if it tells the learner to do that, say so in a line of correction"
+)
 
 
 # ---- release_cards' steps; `n` holds its counts
@@ -1839,12 +1877,13 @@ def _release_warnings(n, warnings):
         )
 
 
-def requested_at_close(work, doc, sid, today, warnings, st):
+def requested_at_close(work, doc, sid, today, warnings, st, told=None):
     """`close` (#109): the cards the learner asked for after `save` (in the reflection turn), or
     whose verdict came in after it, join the session document's `cards` when the checker verified
     them, by the same rules as at `save` (`release_cards`, the fact-key rule included), each fact
     once; their fact keys join the ledger's `card_facts`. With Economy a requested card keeps its
-    figure only when the round has given none yet (#232). Needs this job's round
+    figure only when the round has given none yet (#232). `told`: as release_cards has it, so that a card
+    of the kit that the save held back does not stand in a requested one's place. Needs this job's round
     record (`record.json`); returns how many were added, or None without requested cards."""
     rec_path = in_work(work, RECORD_FILE)
     if not in_work(work, REQUEST_FILE) or not rec_path:
@@ -1857,7 +1896,9 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     given = len(doc.get("figures") or []) + sum(
         1 for c in doc.get("cards") or [] if isinstance(c, dict) and CARD_FIGURE in c
     )
-    got = release_cards(work, rec, graded, sid, today, [], st, given)
+    said = []
+    got = release_cards(work, rec, graded, sid, today, said, st, given, told=told)
+    warnings += [x for x in said if x.startswith(ASKED_CARD)]
     if not got:
         return None
     for c in got[0]:  # the round's own cards: `save` has noted theirs

@@ -26,8 +26,21 @@ def missed(form):
     """Graded as an examiner would: two elements of the case marked down, the rest as they should."""
     fill(form)
     rubric = item(form, "case")["rubric"]
-    rubric[0].update(mark="missed", quote="", cause="knowledge:missing")
-    rubric[1].update(mark="partial", cause="knowledge:numeric")
+    rubric[0].update(
+        mark="missed",
+        asks="action",
+        changes="something",
+        without="the harm goes on",
+        quote="",
+        cause="knowledge:missing",
+    )
+    rubric[1].update(
+        mark="partial",
+        asks="action",
+        changes="something",
+        without="the harm goes on",
+        cause="knowledge:numeric",
+    )
     return form
 
 
@@ -181,7 +194,13 @@ def test_a_rule_a_piece_before_explains_is_marked_as_said_in_the_pieces_after(tm
     w.write("kit_case.md", kit)
     prepared_claims_first(w)
     f = fill(form_of(w))
-    item(f, "case")["rubric"][1].update(mark="missed", cause="knowledge:missing")
+    item(f, "case")["rubric"][1].update(
+        mark="missed",
+        asks="action",
+        changes="something",
+        without="the harm goes on",
+        cause="knowledge:missing",
+    )
     w.write("round.json", f)
     w.run("draft", "--work", w.path, "--part", "case")
     pieces = dict(cme.final_pieces(w.path))
