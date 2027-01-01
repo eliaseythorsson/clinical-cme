@@ -7,6 +7,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The search over your claims bank makes better use of subject labels** (#802): a claim labelled with both things you
+  look for no longer comes after one that only has the words side by side. A bank without labels is searched as before.
 - **A dispute you win teaches your claims bank the right thing** (#942). When you show that a round asked for more than
   the evidence supports in that patient, the claim behind it is no longer put in doubt: it was accurate. Your bank
   keeps a link to the claim that limits it instead, and every later round that meets the one is given the other
