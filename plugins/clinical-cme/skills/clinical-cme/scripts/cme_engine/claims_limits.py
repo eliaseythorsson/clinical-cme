@@ -761,6 +761,7 @@ def limit_case(sid, *blueprints):
     return None
 
 
+<<<<<<< HEAD
 def demand_subjects(text, index):
     """What a demand asks for, as labels of the subject list, for a link (#942): the test, the drug or the step,
     never the patients nor a word that says nothing beside it (`test`, `treatment`). Without an action in it, all
@@ -774,6 +775,8 @@ def demand_subjects(text, index):
     return list(dict.fromkeys(x for p in parts if p.stops == stops for x in p.labels)), stops
 
 
+=======
+>>>>>>> origin/main
 def _case_names(sid, names, blueprints):
     """What the topic and the sub-topic `sid` name: (the topic, the labels of its conditions with those
     under them, the labels its title names, the stems of the plain words, the title's plain phrases)."""
@@ -1522,7 +1525,7 @@ def _idle(w):
 
 
 # the verbs that, in front of a thing, tell the reader to do it
-_DOING = _set_of(
+_TELLS_TO_DO = _set_of(
     "order measure repeat request obtain perform check screen monitor give start begin prescribe arrange refer"
     " admit insert continue add treat offer send transfuse follow use consider stop hold withhold avoid switch"
     " change reduce increase transfer discharge intubate include includes ordering measuring repeating requesting"
@@ -1619,7 +1622,7 @@ class DemandNames:
         if not first:
             return bool(_TO_DO_RE.search(clause))
         for k in range(first[0]):
-            verb = words[k].low if words[k].low in _DOING else None
+            verb = words[k].low if words[k].low in _TELLS_TO_DO else None
             between = {w.low for w in words[k + 1 : first[0]]}
             if verb and not (between & _CIRCUMSTANCE and verb not in _VERBS_TO):
                 return True
