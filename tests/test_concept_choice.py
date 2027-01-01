@@ -154,6 +154,7 @@ def test_with_the_setting_off_nothing_is_read_or_listed(tmp_path):
         ("2026-07-01", "2026-11-02", False),  # the day after
         ("2026-10-31", "2027-02-27", True),  # a month without such a day ends it on its last
         ("2026-10-31", "2027-02-28", False),
+        ("2026-07-31", "2026-11-29", True),
     ],
 )
 def test_a_concept_is_refused_until_four_calendar_months_have_passed(
@@ -254,7 +255,8 @@ def test_it_starts_from_the_notes_kept_and_each_round_is_in_it_once(tmp_path):
         ),
         note("S0002", "2026-03-01", "How a bell rings"),
     ]
-    nxt = written(planned(tmp_path, notes=notes))
+    # a ledger with nothing else to write of its own
+    nxt = written(planned(tmp_path, notes=notes, edit=lambda st: st.update(claims_secret="a" * 64)))
     assert [x["concept"] for x in concepts(nxt)["recent"]] == ["Cam"]
     checks(nxt.p("next"))
     nxt.finish()
@@ -295,6 +297,15 @@ def test_a_history_that_was_not_read_is_never_written_over(tmp_path, state):
     checks(nxt.p("next"))
     _, out = nxt.finish()
     assert out["stashed"] is True and not os.path.exists(nxt.p(HISTORY))
+
+
+def test_it_is_known_by_its_content_whatever_the_tool_named_it(tmp_path):
+    nxt = planned(tmp_path, [row("S0001", "2026-10-02", "Sundial")])
+    os.replace(nxt.store("data", "concepts.json"), nxt.store("file-7.json"))
+    nxt.forget_job()
+    nxt.open(today=DAY)
+    nxt.run("--today", DAY, "prepare", "--work", nxt.path)
+    assert [x["concept"] for x in concepts(nxt)["recent"]] == ["Sundial"]
 
 
 def test_a_concept_given_twice_is_one_and_counts_from_the_last(tmp_path):
@@ -339,7 +350,7 @@ def test_the_day_that_counts_is_the_day_it_was_given(tmp_path, stopped):
         assert recent == [] and not past(t)
         return
     assert recent == [
-        {"concept": "escapement", "also": ["deadbeat", "tooth release"], "given": played}
+        {"concept": "escapement", "also": ["deadbeat", "clock release"], "given": played}
     ]
     assert played != TURN_DAY
     assert "escapement" not in json.dumps(t.read_json("publish", "data", "state.json"))

@@ -789,12 +789,13 @@ def test_the_explanation_is_cleared_with_the_drafts_of_an_earlier_plan(tmp_path)
     t = learner(tmp_path)
     prepare(t, until="prepare_checking")
     checks(t.p("next"))
-    assert len([n for n in os.listdir(t.p("next")) if "concept" in n]) == 6
+    past = cme.CONCEPTS_PAST  # the plan's own: written anew with each
+    assert len([n for n in os.listdir(t.p("next")) if "concept" in n and n != past]) == 6
     os.remove(t.p("next", "plan.json"))
     t.turn("--prepare")
     left = os.listdir(t.p("next"))
     assert "plan.json" in left
-    assert not [n for n in left if "concept" in n], left
+    assert not [n for n in left if "concept" in n and n != past], left
 
 
 # ---------------------------------------------------------------- at the save

@@ -461,7 +461,7 @@ CONCEPT_PLACES = [  # one a sentence, four a paragraph
 ]
 
 
-CONCEPT_NAMES = "<!-- concept: escapement | also: deadbeat; tooth release -->"
+CONCEPT_NAMES = "<!-- concept: escapement | also: deadbeat; clock release -->"
 
 
 def concept_sentence(paragraph, n, cid="hc1"):
