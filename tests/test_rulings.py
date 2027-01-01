@@ -599,6 +599,30 @@ def test_his_rulings_on_the_items_that_are_as_they_were_stand(tmp_path, drafted)
     assert "put back" not in json.dumps(o)
 
 
+def test_what_its_author_had_no_leave_to_change_keeps_its_ruling(tmp_path, drafted):
+    """Q1 came back; he moved a word in the case too. It is put back (#926), and stands as it was ruled on."""
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    went_back(w, judged(w, {"Q1 best answer": "optional"}), "Q1")
+    mended(w.p("next"), "Q1")
+    with_rubric(
+        w, lambda some: some[:3] + [some[3].replace("a week of", "two weeks of")] + some[4:]
+    )
+    turn(w)
+    checked_again(w)
+    stashed(turn(w))
+    assert [cme.is_optional(e) for e in case_rubric(w)] == [False, False, False, False, True]
+
+
+def test_a_case_that_is_gone_since_is_its_authors_to_bring_back(tmp_path, drafted):
+    """What was asked for in it is on the list; the step says what is missing, and does not fail on that."""
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    begin(w)
+    checked(w)
+    os.remove(w.p("next", "sealed_case.md"))
+    o = turn(w)
+    assert o["phase"] == "prepare_finishing" and roles(o["next"]) == [("author", True, None)]
+
+
 def test_an_action_made_optional_is_not_brought_back_by_asking_for_it_again(tmp_path, drafted):
     """Its author may mend the item it stands in; the same action on the same support stays optional though the
     checker now lets it stand, and on other support it is ruled on anew."""
@@ -750,9 +774,11 @@ def test_the_packing_repeated_changes_nothing_more(tmp_path, drafted):
     begin(w)
     checked(w, {"case.2": "wrong"})
     w.finish()
-    files = ("sealed_case.md", "kit_case.md", "evidence_case.md", "made_optional_case.jsonl")
+    files = ["sealed_case.md", "kit_case.md", "evidence_case.md", "made_optional_case.jsonl"]
+    files += [ASKED % "case", "item_check_case.jsonl"]
     once = [read(w.p("next"), n) for n in files]
     w.finish()
+    turn(w)
     assert [read(w.p("next"), n) for n in files] == once
     assert fates(w) == {"demands": 5, "optional": 0, "wrong": 1, "sent_back": 0}
 

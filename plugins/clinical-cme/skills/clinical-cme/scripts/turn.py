@@ -2908,12 +2908,11 @@ def run_prepare(E, args):
 
 
 def rule_as_it_stands(E, work):
-    """Claims first: what the checker was given to rule on is held to the round as it stands (#940). Its author may
-    have changed it since, where the packing stopped: a main decision is then ruled on anew. After a send-back the
-    re-check lists what changed (rechecking)."""
-    plan, folder = prep_plan(E, work) or {}, next_folder(E, work)
-    first = plan.get("claims_first") is True and not prep_mark(E, work).get("sent_back")
-    for sealed in E.SEALED_FILES if first else ():
+    """What the checker was given to rule on is held to the round as it stands (#940). Its author may have changed it
+    since, where the packing stopped: a main decision is then ruled on anew. After a send-back the re-check does
+    so (rechecking), once what its author had no leave to change is put back."""
+    folder = next_folder(E, work)
+    for sealed in () if prep_mark(E, work).get("sent_back") else E.SEALED_FILES:
         if filled(os.path.join(folder, sealed)) and E.checks_asked(folder, sealed) is not None:
             E.demands_to_check(folder, sealed)
 

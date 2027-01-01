@@ -1124,6 +1124,19 @@ def test_what_it_says_to_do_is_no_demand_of_the_round(on):
     assert on.read_json("next", "demands.json")["demands"] == asked
 
 
+def test_what_supported_an_action_ruled_optional_stays_in_the_evidence(on):
+    """Its teaching has left the kit and its line names no claim (#940): the claim is the case's all the same."""
+    folder = on.p("next")
+    with_an_action(folder, "wind the clock")
+    cme.demands_to_check(folder, "sealed_case.md")
+    checks(folder, rulings={"case.4": "optional"})
+    rows = [{"id": cid, "verdict": "confirmed"} for cid in ("cc1", "cc9")]
+    write(folder, "claims_verdicts_case.jsonl", jsonl(rows))
+    on.finish()
+    assert "do [optional]: oil the hinge" in read(folder, "sealed_case.md")
+    assert "A dry hinge sticks." in on.payload()["files"]["evidence_case.md"]
+
+
 def test_support_that_fell_stays_in_the_evidence_when_the_checks_are_read_again(on):
     """The action is optional by then and names no claim; what its page said is the examiner's all the same."""
     folder = on.p("next")
