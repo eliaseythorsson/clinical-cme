@@ -12,7 +12,7 @@ cards on that topic.
 
 **Rewrites.** When the plan has `cards_rewrite` (flagged wrong on the deck, `reason: flagged`;
 guideline changed, `source_changed`; claim now in doubt, `claim_doubt`: from a claim that holds,
-never the old figure; `wording`: do what its `how` says), write each listed fact
+never the old figure; `wording`, or any with a `how`: do what it says), write each listed fact
 again, from its source, in the first kit of the round under `## Cards`, as `<!-- card: rewrite -->`
 instead of an item id, with the same fact key, the card's tags as listed (its topic id first) and
 `update: yes`: a rewrite is an update of that fact key (the listed keys count as known). It names

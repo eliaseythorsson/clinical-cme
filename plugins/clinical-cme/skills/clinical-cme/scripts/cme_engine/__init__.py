@@ -54,6 +54,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the entry check
 #     the bank's files
 #     readings
+#     links
 #     a submission
 #     standing
 #     what a round may do
@@ -77,6 +78,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     a sentence replaced or left out (ADR 0051)
 #   bank_place.py
 #     the learner's own claims bank: its place (ADR 0044)
+#   claims_links.py
+#     linked claims
 #   signatures.py
 #     an entry on a claim (#775, #841)
 #   bank_start.py
@@ -197,6 +200,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the plan of a round (issue #85: in three parts)
 #   prepared.py
 #     prepared round (drafted ahead) -> prepare, finish-prepare, present
+#   claims_disputes.py
+#     what a dispute teaches the bank (issue #942)
 #   start.py
 #     open and start: neutral status and first message -> start
 #   stats.py

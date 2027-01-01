@@ -60,6 +60,9 @@ PAGE_FILE_ENDS = (".css", ".js", ".svg", ".png", ".woff2")  # never a store docu
 # an engine that knows no home rebuilds `deck` without it.
 
 DECK_HOMES = ("page", "own")
+# on an entry of `cards_unsigned` in `doubt`, the day it was put there: the demand its card may teach is, not its
+# claim (#942; cards.py, ledger.limited_held)
+LIMITED = "limited"
 CARDS_ON_PAGE = "cards_on_page"
 
 

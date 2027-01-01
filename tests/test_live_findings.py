@@ -119,6 +119,7 @@ def test_the_close_sends_read_findings_as_candidates_and_readings_and_disputed_c
                 "from": 2,
                 "to": 4,
                 "outcome": "learner_right",
+                "fault": "claim",
                 "claim": BANK_Q2,
             },
             {
@@ -129,7 +130,14 @@ def test_the_close_sends_read_findings_as_candidates_and_readings_and_disputed_c
                 "outcome": "upheld",
                 "claim": BANK_Q,
             },
-            {"item": "Q3", "topic": "RHEUM-01", "from": 2, "to": 3, "outcome": "both_defensible"},
+            {
+                "item": "Q3",
+                "topic": "RHEUM-01",
+                "from": 2,
+                "to": 3,
+                "outcome": "both_defensible",
+                "fault": "neither",
+            },
         ],
     )
     doc, text = close_doc(nxt)
@@ -434,7 +442,14 @@ def test_claims_first_turned_off_after_the_save_sends_nothing_at_the_close(tmp_p
     """Nothing is added to a bank by a round whose learner has turned claims first off."""
     nxt = played(tmp_path)
     switch(nxt, False)
-    dispute = {"item": "Q1", "topic": "RHEUM-01", "from": 3, "to": 3, "outcome": "learner_right"}
+    dispute = {
+        "item": "Q1",
+        "topic": "RHEUM-01",
+        "from": 3,
+        "to": 3,
+        "outcome": "learner_right",
+        "fault": "claim",
+    }
     out, _ = close(nxt, [finding(1)], grade_changes=[dict(dispute, claim=BANK_C)])
     assert "for_bank" not in out and close_doc(nxt) == (None, "")
 

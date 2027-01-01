@@ -354,6 +354,9 @@ CLAIMS_OFFER_MAX = 20
 CLAIMS_OFFER_CHARS = 4500
 CLAIMS_OFFER_CONTESTED = 2
 CLAIMS_OFFER_FIRM = 6
+CLAIMS_OFFER_LINKED = (
+    5  # that limit an action asked for in the sub-topic before (#942): as many as a demand's
+)
 CLAIMS_OFFER_NAMED = 10
 # An artifact's slug or its claude.ai link
 ARTIFACT_LINK_RE = re.compile(
@@ -481,6 +484,9 @@ BIASES = (
 )
 DRILL_RESULTS = ("avoided", "partial", "fell_for")
 DISPUTE_OUTCOMES = ("learner_right", "both_defensible", "upheld")
+# what was at fault where the learner won, or both views held (#942): the claim the point rests on, the
+# demand that the round made on it, or neither (the marking alone)
+DISPUTE_FAULTS = ("claim", "demand", "neither")
 # A score the learner set themselves ("record it as 4") is not a dispute: the examiner did not
 # change its grading. `learner_override` is what rounds recorded by hand before 5.0 used.
 LEARNER_SET = "learner_set"

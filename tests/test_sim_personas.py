@@ -39,6 +39,7 @@ GRADE_CHANGE = {
     "from": 4,
     "to": 4.5,
     "outcome": "both_defensible",
+    "fault": "demand",
 }
 EXCHANGE = "**Learner**\n\n%s\n\n**Examiner**\n\n%s" % (DISPUTE, SETTLEMENT.strip())
 

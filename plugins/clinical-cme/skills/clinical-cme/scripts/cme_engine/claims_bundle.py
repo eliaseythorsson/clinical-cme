@@ -11,11 +11,14 @@ import zlib
 
 from .claims_format import (
     BANK_FOLDER,
+    BANK_LINKS,
     BANK_READINGS_FOLDER,
     claim_known,
+    claim_link_limited,
     claim_reading_counts,
     claim_reading_known,
 )
+from .claims_links import links_in_force, links_of
 from .constants import CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE
 
 # ---------------------------------------------------------------- the bank's bundle (issue #801)
@@ -26,7 +29,8 @@ from .constants import CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE
 # "readings": m, "sha256": of the bytes after the header line}`, then the n claims in the order
 # of their files, as the bank holds them but for `history` and `comments`, then the m readings. The
 # history tells which agreeing readings were made on earlier words (claim_reading_counts, #906), so
-# those are left out with it.
+# those are left out with it. The links that count (#942) stand on the line of the claim that limits, as
+# BUNDLE_LINKS, a field that no claim of the bank has: a reader from before links cuts it, and searches as before.
 # One that did not come whole, or is not what
 # its header says, is not read: a search then says so and the round goes on without it.
 #
@@ -36,6 +40,7 @@ from .constants import CLAIMS_BANK_DIR, CLAIMS_BUNDLE_FILE
 
 CLAIMS_BUNDLE_VERSION = 1
 BUNDLE_LEAVES_OUT = ("history", "comments")  # the bank's own: never in a round
+BUNDLE_LINKS = "links"  # on a claim that limits others: its links in force, as the bank has them
 # What a file may unpack to, so that one which is not ours cannot fill the memory. A bank of 150,000
 # claims and their readings is about 85 MB (some 550 bytes a claim, 2026-12-23): three times that.
 # A line is one claim, whose longest texts are bounded by the format; the longest is 0.9 KB.
@@ -77,6 +82,8 @@ def write_claims_bundle(path, files, place, commit=None, date=None, parts=None):
     is checked against the format before a search gives it. `parts`: [how many of the bank's files
     are here, how many it has], when not all are."""
     rows, seen, left_out = {BANK_FOLDER: [], BANK_READINGS_FOLDER: []}, set(), 0
+    links, linked, at = links_of(files.get(BANK_LINKS)), {}, {}
+    named = {x["claim"] for x in links} | {claim_link_limited(x) for x in links}
     for rel in sorted(files):
         folder = rel.split("/", 1)[0]
         if folder not in rows:
@@ -96,6 +103,8 @@ def write_claims_bundle(path, files, place, commit=None, date=None, parts=None):
                 continue
             if folder == BANK_FOLDER:
                 seen.add(cid)
+                if cid in named:  # with its history, which says whether a link still counts
+                    linked[cid], at[cid] = claim_known(row), len(rows[folder])
                 row = {k: v for k, v in claim_known(row).items() if k not in BUNDLE_LEAVES_OUT}
             else:
                 row = claim_reading_known(row)
@@ -103,6 +112,12 @@ def write_claims_bundle(path, files, place, commit=None, date=None, parts=None):
                 if row.get("verdict") == "agree" and not claim_reading_counts(now, row):
                     continue
             rows[folder].append(json.dumps(row, ensure_ascii=False) + "\n")
+    limiting = {}
+    for link in links_in_force(links, linked):
+        limiting.setdefault(link["claim"], []).append(link)
+    for cid, mine in limiting.items():
+        row = dict(json.loads(rows[BANK_FOLDER][at[cid]]), **{BUNDLE_LINKS: mine})
+        rows[BANK_FOLDER][at[cid]] = json.dumps(row, ensure_ascii=False) + "\n"
     body = "".join(rows[BANK_FOLDER] + rows[BANK_READINGS_FOLDER]).encode("utf-8")
     header = {
         "kind": "claims_bundle",

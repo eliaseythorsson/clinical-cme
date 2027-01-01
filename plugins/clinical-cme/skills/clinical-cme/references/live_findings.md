@@ -8,7 +8,8 @@ it becomes a claim.
 
 **When: after the save, behind the scenes, before the reflection arrives.** The feedback is out,
 so this costs the learner no wait. Nothing read: write nothing. A dispute later in the round
-that sent you to the web: add its finding before the close.
+that sent you to the web: add its finding before the close; with the demand at fault, its `limited_by` is
+the finding's `url` (`disputes.md`).
 
 **What goes in: only a fact from a page you actually read** (owner, #713). Not one seen only in
 a search result's snippet, not one behind a fetch that was refused or failed, not one from your

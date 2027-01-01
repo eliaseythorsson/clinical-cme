@@ -209,6 +209,7 @@ def dispute(claim="qc2", outcome="learner_right"):
         "to": 4,
         "claim": claim,
         "outcome": outcome,
+        "fault": "claim",
     }
 
 
