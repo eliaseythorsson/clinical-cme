@@ -11,7 +11,8 @@ Re-check the point, in this order, stopping once it is settled (#719):
    date and how firm it is (signed, corroborated, checked, expert opinion not yet signed, not
    verified).
 2. **`cme.py evidence-match`** for the disputed point: the open index and the learner's library, no
-   web; with claims first on, `claims-search` too (`claims_search.md`).
+   web; with claims first on, `claims-search` too (`claims_search.md`): when the learner says that a
+   test, treatment or step was not needed, with `--demand`.
 3. **The web** (the primary source, read as SKILL.md's tools row says), whenever the learner cites a source or says guidance has
    changed; the claim is not signed or corroborated, is not verified, or its source may have a
    newer edition; steps 1 and 2 are empty or disagree; or the learner argues from something the
@@ -28,23 +29,40 @@ A page you read in step 3 is a live finding (`live_findings.md`, with claims fir
 The whole debate goes into the log verbatim (Discussion section), and every dispute settled
 goes into `grade_changes` in the reflection JSON, one entry each, whatever the outcome (with
 the new score in `items` when it changed, with its `item`):
-`{"item": "Q2", "topic": "CARD-03", "from": 2, "to": 4, "outcome": "learner_right"}`.
+`{"item": "Q2", "topic": "CARD-03", "from": 2, "to": 4, "outcome": "learner_right", "fault": "claim"}`.
 Use `both_defensible` or `upheld` as appropriate; an upheld grade is recorded too, with `from`
 equal to `to`. Where the point rests on a claim with an id in the evidence file (the bank's, or this
-round's own, as `qc2`), add `"claim": "<that id>"`: the close lists a claim settled `learner_right` or
-`both_defensible` as disputed (its id in the bank and the outcome only). In a bank of the learner's own
-it is contested from then on: no round uses it before it has read it again, and the close holds back
-this round's cards on it (`cards_lost`). **In a later conversation** the evidence file is gone: the
+round's own, as `qc2`), add `"claim": "<that id>"`.
+
+**What was at fault** (`fault`): `learner_right` and `both_defensible` say it, or the close stops. Read
+the claim alone, for the patients it speaks of. Is it still true, and does its source say it?
+
+- **No: `"claim"`.** The fact is wrong, outdated, or says more than its source. The close lists it
+  as disputed (its id in the bank and the outcome only). In a bank of the learner's own it is contested from
+  then on: no round uses it before it has read it again, and the close holds back this round's cards on it
+  (`cards_lost`).
+- **Yes, but the round asked for more than it supports in this patient: `"demand"`.** As when a guideline
+  lists a test in the work-up of a suspected disease, and the learner lost marks for leaving it out where the
+  diagnosis was plain. The claim stands as it was. Add `"demand"`, the action in a few clinical words that
+  name the test, drug or step ("repeat troponin before discharge"; never the learner's words), and
+  `"limited_by"`, what your reply rested on: the id of the claim that limits the action (a list for several; the
+  record's, or one that `claims-search` gave), or the address of the page, as in `live_findings.json`. The
+  bank then keeps a **link**: every later round that meets the one claim, or the action, gets the other
+  first. This round's cards on the claim are held back until one is written anew. A warning at the close
+  that no link is kept: put right what it names and run close again.
+- **Neither: `"neither"`.** The answer was read or marked wrongly, or the question was unclear.
+
+**In a later conversation** the evidence file is gone: the
 session file's `claims_held` gives each claim's id, the items it is behind (`items`) and its id in the bank
 (`claim`); where an item has several, `claims-search` shows what each says. The close warns when a dispute
-won reaches no bank. A challenge to a teaching point rather than a mark ("correct it in the record")
+with the claim at fault reaches no bank. A challenge to a teaching point rather than a mark ("correct it in the record")
 is a dispute as well: the item's score as `from` and `to`, the outcome saying who was right,
 and the corrected point in the Discussion. If the dispute changes the coding, code the final
 position.
 
 A dispute that arrives without the reflection: settle it in that reply, end it by asking for
 the reflection, and close only when the reflection (or "skip") arrives; never close on the
-dispute message as if it were the reflection. The review reports dispute outcomes honestly; a learner who is often
+dispute message as if it were the reflection. The review reports dispute outcomes, and what was at fault, honestly; a learner who is often
 right is telling you something about the grading.
 
 ## 1. A score the learner sets, a gap the learner closes

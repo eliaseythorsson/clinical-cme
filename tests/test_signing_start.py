@@ -799,6 +799,7 @@ def test_a_dispute_won_on_the_rounds_own_dose_takes_it_out_of_use_at_that_close(
         "why": "widgets",
         "claim": "qc2",
         "outcome": "learner_right",
+        "fault": "claim",
     }
     _, page, _, closed = with_a_dose(monkeypatch, tmp_path, changes=[won])
     assert "to_sign" not in closed

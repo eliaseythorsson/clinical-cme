@@ -49,7 +49,7 @@ from .guidelines import (
     write_tag_lists,
 )
 from .keys import RUBRIC_MARKS, parse_key_headers
-from .layout import CARDS_ON_PAGE, DECK_HOMES, deck_home, session_path
+from .layout import CARDS_ON_PAGE, DECK_HOMES, LIMITED, deck_home, session_path
 from .record import gap_id_for
 from .round_text import ANKI_SLOT, figure_line_flaws, key_id, version_tuple
 from .scheduling import carded_fact_topics, number_gaps
@@ -1357,7 +1357,19 @@ def cards_line(name, counts):
     )
 
 
-def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_given=0, waiting=None):
+def release_cards(
+    work,
+    rnd,
+    graded,
+    sid,
+    today,
+    warnings,
+    st=None,
+    figures_given=0,
+    waiting=None,
+    told=None,
+    held_topics=None,
+):
     """The cards `save` releases into the session document: those of the items graded
     (`graded`: their key ids) that the checker verified (issue #103: its evidence file's verdict,
     evidence_check.md §8, is the only route to `verified`), each in CARD_SHAPE with the source and
@@ -1380,7 +1392,9 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     `figures_given` the feedback gave (card_figure_room): gap cards first, the rest are released
     without theirs (a warning). A card of an item graded whose verdict is `waiting` (#711) is not
     released: it goes into `waiting` when a list is given, with its claims (counted in `counts`'s
-    `waiting` when any)."""
+    `waiting` when any). `told(card)`: the action set aside while marking that the card tells the learner to
+    do, or None (#938): such a card is held back, a requested one too, named in a warning (`set_aside`), and
+    its topic put into `held_topics`; one that may as well be on an action that was missed goes out with a warning."""
     files = card_files(work)
     caps = card_caps(st)
     if caps_off(caps):
@@ -1431,6 +1445,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             "mark_kept",
             "moved",
             "asked_waiting",
+            "set_aside",
         ),
         0,
     )
@@ -1471,6 +1486,16 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             continue
         if not _card_may_go(c, twin, graded, caps, taken, n):
             continue
+        aside = told(c) if told else None
+        if aside:
+            say = CARD_IN_DOUBT if aside.get("doubt") else CARD_TELLS_ASIDE
+            who = ASKED_CARD if c.get("requested") else "the card"
+            warnings.append(say % (who, c["fact"], c["item"], aside["id"], aside["what"]))
+            if not aside.get("doubt"):
+                n["set_aside"] += 1
+                if held_topics is not None and c.get("topic"):
+                    held_topics.add(c["topic"])
+                continue
         verdict = card_verdict(evidence.get(c["kit"]), c["fact"], c)
         if verdict["verdict"] == "dropped":
             n["dropped"] += 1
@@ -1542,6 +1567,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                 ("repeated", n["repeated"]),
                 ("updated", updated),
                 ("waiting", n["waiting"]),
+                ("set_aside", n["set_aside"]),
             )
             if v
         }
@@ -1549,6 +1575,18 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     if n["asked"]:
         counts["requested"] = sum(1 for c in released if c["requested"])
     return released, counts
+
+
+ASKED_CARD = "the requested card"
+CARD_TELLS_ASIDE = (
+    "%s %s (%s) is held back: it tells the learner to do what was set aside while marking (%s: %s). If it is "
+    "on another use of the same thing, write it as a requested card, the same fact key if you like, in words "
+    "that say which use (references/requests.md §4)"
+)
+CARD_IN_DOUBT = (
+    "%s %s (%s) is released, as it fits an action that was missed as well as one that was set aside (%s: %s): "
+    "if it tells the learner to do that, say so in a line of correction"
+)
 
 
 # ---- release_cards' steps; `n` holds its counts
@@ -1839,12 +1877,13 @@ def _release_warnings(n, warnings):
         )
 
 
-def requested_at_close(work, doc, sid, today, warnings, st):
+def requested_at_close(work, doc, sid, today, warnings, st, told=None):
     """`close` (#109): the cards the learner asked for after `save` (in the reflection turn), or
     whose verdict came in after it, join the session document's `cards` when the checker verified
     them, by the same rules as at `save` (`release_cards`, the fact-key rule included), each fact
     once; their fact keys join the ledger's `card_facts`. With Economy a requested card keeps its
-    figure only when the round has given none yet (#232). Needs this job's round
+    figure only when the round has given none yet (#232). `told`: as release_cards has it, so that a card
+    of the kit that the save held back does not stand in a requested one's place. Needs this job's round
     record (`record.json`); returns how many were added, or None without requested cards."""
     rec_path = in_work(work, RECORD_FILE)
     if not in_work(work, REQUEST_FILE) or not rec_path:
@@ -1857,7 +1896,9 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     given = len(doc.get("figures") or []) + sum(
         1 for c in doc.get("cards") or [] if isinstance(c, dict) and CARD_FIGURE in c
     )
-    got = release_cards(work, rec, graded, sid, today, [], st, given)
+    said = []
+    got = release_cards(work, rec, graded, sid, today, said, st, given, told=told)
+    warnings += [x for x in said if x.startswith(ASKED_CARD)]
     if not got:
         return None
     for c in got[0]:  # the round's own cards: `save` has noted theirs
@@ -2377,6 +2418,8 @@ def release_signed_cards(st, sid, today, have=()):
 # finds a claim contested, disputed, withdrawn, lapsed or edited since marks it in `doubt`: the deck
 # sets the card aside (reason CLAIM_DOUBT) until it is rewritten from a claim that holds, or the
 # claim is signed as it stood. A verified card on the same fact (a rewrite) ends the entry.
+# One in doubt because the round asked for more than its claim supports (LIMITED, #942: a dispute with the demand at
+# fault) waits for that rewrite alone: the claim is sound, and no signature on it says that the card is.
 
 CARDS_UNSIGNED_KEY = "cards_unsigned"
 CARDS_UNSIGNED_MAX = 500  # beyond it the oldest go, and keep their mark
@@ -2585,6 +2628,8 @@ def settle_unsigned_cards(st, doc, today):
         state = settled.get(e["fact"])
         if e.get("signed") or state not in ("signed", "doubt", "open"):
             continue
+        if e.get(LIMITED):  # only a card written anew settles it (limited_held)
+            continue
         was = "doubt" if e.get("doubt") else "open"
         if state == was:
             continue
@@ -2602,22 +2647,34 @@ def settle_unsigned_cards(st, doc, today):
     return n + moved
 
 
-def cards_lost(st, sid, doc, lost, today):
+def cards_lost(st, sid, doc, lost, today, limited=()):
     """`close` of round `sid` (its document `doc`): the learner has just shown the claims `lost` (ids in the
     bank) to be wrong, or both views stand. The cards that rest on one are set aside at once, as the next
     preparation would once it finds the claim contested (settle_unsigned_cards): those released on a
     figure in any round, and this round's others by the document's `claims_held` (#905). A signature from
-    before the dispute goes with it (ADR 0044). Returns the facts of this round's: not to be handed over."""
+    before the dispute goes with it (ADR 0044). `limited`: claims that stand, on which this round rested a
+    demand that went beyond them (#942): of the cards on those, this round's own alone, since they may teach that
+    demand; each waits to be written anew, or for a close run again with the dispute corrected. Returns the
+    facts of this round's: not to be handed over."""
     held = doc.get("claims_held") if isinstance(doc.get("claims_held"), dict) else {}
+    lost, limited = set(lost), set(limited)
     on = {}  # {fact: the claims it rests on, "<id>@<point>"} of the round's cards on one lost
     for row in held.values():
-        if isinstance(row, dict) and str(row.get("claim")).partition("@")[0] in lost:
+        if isinstance(row, dict) and str(row.get("claim")).partition("@")[0] in lost | limited:
             for fact in row.get("cards") or []:
                 on.setdefault(fact, []).append(row["claim"])
     entries, out = cards_unsigned(st), set()
     for e in entries:
-        if not {signature_claim(x)[0] for x in e["claims"] + waiting_all(e)} & lost:
+        rests = {signature_claim(x)[0] for x in e["claims"] + waiting_all(e)}
+        if e.get(LIMITED) and e["round"] == sid and not rests & limited:
+            e.pop(LIMITED)
+            e.pop("doubt", None)
+        if not rests & (lost | limited if e["round"] == sid else lost):
             continue
+        if not rests & lost:
+            e[LIMITED] = iso(today)
+        else:
+            e.pop(LIMITED, None)
         for k in ("signed", "found"):
             e.pop(k, None)
         e.setdefault("doubt", iso(today))
@@ -2631,6 +2688,8 @@ def cards_lost(st, sid, doc, lost, today):
                 e = unsigned_entry(
                     c, {"claims": on[c["fact"]], "made": c.get("released")}, sid, True
                 )
+                if not {signature_claim(x)[0] for x in on[c["fact"]]} & lost:
+                    e[LIMITED] = iso(today)
                 new.append(dict(e, doubt=iso(today)))
     put_cards_unsigned(st, entries + new)
     if new and CARDS_TO_SIGN_KEY in st:  # each has its place in one of the lists
@@ -2638,11 +2697,26 @@ def cards_lost(st, sid, doc, lost, today):
     return out
 
 
-def cards_lost_say(n):
-    """What `close` prints as `cards_lost`: how many of the round's cards it held back, and the one line."""
-    line = "%d card%s from this round %s held back: what %s is in doubt after what we settled."
-    line = line % ((n, "", "is", "it says") if n == 1 else (n, "s", "are", "they say"))
-    return {"count": n, "line": line}
+def cards_limited(st, facts):
+    """How many of the cards `facts` are held back for what their round asked, not for their claim (#942)."""
+    return len({e["fact"] for e in cards_unsigned(st) if e.get(LIMITED)} & set(facts))
+
+
+def cards_lost_say(n, much=0):
+    """What `close` prints as `cards_lost`: how many of the round's cards it held back (`n`), and one line:
+    those whose claim is in doubt, and the `much` on a sound one that the round had asked too much of."""
+    out = []
+    if n - much:
+        line = "%d card%s from this round %s held back: what %s is in doubt after what we settled."
+        few = n - much == 1
+        out.append(line % ((1, "", "is", "it says") if few else (n - much, "s", "are", "they say")))
+    if much:
+        line = (
+            "%d card%s from this round %s held back until written anew: the fact stands, but the round asked for "
+            "more than it supports."
+        )
+        out.append(line % ((1, "", "is") if much == 1 else (much, "s", "are")))
+    return {"count": n, "line": " ".join(out)}
 
 
 def marked_unsigned(st):
@@ -3816,6 +3890,17 @@ def suggestion_entries(led, out):
     return out
 
 
+LIMITED_HOW = (
+    "its claims hold, but a dispute showed that the round asked for more than they support: write it from them "
+    "and from what limits them (`limited_by` in claims_plan.json, or `claims-search --demand`), as what the claim "
+    "says and never as something always to be done"
+)
+
+
+def waiting_ids(e):
+    return [signature_claim(x)[0] for x in waiting_all(e)]
+
+
 def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX, gated=True):
     """The plan's `cards_rewrite`: the suspended cards the author rewrites in this round (at most
     CARDS_REWRITE_MAX; [] for none), each an update of its fact key. First those set aside for a
@@ -3840,6 +3925,7 @@ def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX, gated=True):
         dict(
             {"fact": e["fact"], "reason": CLAIM_DOUBT},
             **{k: e[k] for k in ("tags", "topic", "subtopic") if e.get(k)},
+            **({"how": LIMITED_HOW, "claims": waiting_ids(e)} if e.get(LIMITED) else {}),
         )
         for e in cards_unsigned(st)
         if e.get("doubt") and e["fact"] not in have

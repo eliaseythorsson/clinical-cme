@@ -54,6 +54,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the entry check
 #     the bank's files
 #     readings
+#     links
 #     a submission
 #     standing
 #     what a round may do
@@ -76,6 +77,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     two readings of a figure (#840)
 #   bank_place.py
 #     the learner's own claims bank: its place (ADR 0044)
+#   claims_links.py
+#     linked claims
 #   signatures.py
 #     an entry on a claim (#775, #841)
 #   bank_start.py
@@ -108,6 +111,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     round text: present, part A, extras, page upgrade
 #   keys.py
 #     structured keys
+#   rubric.py
+#     what an element asks for, and whether it counts
 #   tables.py
 #     the command and file tables
 #   store.py
@@ -170,6 +175,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   claims_limits.py
 #     the words of a demand
 #     the claims that limit a demand
+#     other text that names what a demand asks for
 #   claims_search.py
 #     a search's words
 #     the claims found
@@ -187,6 +193,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the plan of a round (issue #85: in three parts)
 #   prepared.py
 #     prepared round (drafted ahead) -> prepare, finish-prepare, present
+#   claims_disputes.py
+#     what a dispute teaches the bank (issue #942)
 #   start.py
 #     open and start: neutral status and first message -> start
 #   stats.py
@@ -197,9 +205,12 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     init, blueprint export, validate -> init, blueprint-export, validate
 #   backfill.py
 #     cards from past rounds (#110) -> backfill, finish-backfill
+#   asides.py
+#     what was set aside, in the round's other texts
 #   forms.py
 #     the grading and reflection forms
 #     the learner's record (issue #715)
+#     the claims that limit an element (issue #938)
 #   draft.py
 #     the draft: prepared text by the marks -> draft
 #   testing.py

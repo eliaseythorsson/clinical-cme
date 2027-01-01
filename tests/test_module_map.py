@@ -67,6 +67,8 @@ def modules():
 def test_the_map_names_every_module_once():
     names = [m for m, _ in the_map()]
     assert sorted(names) == modules() and len(set(names)) == len(names)
+    # and the engine's one namespace (main.MODULES), from which the turn and these tests read
+    assert sorted(m.__name__.rsplit(".", 1)[-1] + ".py" for m in cme._modules) == modules()
 
 
 def test_the_module_map_names_every_section_and_handler_in_order():
@@ -159,6 +161,24 @@ def test_cme_py_finds_its_package_when_python_runs_isolated(tmp_path, flag):
         [sys.executable, flag, CME, "--help"], cwd=str(tmp_path), capture_output=True, text=True
     )
     assert r.returncode == 0 and "usage: cme.py" in r.stdout, r.stderr
+
+
+def test_a_module_defines_no_name_a_second_time():
+    """A second `_OPENS = …` further down replaces the first for the functions above it too, and nothing says
+    so: it once changed how a dose is held against its claim (#925). A name built up in steps reads itself."""
+    for module in modules():
+        seen = set()
+        for node in ast.parse(read(os.path.join(ENGINE, module))).body:
+            names = [n for n in ast.walk(node) if isinstance(n, ast.Name)]
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                defined, used = {node.name}, set()
+            elif isinstance(node, ast.ImportFrom):
+                defined, used = {a.asname or a.name for a in node.names}, set()
+            else:
+                defined = {n.id for n in names if isinstance(n.ctx, ast.Store)}
+                used = {n.id for n in names if isinstance(n.ctx, ast.Load)}
+            assert not (defined & seen) - used, (module, node.lineno, sorted(defined & seen))
+            seen |= defined
 
 
 # the names two modules defined when this guard was written (2026-12-21, #749): none since

@@ -9,6 +9,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 - **The search over your claims bank makes better use of subject labels** (#802): a claim labelled with both things you
   look for no longer comes after one that only has the words side by side. A bank without labels is searched as before.
+- **A dispute you win teaches your claims bank the right thing** (#942). When you show that a round asked for more than
+  the evidence supports in that patient, the claim behind it is no longer put in doubt: it was accurate. Your bank
+  keeps a link to the claim that limits it instead, and every later round that meets the one is given the other
+  first. Correct the dispute afterwards, and the link is taken back. A claim that was itself wrong is put in doubt as before. This round's cards on the claim are held back
+  until they are written anew.
+- **Your progress review counts disputes by what was at fault**: the claim, the demand made on it, or neither.
+- Ask "what have my disputes taught the bank?" to see the links, and take one back if it is wrong. If your bank is a
+  repository with checks of its own, links wait until those checks know them; nothing is lost.
 - **A reading of a claim counts only for the words it was made on** (#906). When a claim in your bank is corrected,
   the readings of the old wording stay on file and no longer count as agreeing with the new one. No claim changes
   its standing by this. Two devices on different versions: one that is not updated yet still reads your bank. What
@@ -44,11 +52,22 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **Your claims bank can be asked what speaks against an action** (#937): the search behind a round now also finds the
   facts that limit a test, a treatment or a step that a round asks for, being optional, without evidence, not needed or
   not to be waited for. It is the first part of a larger change (#936), after which a round takes marks for an action
-  only when a source supports it for the patient in front of you; until then nothing in a round is different. The
+  only when a source supports it for the patient in front of you. The
   bank's index is built anew once after the update, which takes a few seconds behind the scenes.
+- **You lose marks for an action only if leaving it out would have changed something for the patient in front of you**
+  (#938). Before a missing test or treatment is marked down, the examiner now sees what your claims bank holds against
+  it, and has to say what would have gone differently. If nothing would, it does not count: no lost score, no gap and
+  nothing to work on, no card that tells you to do it, and the feedback does not advise it, now or at follow-up. A supported action that you missed
+  counts as before. It also holds for rounds that are already prepared, and adds no step while you wait. The session
+  log keeps what was set aside and why.
 - **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the
   form of those notes (how many, their tags, how long, where, whether with a clock time) and never their words (#705).
   It is for whoever maintains the skill and stays in the round's work folder; nothing in the round is different.
+
+## Page update 6.4.1
+
+- **A card set aside after a dispute says so rightly** (#942): the dose or threshold it rests on may be in doubt, or the
+  card asked for more than that supports.
 
 ## Page update 6.4.0
 

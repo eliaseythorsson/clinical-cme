@@ -10,6 +10,7 @@ import os
 import re
 import sys
 
+from .asides import Asides
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .bank_own import bank_leave, bank_send, bank_settle
 from .bank_place import BANK_OUT, own_bank
@@ -19,6 +20,7 @@ from .cards import (
     CARD_RE,
     anki_text,
     card_files,
+    cards_limited,
     cards_lost,
     cards_lost_say,
     cards_second_reading,
@@ -49,7 +51,7 @@ from .cards import (
     write_deck,
 )
 from .claims_checks import checks_key_claims
-from .claims_format import CLAIM_DISPUTED_OUTCOMES
+from .claims_disputes import claims_misused, faults_said, links_at_close
 from .claims_signing import (
     SIGNING_SETUP,
     cards_unsigned_at_close,
@@ -60,7 +62,7 @@ from .claims_signing import (
     to_sign_at_close,
     unsigned_cards,
 )
-from .claims_used import live_claims, unnamed_sources
+from .claims_used import form_search_ms, live_claims, unnamed_sources
 from .claims_wanted import count_wanted, vain_subjects
 from .clock import (
     answer_blocks,
@@ -77,13 +79,14 @@ from .clock import (
 )
 from .constants import (
     CLAIMS_SUBMISSION_FILE,
+    DISPUTE_FAULTS,
     DISPUTE_OUTCOMES,
     EVIDENCE_PAPERS,
     LISTEN_PICKS_FILE,
     PAPER_KINDS_LEADING,
     STOP_SCORE,
 )
-from .draft import DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE, case_seen
+from .draft import ASIDE_BLOCK_START, DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE, case_seen
 from .evidence import (
     PAPER_FIELDS,
     leading_journal,
@@ -133,7 +136,16 @@ from .prepared import (
     settled_by,
     settled_web,
 )
-from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
+from .record import (
+    dispute_fault,
+    dispute_won,
+    keep_gaps_of_held,
+    learner_changes_md,
+    record_round,
+    reflect_round,
+    report,
+    round_from_entry,
+)
 from .round_text import (
     assemble_part_a,
     figure_links,
@@ -142,6 +154,7 @@ from .round_text import (
     reading_pointers,
     session_doc_a,
 )
+from .rubric import demand_counts, elements_aside
 from .scheduling import subtopic_problems
 from .signatures import (
     SIGNING_SETTLED,
@@ -153,6 +166,7 @@ from .signatures import (
     signing_settled,
     signing_state,
 )
+from .spacing import spacing_policy
 from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
@@ -289,7 +303,46 @@ def prepared_words(work, adapted):
     return out or None
 
 
-def under_the_hood_note(work, rnd):
+def flagged_blocks(draft):
+    """The ids of the blocks of a draft that stand under a `check` line, and of those the ones that name
+    what was set aside (#938)."""
+    flagged, aside, above = set(), set(), []
+    for line in (draft or "").splitlines():
+        if line.startswith("<!-- block: "):
+            bid = line[len("<!-- block: ") :].split(" -->")[0]
+            flagged |= {bid} if any(x.startswith("<!-- check:") for x in above) else set()
+            aside |= {bid} if any(x.startswith(ASIDE_BLOCK_START) for x in above) else set()
+        if not line.startswith(("<!-- check", "<!-- repeat", "[live:")) and line.strip():
+            above = []
+        else:
+            above.append(line)
+    return flagged, aside
+
+
+def sent_whole(block, sent):
+    """Whether a prepared block is in the feedback as sent word for word."""
+    return " ".join(VERIFY_MARK_RE.sub("", block).split()) in " ".join((sent or "").split())
+
+
+def _flagged_sent(work, warnings):
+    """Warn of a block that names what was set aside and went out as prepared (#938)."""
+    for name, sent_name in DRAFT_SENT.items():
+        dp, sp = in_work(work, name), in_work(work, sent_name)
+        if not dp or not sp:
+            continue
+        draft, sent = read_text(dp), read_text(sp)
+        aside = flagged_blocks(draft)[1]
+        out = [
+            b for b, t in parse_blocks(draft, name)[0].items() if b in aside and sent_whole(t, sent)
+        ]
+        if out:
+            warnings.append(
+                "%s: sent as prepared though it names what was set aside (%s): if it asks for that, say so "
+                "to the learner in a line of correction" % (sent_name, ", ".join(out))
+            )
+
+
+def under_the_hood_note(work, rnd, warnings=None):
     """What `save` keeps in the session document of the round's Under the hood note (ADR 0017):
     {"item", "topic", "title", "text"}, the prepared and source-checked text, when the final
     draft offered it and the final feedback as sent carries it (not left out). None otherwise:
@@ -309,6 +362,16 @@ def under_the_hood_note(work, rnd):
         return None
     bid, text = hood[0]
     kid = bid.split(" ")[0]
+    # the page shows the text that was prepared: one that the examiner changed because of a `check` line, or
+    # where something of its item was set aside, may hold what the learner was not to be told (#938)
+    changed = not sent_whole(text, read_text(sp))
+    if changed and (bid in flagged_blocks(read_text(dp))[0] or elements_aside(answered[kid])):
+        if warnings is not None:
+            warnings.append(
+                "the Under the hood note was changed before it was sent, and is left out of the page's list: "
+                "the feedback as sent has it"
+            )
+        return None
     topic = next(
         (
             it.get("topic")
@@ -333,7 +396,8 @@ def reflection_guide(items, ask_sources, late=False):
         "blueprint lacks gets `domain` and `label` too.",
         "`grade_changes`: every dispute settled now, one entry each, also when the grade stands "
         "(`upheld`, `from` = `to`) and when the learner challenged a teaching point rather than a mark "
-        "(the item's score as `from` and `to`, the outcome saying who was right); `items` (the item's "
+        "(the item's score as `from` and `to`, the outcome saying who was right), with `fault` unless `upheld`: "
+        "was the claim wrong, or the demand made on it (disputes.md); `items` (the item's "
         "new score and coding, matched by `item`, type and topic) only when a score changed. Not for a score "
         "the learner sets: that is `learner_scores`.",
         '`learner_scores` ("record it as 4"), `learner_closed_gaps` ("close that gap") and '
@@ -372,6 +436,10 @@ def reflection_guide(items, ask_sources, late=False):
             "from": 3,
             "to": 3.5,
             "outcome": list(DISPUTE_OUTCOMES),
+            "fault": list(DISPUTE_FAULTS),
+            "claim": "the claim it rests on, if any",
+            "demand": "with the demand at fault: the action asked for",
+            "limited_by": "and what limits it: a claim's id, or the address of the page read",
         },
         "item": {"item": "case", "type": "case", "topic": "<blueprint ID>", "mastery": 3.5},
         "learner_score": {
@@ -666,6 +734,7 @@ def cmd_save(args):
     if deck is None and store_kind(info) == "page" and deck_home(st) == "page":
         deck = deck_input("{}")  # the cards go with this publish, whether or not a summary was read
     note_deck_deleted(st, (deck or {}).get("summary"))  # #758: before any card is released
+    held_topics = set()  # of the cards that tell to do what was set aside (#938)
     cards = release_cards(
         work,
         rnd,
@@ -676,7 +745,10 @@ def cmd_save(args):
         st,
         len(figures or []),
         waiting,
+        _asides_of(rnd, st).told_by,
+        held_topics,
     )
+    keep_gaps_of_held(rnd, held_topics, spacing_policy(st), warnings)
     plan = load_json(plan_path) if plan_path else None
     cards = cards_second_reading(work, st, sid, today, cards, plan, warnings)  # #773
     # the round's waiting cards into the ledger, and earlier ones signed since released with it
@@ -706,7 +778,8 @@ def cmd_save(args):
     _sent_text_warnings(feedback_questions, feedback, stage2, warnings)
     sent_words = sent_feedback_words(feedback_questions, feedback)
     adapted = prepared_feedback(work, warnings)
-    hood = under_the_hood_note(work, rnd)
+    _flagged_sent(work, warnings)
+    hood = under_the_hood_note(work, rnd, warnings)
     res = record_round(st, copy.deepcopy(rnd), today, again)
     # the episodes given, each with its focus, for the learner's verdicts to come (#751)
     note_cases(st, sid, listening, matched)
@@ -721,6 +794,7 @@ def cmd_save(args):
         res["minutes"], res["timing"] = measured["minutes"], measured["timing"]
     _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards)
     _note_claims_used(doc, work, rnd, warnings, st, sid)
+    _note_demands(doc, work, rnd)
     if sent_words:
         doc["feedback_words"] = sent_words  # the log only, like prepared_feedback (issue #749)
     _measured_parts(doc, work, adapted, warnings)
@@ -1062,6 +1136,15 @@ def _note_claims_used(doc, work, rnd, warnings, st, sid):
         )
 
 
+def _note_demands(doc, work, rnd):
+    """What was asked of the learner and what the examiner set aside, with why, in the session document
+    alone (#938); and how long the bank was searched for what limits it."""
+    with contextlib.suppress(Exception):  # a damaged file stops no save (#612)
+        demands, ms = demand_counts(rnd.get("items")), form_search_ms(work)
+        if demands:
+            doc["demands"] = dict(demands, **({} if ms is None else {"search_ms": ms}))
+
+
 def _note_live_claims(doc, work, info, st, sid):
     """The searches for a dispute, after the save, join the session document at the close."""
     if (info.get("saved") or {}).get("session") != sid:
@@ -1197,6 +1280,7 @@ def cmd_close(args):
             "true when they skipped it, and run close again. Nothing was recorded."
             % REFLECTION_FILE
         )
+    faults_said(refl)  # what each dispute taught, before anything is recorded (#942)
     filed = next((s.get("usage") for s in st["sessions"] if s.get("id") == sid), None)
     res = reflect_round(st, refl, today, sid, measured, base, _item_keys(work, sid))
     sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
@@ -1233,14 +1317,16 @@ def cmd_close(args):
     # use at once (#842)
     # a round saved in another conversation: of its files only the session document is here (#905)
     late = (info.get("saved") or {}).get("session") != sid
-    gone = claims_lost(refl, dict(names_held(doc), **({} if late else _names_here(work))))
-    left = _close_submit(work, st, info, sid, gone, times, today, res, late)
-    if late and own_bank(st):
-        _disputes_unnamed(refl, gone, doc, res)
+    names = dict(names_held(doc), **({} if late else _names_here(work)))
+    gone = claims_lost(refl, names)
+    left = _close_submit(work, st, info, sid, gone, times, today, res, late, (sess, refl, names))
+    if own_bank(st):
+        _disputes_unnamed(refl, gone, doc, res, late)
     signing_settled(st, [cid for cid, _, _ in gone])  # one on the round's own claim, too
-    aside = cards_lost(st, sid, doc, {cid for cid, point, _ in gone if point}, today)
+    lost = {cid for cid, point, _ in gone if point}
+    aside = cards_lost(st, sid, doc, lost, today, claims_misused(refl, names) - lost)
     if aside:  # not handed over with this very close (#905)
-        res["cards_lost"] = cards_lost_say(len(aside))
+        res["cards_lost"] = cards_lost_say(len(aside), cards_limited(st, aside))
     lost = not_held_at_close(st, sid)  # cards on a claim of the shared bank (#839): said once
     if lost:
         res["cards_not_held"] = lost
@@ -1267,7 +1353,9 @@ def cmd_close(args):
             signing_reminded(st, today)
     if store_kind(info) == "page":  # #758: before any card is released
         note_deck_deleted(st, (deck or {}).get("summary"))
-    asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
+    asked = requested_at_close(
+        work, doc, sid, today, res.setdefault("warnings", []), st, _told_at_close(work, sid, st)
+    )
     if not res["warnings"]:
         res.pop("warnings")
     given = [c for c in doc.get("cards") or [] if c.get("fact") not in aside]
@@ -1373,6 +1461,22 @@ def _item_keys(work, sid):
     return [key_id(it.get("key")) for it in rnd.get("items") or []]
 
 
+def _asides_of(rnd, st):
+    return Asides([it for it in rnd.get("items") or [] if isinstance(it, dict)], st)
+
+
+def _told_at_close(work, sid, st):
+    """What tells a card on an action set aside (`told` of release_cards), from this job's round record;
+    None without it."""
+    path = in_work(work, RECORD_FILE)
+    try:
+        rnd = load_json(path) if path else None
+    except CmeError:
+        rnd = None
+    here = isinstance(rnd, dict) and rnd.get("log_id") == sid
+    return _asides_of(rnd, st).told_by if here else None
+
+
 def _names_here(work):
     """claim_names of the round in this work folder; none from a damaged file, which stops no close."""
     try:
@@ -1381,15 +1485,18 @@ def _names_here(work):
         return {}
 
 
-def _disputes_unnamed(refl, gone, doc, res):
-    """A late reflection's disputes that reach no bank are said (#905): in that conversation nobody has the
-    round's evidence file, so one that names no claim may only not have known it."""
+def _disputes_unnamed(refl, gone, doc, res, late):
+    """The disputes with a claim at fault that reach no bank are said (#905): in a later conversation nobody
+    has the round's evidence file, so one that names no claim may only not have known it; and in the round's own
+    a claim said to be at fault has a name (#942)."""
     held = doc.get("claims_held")
     won = [
         g
         for g in (refl or {}).get("grade_changes") or []
-        if isinstance(g, dict) and g.get("outcome") in CLAIM_DISPUTED_OUTCOMES
+        if dispute_won(g) and dispute_fault(g) in (None, "claim")
     ]
+    if not late:
+        gone = []  # one named and not known is counted in `for_bank`
     n = sum(1 for g in won if not g.get("claim")) + sum(1 for _, point, _ in gone if point is None)
     if not n:
         return
@@ -1410,9 +1517,10 @@ def _disputes_unnamed(refl, gone, doc, res):
     res.setdefault("warnings", []).append(say)
 
 
-def _close_submit(work, st, info, sid, gone, times, today, res, late):
+def _close_submit(work, st, info, sid, gone, times, today, res, late, dispute):
     """What the close adds to the learner's claims bank (issues #713, #719, ADR 0044): the live
-    findings and the disputed claims (`gone`: claims_lost), made before the ledger is written (it may
+    findings and the disputed claims (`gone`: claims_lost), and the links of a demand at fault (#942;
+    `dispute`: the session's entry, the reflection and the claims' names), made before the ledger is written (it may
     add the claims secret), returned as the files to publish with it. `late`: as in close_submission."""
     files = []
     bank_settle(work, st, today)  # what the save's document added to a repository by now
@@ -1428,12 +1536,26 @@ def _close_submit(work, st, info, sid, gone, times, today, res, late):
         )
     if not warnings:
         res.pop("warnings")
+    doc, left = submit or ({}, None)
     if submit:
-        doc, left = submit
         files.append(bank_leave(st, _for_bank(doc)))
         res["for_bank"] = {k: len(doc.get(k) or []) for k in ("readings", "findings", "disputed")}
         if left:
             res["for_bank"]["left_out"] = left
+    try:
+        links, counts, said = links_at_close(
+            work, st, info, *dispute, doc.get("findings") or [], first, today, late
+        )
+    except Exception as exc:  # noqa: BLE001 - as above
+        links, counts = [], {}
+        said = ["what the disputes link in the claims bank was not written: " + type(exc).__name__]
+    files += links
+    if counts:
+        res["for_bank"] = dict(
+            res.get("for_bank") or {"readings": 0, "findings": 0, "disputed": 0}, **counts
+        )
+    if said:
+        res.setdefault("warnings", []).extend(said)
     return files
 
 

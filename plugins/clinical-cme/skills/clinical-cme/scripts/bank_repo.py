@@ -15,7 +15,8 @@ reaches it. The engine writes the lines that run it; it prints counts, never a c
 - `check` writes W/claims_bank/place.json, {"repo", "private", "writable"}; `settings` takes a
   repository as the bank only with it. Exit 1 when it is not private or cannot be reached.
 - `fetch` lays the files out in W/claims_bank/ and writes reach.json there: {"repo", "state",
-  "files": those of the asked for that the bank has}, state
+  "files": those of the asked for that the bank has}, with the files of the claims that the bank's links
+  point to from the sub-topics asked for (#942); state
   ok, empty (the repository holds no claim at all), unreachable or public. A file the bank lacks is
   no error. It always exits 0: a round goes on without a bank.
 - `bundle` writes W/claims_bank/bundle.jsonl.gz, which `claims-search` searches (ADR 0045). Exit 1,
@@ -23,7 +24,8 @@ reaches it. The engine writes the lines that run it; it prints counts, never a c
 - `add` merges as cme_engine/bank_merge.py does, one commit for all documents, and notes each one
   merged in sent.json. Only the files a document needs are brought. When another session pushed
   first the push is refused, and it fetches and merges again on what is there now: nothing of
-  either is lost. A document that was merged before adds nothing. Exit 1 when some are left.
+  either is lost. A document that was merged before adds nothing. One with links waits while the
+  repository has a check of its own (`check.py`) that does not know them. Exit 1 when some are left.
 - `whole` is for an export, and the look before the page's copy is dropped: the claims, readings and
   candidates, and whole.json, {"repo", "state", "aside": how many ids the owner has set aside}.
 - `copy` is the move of a bank from the page (`bank --copy-to`): it refuses a repository that holds
@@ -53,6 +55,7 @@ if HERE not in sys.path:
 
 from cme_engine.bank_merge import (  # noqa: E402 -- the package lies beside this file
     BANK_OUT_KIND,
+    BANK_OUT_LINKS,
     BANK_REFUSED_SIGNATURES,
     BankFileRefused,
     bank_merge,
@@ -83,7 +86,14 @@ from cme_engine.bank_own import (  # noqa: E402
 )
 from cme_engine.bank_place import BANK_PAGE, BANK_PLACE_FILE, bank_place_problem  # noqa: E402
 from cme_engine.claims_bundle import claims_bundle_path, write_claims_bundle  # noqa: E402
-from cme_engine.claims_format import BANK_FOLDER, BANK_READINGS_FOLDER  # noqa: E402
+from cme_engine.claims_format import (  # noqa: E402
+    BANK_FOLDER,
+    BANK_LINKS,
+    BANK_READINGS_FOLDER,
+    bank_path,
+    bank_readings_path,
+)
+from cme_engine.claims_links import links_elsewhere, links_of  # noqa: E402
 from cme_engine.utilities import save_json  # noqa: E402
 
 TRIES = 6  # pushes, each on a fresh fetch
@@ -100,6 +110,8 @@ PLAIN = [
 ]
 ASIDE_DIR = "quarantine/claims"  # lines the bank's owner set aside: their ids never come back
 ASIDE_ID_RE = re.compile(r'"id"\s*:\s*"([^"\\]+)"')
+OWN_CHECK = "check.py"  # a bank's own check, a copy of the engine's rules, where it has one
+KNOWS_LINKS = "def claim_link_problems("  # stands in that copy from links on (claims_format.py)
 
 
 class Unreachable(Exception):
@@ -296,6 +308,20 @@ def cmd_check(args):
     return 1 if why else 0
 
 
+def files_beside(clone, wanted):
+    """The files of the claims that the bank's links point to from the sub-topics of `wanted`."""
+    try:
+        links = links_of(clone.read(BANK_LINKS)) if BANK_LINKS in wanted else []
+    except BankFileRefused:
+        links = []
+    sids = [x.rsplit("/", 1)[-1][: -len(".jsonl")] for x in wanted if x.startswith(BANK_FOLDER)]
+    return [
+        rel
+        for sid in links_elsewhere(links, sids)
+        for rel in (bank_path(sid), bank_readings_path(sid))
+    ]
+
+
 def cmd_fetch(args):
     work, state, files = args.work, BANK_UNREACHABLE, []
     with open(bank_folder(work, "wanted.json"), encoding="utf-8") as fh:
@@ -307,7 +333,10 @@ def cmd_fetch(args):
         else:
             clone = Clone(args.repo, os.path.join(folder, "bank"))
             clone.update(wanted)
-            for rel in [] if clone.empty else wanted:
+            beside = [] if clone.empty else files_beside(clone, wanted)
+            if beside:
+                clone.update(wanted + beside)
+            for rel in [] if clone.empty else wanted + beside:
                 source = os.path.join(clone.folder, *rel.split("/"))
                 if os.path.lexists(source):
                     files.append(rel)  # also one that is no plain file, and so is not brought
@@ -331,8 +360,9 @@ def cmd_bundle(args):
             state = BANK_PUBLIC
         else:
             clone = Clone(args.repo, os.path.join(folder, "bank"))
-            clone.update([BANK_FOLDER + "/", BANK_READINGS_FOLDER + "/"])
-            files = {} if clone.empty else clone.all_files((BANK_FOLDER, BANK_READINGS_FOLDER))
+            tops = [BANK_FOLDER, BANK_READINGS_FOLDER, BANK_LINKS.split("/")[0]]
+            clone.update([top + "/" for top in tops])
+            files = {} if clone.empty else clone.all_files(tops)
             state = BANK_OK if files else BANK_EMPTY
             if files:
                 day = run(["git", "log", "-1", "--format=%cs"], clone.folder)[1].strip()
@@ -384,7 +414,7 @@ def merge_all(clone, docs):
     return {rel: text for rel, text in texts.items() if text != before[rel]}, counts, refused
 
 
-BANK_TREES = ["claims/", "readings/", "candidates/"]
+BANK_TREES = ["claims/", "readings/", "candidates/", "links/"]
 COPY_LINE = "Claims bank copied from the page"
 
 
@@ -477,6 +507,16 @@ def cmd_copy(args):
     return 0 if same else 1
 
 
+def knows_links(clone):
+    """Whether the bank may hold links: its own check knows them, or it has none. A bank's tools are to know
+    what comes into it before it comes (#942)."""
+    try:
+        check = clone.read(OWN_CHECK)
+    except BankFileRefused:
+        return False
+    return check is None or KNOWS_LINKS in check
+
+
 def said(counts):
     total = {}
     for c in counts.values():
@@ -505,19 +545,22 @@ def cmd_add(args):
         elif docs:
             clone = Clone(args.repo, os.path.join(folder, "bank"))
             wanted = sorted({rel for doc in docs for rel in bank_rels(doc)}) + [ASIDE_DIR + "/"]
+            linked = any(doc.get(BANK_OUT_LINKS) for doc in docs)
+            wanted += [OWN_CHECK] if linked else []
             head = False
             for n in range(TRIES):
                 clone.update(wanted)
                 if clone.head == head:  # nobody pushed: it was refused for another reason
                     raise Unreachable()
                 head = clone.head
-                changed, counts, refused = merge_all(clone, docs)
+                may = [doc for doc in docs if not doc.get(BANK_OUT_LINKS) or knows_links(clone)]
+                changed, counts, refused = merge_all(clone, may)
                 for rel, text in changed.items():
                     clone.write(rel, text)
                 total = said(counts)
                 line = "Round: " + ", ".join(
                     "%d %s" % (total[k], k)
-                    for k in ("claims", "readings", "findings", "disputed", "signatures")
+                    for k in ("claims", "readings", "findings", "disputed", "signatures", "links")
                     if total.get(k)
                 )
                 if not changed or clone.push(sorted(changed), line):

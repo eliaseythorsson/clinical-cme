@@ -1512,7 +1512,8 @@ def item_drafted(E, work, at=None):
 def grading_form(work, part="questions", item=None, by_item=False):
     what = (
         "every MCQ's `correct` and every rubric element hit, partial or missed with the learner's words, "
-        "and the `cause` of each miss (coding_cause.md), before any prepared text is used (grading.md §2.1)"
+        "and of each miss the `cause` (coding_cause.md), what it `asks` for and what leaving it out would "
+        "have changed (`changes`, `without`), before any prepared text is used (grading.md §2.1)"
     )
     if part != "questions":
         what += "; the case's rubric by stage"
@@ -2375,7 +2376,9 @@ def disputing(E, args, ph, message):
         nxt["mark"] = {
             "form": os.path.join(folder, "reflection.json"),
             "what": "a `grade_changes` entry for it whatever the outcome, with the new score in `items` "
-            "when it changed, and `claim` when the point rests on a claim of the evidence file (disputes.md)%s"
+            "when it changed, `claim` when the point rests on a claim of the evidence file, and `fault` "
+            "(with a demand at "
+            "fault `demand` and `limited_by`) when the learner was right or both views stand (disputes.md)%s"
             % ("" if p == CLOSING else ", once the reflection form is written"),
         }
     else:
@@ -2383,7 +2386,7 @@ def disputing(E, args, ph, message):
             "form": os.path.join(folder, "round.json"),
             "what": "the corrected marks and score where the learner is right, before the save; its "
             "`grade_changes` entry, whatever the outcome (with `claim` when the point rests on a "
-            "claim of the evidence file), goes into the reflection form later (disputes.md)",
+            "claim of the evidence file, and what was at `fault`), goes into the reflection form later (disputes.md)",
         }
     send = (
         "your reply, settling it now, in a message of its own (never with a part of the round or a feedback "
@@ -2392,7 +2395,8 @@ def disputing(E, args, ph, message):
         "then `evidence-match`, then the web when the learner cites a source or newer guidance, the claim "
         "is not signed or corroborated, is not verified or its source may have a newer edition, "
         "the first two are empty or disagree, or the argument is about "
-        "something the claim does not address) and name what you re-read; where the learner is "
+        "something the claim does not address), settle what was at fault, the claim or the demand made on it, and "
+        "name what you re-read; where the learner is "
         "right, or both positions are defensible, "
         "say so plainly and correct the model answer and the score; where the grade stands, say why with the "
         "specific source; never defend a grade by repeating it (disputes.md)"

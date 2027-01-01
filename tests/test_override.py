@@ -18,7 +18,14 @@ SCORE = {
     "note": "I said this, in other words",
 }
 CLOSE_GAP = {"topic": "GEN-11", "note": "I know this now"}
-DISPUTE = {"item": "Q1", "topic": "PULM-04", "from": 4, "to": 4.5, "outcome": "both_defensible"}
+DISPUTE = {
+    "item": "Q1",
+    "topic": "PULM-04",
+    "from": 4,
+    "to": 4.5,
+    "outcome": "both_defensible",
+    "fault": "claim",
+}
 
 
 def closed(work, reflection=None, config=None):
@@ -279,6 +286,7 @@ def test_review_counts_the_learners_changes_apart_from_disputes(work):
     assert period["grade_disputes"] == {
         "n": 1,
         "outcomes": {"learner_right": 0, "both_defensible": 1, "upheld": 0},
+        "at_fault": {"claim": 1, "demand": 0, "neither": 0, "not_said": 0},
     }
     assert period["learner_overrides"] == {
         "scores": 1,
@@ -450,7 +458,14 @@ def scores(work):
     return [i["mastery"] for i in session(st)["items"] if i["topic"] == "HEME-01"]
 
 
-WON = {"item": "Q1", "topic": "HEME-01", "from": 5, "to": 4, "outcome": "learner_right"}
+WON = {
+    "item": "Q1",
+    "topic": "HEME-01",
+    "from": 5,
+    "to": 4,
+    "outcome": "learner_right",
+    "fault": "claim",
+}
 NEW = {"type": "mcq", "topic": "HEME-01", "mastery": 4}
 
 

@@ -111,6 +111,9 @@ Known gaps: a fact said in words that share nothing with the demand; a sentence 
 consequence alone; a name the subject list lacks; and `culture`/`cultures`, which `fold_text` gives two stems
 (the search for limiting claims works round it, the search by words does not).
 
+**Links** (2026-12-31, #942; ADR 0044's amendment): what a dispute has shown to limit a claim or an action comes
+before what these words find, in this search and in the one by words, within the same number of claims.
+
 ## The order in which it goes live
 
 Until this version an engine refused a whole bank file when one line held a field it did not know.

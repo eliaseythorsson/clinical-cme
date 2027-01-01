@@ -14,6 +14,7 @@ from .constants import (
     ART_LABELS,
     ART_MAX,
     CONF_PROB,
+    DISPUTE_FAULTS,
     DISPUTE_OUTCOMES,
     DRILL_RESULTS,
     IDEA_MAX,
@@ -22,7 +23,7 @@ from .constants import (
 from .guidelines import stats_guidelines
 from .hidden_retests import hidden_retest_stats
 from .page import position_lapses
-from .record import standing_positions
+from .record import dispute_fault, dispute_won, standing_positions
 from .scheduling import item_outcome
 from .themed_blocks import (
     WAITS,
@@ -51,6 +52,7 @@ def coding_analytics(log):
     gch = [g for s in log for g in (s.get("grade_changes") or [])]
     own = [g for g in gch if g.get("outcome") in LEARNER_SET_OUTCOMES]
     disputes = [g for g in gch if g.get("outcome") not in LEARNER_SET_OUTCOMES]
+    faults = Counter(dispute_fault(g) for g in disputes if dispute_won(g))  # None: not said
     shifts = [g for g in own if all(isinstance(g.get(k), (int, float)) for k in ("from", "to"))]
     scores = [s.get("score") for s in log if isinstance(s.get("score"), (int, float))]
     return {
@@ -109,6 +111,8 @@ def coding_analytics(log):
             "outcomes": {
                 o: sum(1 for g in disputes if g.get("outcome") == o) for o in DISPUTE_OUTCOMES
             },
+            # of those the learner won, or that left both views standing (#942)
+            "at_fault": dict({f: faults[f] for f in DISPUTE_FAULTS}, not_said=faults[None]),
         },
         # what the learner set themselves: not disputes, the examiner's grading did not change
         "learner_overrides": {

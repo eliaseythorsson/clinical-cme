@@ -14,6 +14,7 @@ import shutil
 import sys
 
 from . import (
+    asides,
     backfill,
     bank_merge,
     bank_move,
@@ -27,9 +28,11 @@ from . import (
     claims_bundle,
     claims_checks,
     claims_cues,
+    claims_disputes,
     claims_format,
     claims_index,
     claims_limits,
+    claims_links,
     claims_offer,
     claims_search,
     claims_signing,
@@ -62,6 +65,7 @@ from . import (
     record,
     round_commands,
     round_text,
+    rubric,
     scheduling,
     settings,
     signatures,
@@ -459,6 +463,7 @@ MODULES = (
     subjects,
     usage,
     bank_place,
+    claims_links,
     bank_start,
     signatures,
     podcasts,
@@ -472,6 +477,7 @@ MODULES = (
     work,
     round_text,
     keys,
+    rubric,
     tables,
     store,
     websites,
@@ -501,11 +507,13 @@ MODULES = (
     clock,
     plan,
     prepared,
+    claims_disputes,
     start,
     stats,
     settings,
     init,
     backfill,
+    asides,
     forms,
     draft,
     testing,
@@ -747,6 +755,8 @@ def build_parser():
     what.add_argument("--copy-to", metavar="OWNER/NAME")
     what.add_argument("--switch", metavar="OWNER/NAME")
     what.add_argument("--drop-page", action="store_true")
+    what.add_argument("--links", action="store_true")
+    what.add_argument("--unlink", metavar="LINK")
     s = command("websites", cmd_websites)
     s.add_argument("--result")
     s = command("network", cmd_network)

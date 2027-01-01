@@ -311,7 +311,9 @@ def test_a_side_without_a_reason_is_no_full_mark(rnd):  # noqa: F811
     text = read(rnd.path, draft(rnd, "questions")["file"])
     assert "both are defended" in text and "lib-1" not in text
     # or the mark is partial, with its cause, and needs no reason
-    item(f, "Q2")["rubric"][0].update(mark="partial", reason="", cause="synthesis", note="named it")
+    item(f, "Q2")["rubric"][0].update(
+        mark="partial", reason="", cause="synthesis", note="named it", asks="reasoning"
+    )
     rnd.write("round.json", f)
     draft(rnd, "questions")
 
@@ -330,7 +332,14 @@ def test_a_dispute_of_such_an_answer_is_recorded_like_any_other(rnd):  # noqa: F
     q2["rubric"][0]["reason"] = "because the scan was late"
     q2["mastery"] = 4
     f["grade_changes"] = [
-        {"item": "Q2", "topic": q2["topic"], "from": 3, "to": 4, "outcome": "both_defensible"}
+        {
+            "item": "Q2",
+            "topic": q2["topic"],
+            "from": 3,
+            "to": 4,
+            "outcome": "both_defensible",
+            "fault": "neither",
+        }
     ]
     r = finish(rnd, f)
     assert r.returncode == 0, r.stdout + r.stderr

@@ -15,6 +15,8 @@ from .constants import (
     CLIP_GAP,
     CONF_PROB,
     CONFIDENCE_LEVELS,
+    DISPUTE_FAULTS,
+    DISPUTE_OUTCOMES,
     DRILL_RESULTS,
     ERROR_CATEGORIES,
     FOCUSED_ASPECTS,
@@ -420,15 +422,33 @@ def _round_gaps(rnd, refl):
     return new_gaps_by_topic, self_gap_topics
 
 
+CARD_HELD = "card_held"
+
+
+def keep_gaps_of_held(rnd, topics, policy, warnings):
+    """A miss whose facts were to go to cards keeps its gap where one of those cards was held back (#938):
+    the gaps of `rnd` on `topics` are marked, for this save and for the close, which applies the round
+    again. One that the examiner never wrote is asked for."""
+    for tid in sorted(set(topics) & carded_fact_topics(rnd.get("items"), policy)):
+        mine = [g for g in rnd.get("gaps") or [] if isinstance(g, dict) and g.get("topic") == tid]
+        for g in mine:
+            g[CARD_HELD] = True
+        if not mine:
+            warnings.append(
+                "%s: a card of it was held back and it has no gap: if that card was to carry something the "
+                "learner missed, write the gap into round.json and run save again" % tid
+            )
+
+
 def _drop_fact_gaps(rnd, policy, new_gaps_by_topic, warnings):
     """Issue #228: with config.spacing.fact_misses_to_cards, a topic whose misses this round are
     fact misses only, the main decision right or wrong (carded_fact_topics), opens no gap: its
     facts go to cards, queued first (a wrong decision also returns sooner, #196). The examiner's
     gaps on it (source `graded`, or none) are dropped with a warning; a transfer gap and the
-    learner's own report are kept."""
+    learner's own report are kept, and one whose topic has a card that `save` held back (CARD_HELD, #938)."""
     for tid in carded_fact_topics(rnd.get("items"), policy):
         gs = new_gaps_by_topic.get(tid) or []
-        kept = [g for g in gs if (g.get("source") or "graded") != "graded"]
+        kept = [g for g in gs if (g.get("source") or "graded") != "graded" or g.get(CARD_HELD)]
         if len(kept) == len(gs):
             continue
         warnings.append(
@@ -470,7 +490,17 @@ def _gap_inputs(new_gaps_by_topic):
         tid: [
             {
                 k: (clip(g[k], CLIP_GAP) if k == "gap" else gap_note(g[k]) if k == "note" else g[k])
-                for k in ("gap", "source", "auto", "domain", "label", "subtopic", "item", "note")
+                for k in (
+                    "gap",
+                    "source",
+                    "auto",
+                    "domain",
+                    "label",
+                    "subtopic",
+                    "item",
+                    "note",
+                    CARD_HELD,
+                )
                 if g.get(k) is not None
             }
             for g in gs
@@ -1747,6 +1777,18 @@ def position_for_round(p):
 
 
 # ---------------------------------------------------------------- what the learner sets themselves
+
+
+def dispute_won(g):
+    """Whether the grade change `g` is a dispute that the learner won, or that left both views standing."""
+    return isinstance(g, dict) and g.get("outcome") in DISPUTE_OUTCOMES and g["outcome"] != "upheld"
+
+
+def dispute_fault(g):
+    """What was at fault in a dispute that was won (#942), one of DISPUTE_FAULTS; None where nobody said: a
+    round closed before it was asked for."""
+    said = g.get("fault")
+    return said if said in DISPUTE_FAULTS else None
 
 
 def item_named(items, keys, req):

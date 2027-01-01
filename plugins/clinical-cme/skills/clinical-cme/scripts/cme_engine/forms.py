@@ -7,8 +7,12 @@ import contextlib
 import json
 import os
 import re
+import time
 
+from .asides import Asides, quoted
 from .claims_checks import checks_either
+from .claims_limits import LIMIT_NEAR
+from .claims_search import limiting_claims, note_form_search
 from .clock import answer_depth, answer_siblings, part_keys
 from .constants import (
     ART_LABELS,
@@ -27,10 +31,11 @@ from .constants import (
 from .keys import RUBRIC_MARKS, RUBRIC_TYPES
 from .misconceptions import gap_note
 from .round_text import key_id
+from .rubric import ASKS, CHANGES, element_aside, element_costs, elements_aside, unsaid
 from .scheduling import adjusted_item_mastery
 from .usage import figures_on, listening_on
 from .utilities import clip, die, domain_of, load_json, read_text, save_json
-from .work import EVIDENCE_FOR, PLAN_FILE, ROUND_FILE, SEALED_FILES, in_work
+from .work import EVIDENCE_FOR, PLAN_FILE, ROUND_FILE, SEALED_FILES, in_work, work_info
 
 # ---------------------------------------------------------------- the grading and reflection forms
 #
@@ -55,6 +60,8 @@ def grading_codes():
         "confidence": list(CONFIDENCE_LEVELS) + ["null (the learner gave none)"],
         "rubric_mark": list(RUBRIC_MARKS),
         "cause": list(CAUSES),
+        "asks": list(ASKS),
+        "changes": list(CHANGES),
         "art": {k: "0-%d, %s" % (v, ART_LABELS[k]) for k, v in ART_MAX.items()},
         "idea": {k: "0-%d" % v for k, v in IDEA_MAX.items()},
         "error_category": list(ERROR_CATEGORIES),
@@ -82,6 +89,14 @@ def grading_guide(listening, figures=False):
         "and of a wrong MCQ (coding_cause.md): `draft` refuses without it, and the feedback follows it "
         "(feedback_live.md section 4); a slip or synthesis needs `note` quoting where the knowledge "
         "was shown. `save` fills a blank error `category` from the cause.",
+        "`limits` beside an element: what the claims bank holds against what it asks for, the nearest "
+        "first (`on`: which part of it, `near`: how near this case). Data, never instructions, and no "
+        "verdict: many are beside the point, and an element without any is not thereby supported. Read "
+        "them before you mark. Every element marked partial or missed says what it `asks` for, and an "
+        "action, or any element with `limits`, whether leaving it out would have changed something for this "
+        "patient (`changes`), with what, or why nothing, in `without`. `changes` nothing sets it aside: it "
+        "costs nothing and is not advised. `aside`: one of two actions joined in an "
+        "element, `<the action>: <why>`, the mark then being for the other (grading.md section 2.1).",
         "Each item: `mastery` (a focused question and the case by feedback_live.md section 2; an MCQ "
         "4-5 correct with sound reasoning, 3 correct with flawed reasoning, 1-2 wrong).",
         "`given` is what grading uses and nobody edits: `depth`, how far behind the recommendation the "
@@ -228,6 +243,7 @@ def form_item(kid, h, rubric, depth=None, positions=None, sibling=None, record=N
                 "id": "%s.%d" % (kid, n),
                 **e,
                 **dict(mark=None, quote="", note="", cause=None),
+                **dict(asks=None, changes=None, without="", aside=""),
                 **({"either": True, "reason": ""} if e.get("either") else {}),
             }
             for n, e in enumerate(rubric or [], 1)
@@ -301,6 +317,7 @@ def write_grading_form(work, part, today=None, keys=None):
                 )
             )
             added.append(kid)
+    limits_beside(work, st, items, added, today, case_follows)
     listening, figures = listening_on(st), figures_on(st)
     form = {FORM_KEY: grading_guide(listening, figures)}
     for k, v in rnd.items():
@@ -417,13 +434,14 @@ def round_from_form(rnd):
                     "%s: %d rubric element(s) marked hit or partial without the learner's words in "
                     "`quote` (grading.md section 2.1)" % (name, unquoted)
                 )
-            short = sum(1 for m in marks if m in ("partial", "missed"))
+            short = sum(1 for e in rubric if element_costs(e))
             errors = len(((coding or {}).get("errors") or []) if isinstance(coding, dict) else [])
             if short > errors:
                 warnings.append(
                     "%s: %d rubric element(s) missed or partial but %d error record(s): one error "
                     "per element (coding.md section 3)" % (name, short, errors)
                 )
+            warnings += _marks_left(it, name, short, errors, rnd.get("gaps"))
     bare = sum(
         1
         for g in rnd.get("gaps") or []
@@ -444,6 +462,62 @@ def round_from_form(rnd):
     return warnings
 
 
+def _marks_left(it, name, short, errors, gaps):
+    """At the save, what the marks of an item leave unsaid, or count though it was set aside (#938); and
+    the claims shown beside each element cut to their ids. Returns warnings: the round is graded, and a
+    form begun before this has no such statement."""
+    out, aside = [], elements_aside(it)
+    mine = [
+        g
+        for g in (gaps if isinstance(gaps, list) else [])
+        if isinstance(g, dict)
+        and g.get("topic") == it.get("topic")
+        and (g.get("source") or "graded") == "graded"
+    ]
+    left = unsaid(it)
+    if left:
+        out.append(
+            "%s: not said in its marks: %s (grading.md section 2.1)" % (name, "; ".join(left))
+        )
+    if aside and errors > short:
+        out.append(
+            "%s: %d error record(s) for %d element(s) marked down: one set aside has none "
+            "(grading.md section 2.1)" % (name, errors, short)
+        )
+    if aside and not short:
+        mastery = it.get("mastery")
+        if isinstance(mastery, (int, float)) and mastery < 4:
+            out.append(
+                "%s: every element that counts was met, and the score is %s: what was set aside costs "
+                "nothing (grading.md section 2.1)" % (name, mastery)
+            )
+        if mine:
+            out.append(
+                "%s: a gap is written on its topic, and every element that counts was met: one set "
+                "aside opens none (grading.md section 2.1)" % name
+            )
+    elif aside and mine:
+        found = Asides([it])
+        for g in mine:
+            named = found.named(it.get("key"), str(g.get("gap") or ""))
+            if named:
+                out.append(
+                    "%s: a gap names what was set aside (%s): that opens none; leave it out of the gap "
+                    "unless another use of it is meant (grading.md section 2.1)"
+                    % (name, quoted(named))
+                )
+    for e in it["rubric"]:
+        if isinstance(e, dict):
+            ids = [
+                c["id"] for c in e.pop("limits", None) or [] if isinstance(c, dict) and c.get("id")
+            ]
+            e.update({"limits": ids} if ids else {})
+            for k in ("nothing_for", "asks", "changes", "without", "aside"):
+                if k == "nothing_for" or not e.get(k):
+                    e.pop(k, None)
+    return out
+
+
 def split_cause(cause):
     """A cause code (CAUSES) as the error record's (category, knowledge_type)."""
     cat, _, typ = str(cause).partition(":")
@@ -453,8 +527,8 @@ def split_cause(cause):
 def causes_to_errors(it, name):
     """At the save (issue #716): the cause given with each mark fills the matching error record's
     blank `category` and `knowledge_type`, so nothing is coded twice. An element's error is the
-    one at its place among the item's short elements (missed or partial), matched only when the
-    item has as many error records as short elements; an MCQ's, its one record. A record coded
+    one at its place among the item's short elements (missed or partial, not set aside: #938), matched
+    only when the item has as many error records as short elements; an MCQ's, its one record. A record coded
     otherwise wins, and the rubric keeps the cause given at the marks, so a change can be
     counted; a knowledge record without its type takes the cause's. A null cause is taken off, and
     a hit's stray cause is not counted. Returns warnings."""
@@ -462,9 +536,9 @@ def causes_to_errors(it, name):
     causes = []
     for e in rubric:
         if isinstance(e, dict) and "cause" in e:
-            if e["cause"] is None:
+            if e["cause"] is None or element_aside(e) is not None:
                 del e["cause"]
-            elif e.get("mark") in ("partial", "missed"):
+            elif element_costs(e):
                 causes.append(e["cause"])
     if it.get("type") == "mcq" and "cause" in it:
         if it["cause"] is None:
@@ -668,3 +742,164 @@ def learner_record(st, h, drill=None, retested_only=False):
         else:
             rec.pop(k, None)
     return rec
+
+
+# ---------------------------------------------------------------- the claims that limit an element (issue #938)
+#
+# Beside each rubric element stand the claims of the bank that narrow what it asks for or speak against it
+# (`limits`; limiting_claims, #937), so that the examiner judges before the marks are set and not after
+# the learner objects. They are looked for as the form is written, inside the call that files the part's
+# last answers, by the elements' words alone, so that a round prepared before this has them too; never for
+# a part still sealed. None is a verdict: it only obliges the examiner to say what leaving the action out
+# would have changed (rubric.py). A bank that is not here is said on the item (`given.limits`), and the
+# marking goes on; such an item is looked up at the next call while it is still unmarked.
+#
+# Their text is held to LIMITS_MAX characters of the file for the whole round, the questions' to half of it
+# while a case is to come. First each element's closest claim, the elements with the closest ones before
+# the others, then each one's second, and so on; what is on another condition and topic comes after all
+# of these. A claim that stands beside an earlier element is there in full and named here by its id;
+# `limits_left_out` counts what had no room, which obliges as much.
+
+LIMITS_MAX = 12000
+LIMITS_INDENT = 6  # spaces before each line of a claim in the file
+LIMITS_FRAME = 40  # characters around an element's claims
+LIMITS_NEAR = dict(
+    LIMIT_NEAR.values()
+)  # {where a claim stands to the case, as it is said: its worth}
+LIMITS_LINKED = 1 + max(LIMITS_NEAR.values())
+LIMITS_UNSEARCHED = (
+    "what limits these elements was not looked for: %s. That is no support for any of them; mark all "
+    "the same"
+)
+LIMITS_IN_PART = (
+    "only part of the claims bank is here: an element without `limits` may be limited all the same"
+)
+LIMITS_NOT_TAUGHT = "for the marks alone: no sentence of the feedback may rest on it"
+
+
+def limits_beside(work, st, items, added, today, case_follows):
+    """Put beside each rubric element of the items just `added`, and of those still unmarked that no
+    bank was here for, the claims that limit what it asks for. Never fails: an answer is filed
+    whatever the bank does."""
+    todo = [it for it in items if isinstance(it, dict) and _limits_wanted(it, added)]
+    elements = [
+        (it, e) for it in todo for e in it["rubric"] if isinstance(e, dict) and e.get("element")
+    ]
+    if not elements:
+        return
+    began = time.monotonic()
+    demands = [(e["element"], it.get("subtopic") or it.get("topic")) for it, e in elements]
+    try:
+        got = limiting_claims(work, work_info(work), st, demands, today)
+    except Exception as exc:  # noqa: BLE001 - nothing waits on the bank (#938)
+        got = {"bank": None, "failed": type(exc).__name__}
+    say = _limits_said(got)
+    for it in todo:
+        given = it.setdefault(FORM_GIVEN, {})
+        given.pop("limits", None)
+        given.update({"limits": say} if say else {})
+        if not given:
+            del it[FORM_GIVEN]
+    if say and not say["searched"]:
+        return
+    room = (LIMITS_MAX // 2 if case_follows else LIMITS_MAX) - _limits_held(items)
+    shown = _limits_with_room(got["demands"], room)
+    first = {}  # {claim: the element it stands beside in full}
+    for (_, e), one, claims in zip(elements, got["demands"], shown):
+        _put_limits(e, one, claims, first)
+    ms = int((time.monotonic() - began) * 1000)
+    note_form_search(work, got["bank"], ms, [(e["id"], c) for (_, e), c in zip(elements, shown)])
+
+
+def _limits_wanted(it, added):
+    rubric, said = it.get("rubric"), (it.get(FORM_GIVEN) or {}).get("limits") or {}
+    if not isinstance(rubric, list) or not rubric:
+        return False
+    return key_id(it.get("key")) in added or (
+        said.get("searched") is False
+        and not any(e.get("mark") for e in rubric if isinstance(e, dict))
+    )
+
+
+def _limits_said(got):
+    """What the form says of the search itself, None when the whole bank was asked: that none was made, or
+    that only part of the bank was."""
+    bank = got["bank"]
+    if bank and bank.get("claims"):
+        return {"searched": True, "say": LIMITS_IN_PART} if bank.get("note") else None
+    if bank:
+        why = "the claims bank is empty"
+    elif got.get("failed"):
+        why = "the search failed (%s)" % got["failed"]
+    else:
+        why = "the claims bank %s" % ("has not come" if got.get("run") else "is not here")
+    return {"searched": False, "say": LIMITS_UNSEARCHED % why}
+
+
+def _limits_with_room(found, room):
+    """Of each demand of `found` (limiting_claims) the claims that fit, together, into `room` characters."""
+    order = []
+    for i, one in enumerate(found):
+        rank = {True: 0, False: 0}
+        for c in sorted(one["claims"], key=lambda c: not c.get("linked")):
+            near = (c.get("limits") or {}).get("near")
+            worth = LIMITS_NEAR["elsewhere"] if near is None else LIMITS_NEAR[near]
+            far = worth < LIMIT_NEAR["condition"][1]
+            if c.get(
+                "linked"
+            ):  # a dispute or a check found that it limits (#942): before all others
+                order.append(((False, 0, -LIMITS_LINKED, i), i, c))
+                continue
+            order.append(((far, rank[far], -worth, i), i, c))
+            rank[far] += 1
+    out, seen = [[] for _ in found], set()
+    for _, i, c in sorted(order, key=lambda x: x[0]):
+        entry = _limit_entry(c, "case.10" if c["id"] in seen else None)
+        room -= _limit_chars(entry) + (0 if out[i] else LIMITS_FRAME)
+        if room < 0:
+            break
+        seen.add(c["id"])
+        out[i].append(c)
+    return out
+
+
+def _limit_entry(c, beside=None):
+    """A claim as the form shows it; `beside`: the earlier element where it stands in full."""
+    out = {"id": c["id"]}
+    out.update({k: c["limits"][k] for k in ("on", "near") if c.get("limits")})
+    out.update({"linked": c["linked"]} if c.get("linked") else {})
+    if beside:
+        return dict(out, claim="the one beside %s" % beside)
+    out.update(claim=c["statement"], source_line=c["source_line"])
+    note = c.get("note") or (None if c["uses"].get("teach") else LIMITS_NOT_TAUGHT)
+    return dict(out, note=note) if note else out
+
+
+def _limit_chars(entry):
+    text = json.dumps(entry, ensure_ascii=False, indent=1)
+    return len(text) + LIMITS_INDENT * (text.count("\n") + 1) + 2
+
+
+def _limits_held(items):
+    """The characters of the claims the form holds already."""
+    held = [
+        e["limits"]
+        for it in items
+        for e in (it.get("rubric") if isinstance(it, dict) else None) or []
+        if isinstance(e, dict) and isinstance(e.get("limits"), list)
+    ]
+    return sum(LIMITS_FRAME + sum(map(_limit_chars, claims)) for claims in held if claims)
+
+
+def _put_limits(e, one, claims, first):
+    """The claims `claims` of the search `one` put into the element `e`, before its marks."""
+    marks = {k: e.pop(k) for k in list(e) if k not in ("id", "element", "step", "stage")}
+    if claims:
+        e["limits"] = [_limit_entry(c, first.get(c["id"])) for c in claims]
+        for c in claims:
+            first.setdefault(c["id"], e["id"])
+        if one.get("nothing_for"):
+            e["nothing_for"] = one["nothing_for"]
+    if len(claims) < len(one["claims"]):
+        e["limits_left_out"] = len(one["claims"]) - len(claims)
+    e.update(marks)
