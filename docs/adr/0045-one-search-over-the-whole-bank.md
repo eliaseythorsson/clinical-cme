@@ -25,8 +25,9 @@ for both words it found ten claims. The words are the problem, not the index.
   with SQLite's full-text search over folded text, as the evidence library's is; it says which
   claims hold a phrase, never in what order. The order is the engine's, in whole numbers, so the
   same bank and words give the same claims in the same order on every Python. A claim's labels
-  count 4, its statement 3, being filed under the subject (its source's title, its point's words)
-  1 more; a subject named by two others ("potassium replacement") is also found where they stand
+  count 4, its statement 3, both together 1 more, being filed under the subject (its source's title,
+  its point's words) 1 more; two subjects of a search that a claim's labels both name count as standing
+  near each other (#802, below); a subject named by two others ("potassium replacement") is also found where they stand
   apart ("supplement the potassium"); each part of a search is weighed by its rarity in the bank.
   A Python whose SQLite has no full-text search says so, and the round goes on without; so does one
   whose index is damaged, after building it once more.
@@ -189,6 +190,32 @@ in either repository). The limits are held by a test at 50,000 in each:
 
 The bank's tools took 834 MB at 150,000. Whether the search finds the right claims among real ones is
 another question: the benchmark is to be run again once they are in.
+
+## What labels are worth (2027-01-01, #802)
+
+All 72,888 claims of the owner's bank in use, the same bank with and without their labels. The benchmark:
+31 first and 31 listed without, 31 and 32 with them and the order as it was, 32 and 32 with the order as it
+is now. How many of the 256 claims given match its patterns stays at 230, 228 and 229, since a pattern reads
+words: of the claims it turned down, several that a label had brought were worth finding.
+
+So 64 searches were written before any was run, and each claim given was read without its labels and without
+knowing which way of searching gave it: 24 to choose the order on, 40 kept until it was fixed. Counts only;
+one model wrote, read and judged, so they say which way is better and not how good the search is.
+
+| worth finding among the eight | no labels | labels, the order as it was | labels, the order now |
+|---|---|---|---|
+| 24 searches to choose on (192 places) | 99 | 110 | 117 |
+| **40 searches kept apart** (320 places) | 185, first 32 | 194, first 32 | 195, first 33 |
+
+- **Labels help, by a little**: of the 40, 13 searches got more that is worth finding and 4 got less.
+- **The new order adds next to nothing to that** on searches it was not chosen on (6 better, 5 worse). It
+  stays because a claim labelled with both subjects of a search is no longer put behind one that has the two
+  words near each other, which was what took a benchmark case from first place.
+- **A bank without labels** is searched as before: the same counts on the 40.
+- *Tried and left out*: a narrower label at 4 as well (fewer good ones first: what is asked for by its broad
+  name was pushed down by its kinds); a mention without the label counted down (no gain); each abbreviation
+  read only in its capitals (no gain). A name whose stem is an everyday word (ORS, `or`) is no
+  longer looked for in the text.
 
 ## Considered
 
