@@ -358,7 +358,13 @@ USAGE_COPIES = ("as_sent", "typed", "mended")  # times.json `copies` (turn_copie
 USAGE_BANK = ("came", "missing")  # times.json `bank`: was it there to search while grading (#913)
 PREP_COST_FILE = "prep_cost.json"  # in next/: when the preparation began, its helpers' figures
 PREP_COUNTS = ("minutes", "helpers", "tokens")  # the totals (#913)
-PREP_DEMANDS = ("demands", "optional", "wrong", "sent_back")  # what the checker ruled on (#940)
+PREP_DEMANDS = (
+    "demands",
+    "actions",
+    "optional",
+    "wrong",
+    "sent_back",
+)  # what the checker ruled on (#940)
 HELPER_ROLES = ("author", "checker", "tag_checker")
 HELPER_REASONS = ("first_writing", "first_check", "revision", "recheck", "retry")
 # why a round goes back, once: the item check's kinds that send back, what is wrong with a claim or a

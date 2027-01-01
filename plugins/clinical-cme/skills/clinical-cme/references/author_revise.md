@@ -65,9 +65,8 @@ the rules a correction must meet are in the rulebook (`standards.md`).<!--end-->
     document is written (`not_clinical`), rewrite it on a clinical choice (rule 4.1).<!--end--><!--if claims !mend|weak_options--> Where too few wrong
     options tempt (`weak_options`), replace those nobody would choose (`question_design.md` §6) and what the
     key and the blocks say of them; the decision stays.<!--end--><!--if claims !mend|unreal_datum--> Where an answer
-    depends on a datum nobody would have (`unreal_datum`), rest it on one a team would have then.<!--end--><!--if claims !mend|main_decision|no_action--> Where
-    the main decision does not stand for the patient (`main_decision`), or an item has no action left that counts
-    (`no_action`), write it on a decision that a claim says to take in such a patient (rule 9), at another point if
+    depends on a datum nobody would have (`unreal_datum`), rest it on one a team would have then.<!--end--><!--if claims !mend|main_decision--> Where
+    the main decision does not stand for the patient (`main_decision`), write it on a decision that a claim says to take in such a patient (rule 9), at another point if
     need be: the same demand in other words settles nothing.<!--end--><!--if claims--> A key
     marked "expert opinion, not yet signed" needs nothing: it stays so marked. After your "done" what you changed is checked once more
     (issue #423): each item that is another than it was, or rests on a claim that is, the claims you add or

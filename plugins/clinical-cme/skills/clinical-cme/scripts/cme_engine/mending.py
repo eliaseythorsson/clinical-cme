@@ -102,7 +102,7 @@ FLAWED_ITEM = ("weak_options", "unreal_datum")
 ENGINE_FINDINGS = {
     "either": (True, "the two positions of a key do not stand"),
     "main_decision": (True, "the main decision does not stand for this patient"),
-    "no_action": (True, "no action that counts is left in it"),
+    "unruled": (False, "the checker did not say whether the main decision stands for this patient"),
     "best_answer": (False, "the best answer asks for more than stands for this patient"),
 }
 # and of the Under the hood explanation: the mending left it too short or broken, or its checker found a fault

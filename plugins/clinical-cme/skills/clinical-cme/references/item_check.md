@@ -84,12 +84,15 @@ option and best answer (`main`: what its item is on): its `support`, what goes w
 `limits`, what the claims bank holds against it, the nearest first. Many are beside the point, and an action
 with none is not thereby supported. Search for nothing. Rule on each, for **this** patient:
 
-- `stands`: a claim in `support` says that it should be done in such a patient, not only that it exists, is one of
-  several or is accurate; something would go wrong here without it; and nothing limits it here. An answer that asks
-  for nothing (a diagnosis) rests on the case, and stands by it.
-- `optional`: one of these fails. **In doubt, optional.**
+- `stands`: a claim in `support` says that it should be done in patients who include this one (a plain
+  recommendation is enough), or that it helps in this situation; not only that it exists, is one of several or is
+  accurate. Something would go wrong here without it, and nothing in `limits` is about **this** action in **this**
+  patient. An answer that asks for nothing (a diagnosis) rests on the case, and stands by it.
+- `optional`: one of these fails. **In doubt, optional**: a doubt about this patient that you can name in `note`. That
+  `limits` holds claims is none: nearly every sound recommendation has some, on other patients, doses or times.
 - `wrong`: it should not be done in this patient.
 
+On a `main` line `optional` and `wrong` send the round back to its author.
 What you know may take a demand away, never hold it up. Write a line for every `id`: an action without one counts as
 optional.
 

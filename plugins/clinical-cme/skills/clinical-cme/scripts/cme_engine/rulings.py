@@ -8,7 +8,7 @@ import re
 from .keys import parse_rubrics
 from .lint import strip_citations
 from .round_text import key_id
-from .rubric import ACTION, OPTIONAL, is_optional, main_elements
+from .rubric import ACTION, OPTIONAL, is_optional, main_elements, opens_with_decision
 
 # ---------------------------------------------------------------- what the checker rules on (issue #940)
 #
@@ -21,11 +21,16 @@ from .rubric import ACTION, OPTIONAL, is_optional, main_elements
 #                          none: it becomes an optional element, and the teaching written for it leaves the kit
 #   a main decision        is never optional. One that does not stand sends the round back once (`main_decision`),
 #                          and is shown to the examiner as a key to correct after that. Without a ruling that can be
-#                          read the check is not whole, as without a verdict on a claim: the fault is the check's
+#                          read the check is not whole, as without a verdict on a claim: the fault is the check's. He
+#                          is started again once for it (claims_checks.checks_ask_again); after that the decision
+#                          stays as its author wrote it, and the examiner is told (`unruled`)
 #
 # A main decision here is an element that main_elements names, where it asks for an action; an MCQ's keyed option; and
-# a focused question's best answer where its rubric has no such element. Where it has one, that is the same
-# decision: what the best answer asks for beside it costs no mark, and is shown to the examiner.
+# a focused question's best answer where its rubric names no main decision in any form. Where it does, be it a
+# diagnosis, the item is decided: what the best answer asks for beside it costs no mark, and is shown to the examiner.
+#
+# **An item that is on no list was not asked about** (an engine that had no list checked it, before an update), and
+# nothing is taken from it.
 #
 # **A ruling is on the words it was given on.** An action is found on the list by what it asks for and what it rests
 # on, never by its number alone, which may be another's by now. One that was made optional stays so, whatever is
@@ -43,8 +48,8 @@ def demand_item(name):
 
 
 def is_ruling(line):
-    """Whether a line of the item checker's is a ruling, and no finding."""
-    return "ruling" in line
+    """Whether a line of the item checker's is a ruling and no finding; one with a `kind` is both."""
+    return "ruling" in line and not line.get("kind")
 
 
 def demand_key(name):
@@ -52,16 +57,30 @@ def demand_key(name):
     return " ".join(str(name or "").split()).lower()
 
 
-def rulings_said(lines):
+def ruling_on(name, ids):
+    """Which of `ids`, in one spelling (demand_key), a ruling names: that one, one that it opens with (`case.2:
+    measure it`), or the only one of an item that it names alone (`Q1`, of `Q1 best answer`); else None."""
+    name = demand_key(name).strip("`*\"' ")
+    if name in ids:
+        return name
+    opens = [x for x in ids if re.match(re.escape(x) + r"(?![\w-])(?!\.\d)", name)]
+    if opens:
+        return max(opens, key=len)
+    of = [x for x in ids if re.split(r"[. ]", x)[0] == name]
+    return of[0] if len(of) == 1 else None
+
+
+def rulings_said(lines, ids):
     """{a demand's id in one spelling: (one of RULINGS, why)} of the checker's lines that can be read, the
-    last one on each."""
-    out = {}
+    last one on each of `ids` (ruling_on)."""
+    out, ids = {}, [demand_key(x) for x in ids]
     for x in lines:
         ruling, name, note = (
             v if isinstance(v, str) else "" for v in map(x.get, ("ruling", "item", "note"))
         )
-        if ruling.strip().lower() in RULINGS and name.strip():
-            out[demand_key(name)] = (ruling.strip().lower(), " ".join(note.split()))
+        on = ruling_on(name, ids)
+        if ruling.strip().lower() in RULINGS and on:
+            out[on] = (ruling.strip().lower(), " ".join(note.split()))
     return out
 
 
@@ -74,16 +93,22 @@ def demands_ruled(text, rows, lines, before=()):
     """What a sealed file asks for and marks by, in its order, each with its ruling: [{"id", "item", "n" (an
     element's number, else None), "asks", "support", "main", "ruling" (None: none that can be read), "why"}].
     `rows`: what the checker was given (CHECKS_ASKED); `lines`: his; `before`: what was made optional earlier in
-    this preparation (CHECKS_OPTIONAL)."""
-    said, out = rulings_said(lines), []
+    this preparation (CHECKS_OPTIONAL). Nothing of an item of which he was given nothing."""
+    said, out = rulings_said(lines, [r["id"] for r in rows]), []
     listed = [(demand_item(r["id"]), r) for r in rows]
+    given = {of for of, _ in listed}
+    decided = set()
 
     def ids(row):
         return [s.get("id") for s in row.get("support") or [] if isinstance(s, dict)]
 
     for kid, elements in parse_rubrics(text)[0].items():
         main = main_elements(elements)
+        if any(opens_with_decision(e.get("element")) for e in elements):
+            decided.add(kid)
         for n, e in enumerate(elements, 1):
+            if kid not in given:
+                break
             if is_optional(e) or not (e.get("kind") == ACTION or e.get("either")):
                 continue
             asks, support = element_asks(e)
@@ -96,7 +121,7 @@ def demands_ruled(text, rows, lines, before=()):
             if was:
                 ruling, why = was[-1].get("ruling"), str(was[-1].get("why") or "")
             out.append(dict(one, main=n in main, ruling=ruling, why=why))
-    decided = {d["item"] for d in out if d["main"]}
+    decided |= {d["item"] for d in out if d["main"]}
     for of, r in listed:
         if "." in r["id"]:
             continue
@@ -108,8 +133,25 @@ def demands_ruled(text, rows, lines, before=()):
 
 
 def unruled(demands):
-    """The ids of the main decisions on which there is no ruling that can be read."""
-    return [d["id"] for d in demands if d["main"] and d["ruling"] is None]
+    """The main decisions on which there is no ruling that can be read."""
+    return [d for d in demands if d["main"] and d["ruling"] is None]
+
+
+def unruled_faults(demands):
+    """The findings on those, where he was asked twice: each is its author's as it stands, and the examiner's."""
+    note = (
+        "%s: asked twice, he gives no ruling. Mark it by what its claims support for this patient"
+    )
+    return [
+        {
+            "kind": "unruled",
+            "item": d["item"],
+            "block": "%s model" % d["item"],
+            "sentence": d["asks"],
+            "note": note % d["id"],
+        }
+        for d in unruled(demands)
+    ]
 
 
 def not_standing(demands):
@@ -137,18 +179,4 @@ def main_faults(demands):
                 "note": ". ".join(x for x in ("%s: %s" % (d["id"], said), d["why"]) if x),
             }
         )
-    return out
-
-
-def without_actions(text, made):
-    """The items of a sealed file that have lost their last action that counts: {item: the ids of those
-    among `made` (what was made optional) that it had}."""
-    out = {}
-    for kid, elements in parse_rubrics(text)[0].items():
-        had = [d["id"] for d in made if d["item"] == kid]
-        left = any(
-            not is_optional(e) and (e.get("kind") == ACTION or e.get("either")) for e in elements
-        )
-        if had and not left:
-            out[kid] = had
     return out
