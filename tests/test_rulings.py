@@ -289,6 +289,7 @@ def test_an_action_that_is_not_said_to_stand_is_made_optional_at_once(tmp_path, 
         cme.is_optional(rubric[MEASURED - 1]) and rubric[MEASURED - 1]["step"] == "Measure torvin"
     )
     assert [cme.is_optional(e) for e in rubric] == [False, True, False, False, True]
+    assert "unconfirmed" not in rubric[MEASURED - 1]  # its source was not in doubt (#939)
     (line,) = made_optional(w)
     assert line.startswith("case.2: ") and said in line
     # its teaching has left the kit, and every other block is as it was
