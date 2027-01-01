@@ -116,10 +116,7 @@ from .network import take_network
 from .plan import plan_options_given, plan_round, plan_summary
 from .readings import forms_before, kept_readings, note_figure_forms
 from .record import dispute_fault, dispute_won
-<<<<<<< HEAD
 from .round_items import clear_sent_back, hold, lift_hold
-=======
->>>>>>> origin/main
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .send_back import write_sent_back
 from .signatures import signing_again, signing_settled
