@@ -177,7 +177,11 @@ def concept_row(e):
         return None
     also = e.get("also") if isinstance(e.get("also"), list) else []
     also = [x for x in also if isinstance(x, str) and x.strip()]
-    return {"session": e["session"], "date": iso(given), "concept": name, "also": also}
+    row = {"session": e["session"], "date": iso(given), "concept": name, "also": also}
+    long = e.get(
+        "minutes"
+    )  # of an explanation: for the page, should it lose it (page.page_named_again)
+    return dict(row, minutes=long) if isinstance(long, int) and not e.get("text") else row
 
 
 def concepts_read(work, info, st):

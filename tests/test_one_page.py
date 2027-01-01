@@ -648,7 +648,7 @@ def test_a_signature_an_author_wrote_into_the_plan_is_taken_out(tmp_path):
     plan[cme.CARDS_SIGNATURES_KEY] = {"f" * 16: {"on": "2020-01-01", "claims": []}}
     nxt.write("next/plan.json", plan)
     nxt.finish()
-    kept = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["payload"])["plan"]
+    kept = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["packed"])["plan"]
     assert "f" * 16 not in kept.get(cme.CARDS_SIGNATURES_KEY, {})
 
 

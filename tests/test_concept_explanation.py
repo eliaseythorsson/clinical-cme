@@ -214,7 +214,7 @@ def published(t):
                 name == "prepared.json"
             ):  # what is packed is letters by chance, three of which may be an id
                 doc = json.loads(text)
-                text = json.dumps({k: v for k, v in doc.items() if k not in ("payload", "claims")})
+                text = json.dumps({k: v for k, v in doc.items() if k not in ("packed", "claims")})
             out[os.path.relpath(os.path.join(folder, name), t.p("publish"))] = text
     return out
 

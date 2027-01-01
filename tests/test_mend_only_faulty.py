@@ -90,8 +90,8 @@ def to_check(w, part="questions"):
     path = w.p("next", "items_to_check_%s.md" % part)
     if not os.path.isfile(path):
         return []
-    found = re.findall(r"^# (\S+), in `", read(w.p("next"), os.path.basename(path)), re.M)
-    return list(dict.fromkeys(found))
+    found = re.findall(r"^# (\S+(?:, \S+)*), in `", read(w.p("next"), os.path.basename(path)), re.M)
+    return list(dict.fromkeys(kid for some in found for kid in some.split(", ")))
 
 
 def listed(w, part="questions"):
@@ -1000,3 +1000,12 @@ def test_an_item_owns_what_names_it_wherever_it_stands():
     # nobody can say whose a line on a claim is there, or where an open block ends
     assert cme.file_pieces("kit_questions.md", kit + "A line on a claim [qc1].\n") is None
     assert cme.file_pieces("kit_questions.md", kit + "<!-- block: Q2 teach -->\nopen") is None
+
+
+def test_a_part_that_cannot_be_cut_by_item_is_given_once():
+    """Each of its items then owns the whole of it; the checker reads it once, under all their names."""
+    sealed = "sealed_questions.md"
+    whole = [(sealed, cme.WHOLE, "the whole part")]
+    got = cme._items_text({"Q1": whole, "Q2": list(whole), "Q3": [(sealed, "x", "another")]})
+    assert got.count("the whole part") == 1 and "# Q1, Q2, in `%s`" % sealed in got
+    assert "# Q3, in `%s`" % sealed in got and "another" in got

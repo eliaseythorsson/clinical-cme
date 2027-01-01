@@ -7,18 +7,20 @@ files), kept so that pointers stay stable; a § without a file name is a section
 ## 8. The prepared round (`data/prepared.json`)
 
 ```json
-{"v": 2, "gen": 23, "made": "2026-11-20", "session_id": "S0023",
+{"v": 3, "gen": 23, "made": "2026-11-20", "session_id": "S0023",
  "counts": {"mcqs": 2, "focused": 1, "case": 1},
- "has": ["questions", "case", "kit_questions", "kit_case"], "payload": "<compressed, base64>"}
+ "has": ["questions", "case", "kit_questions", "kit_case"], "payload": "",
+ "packed": "<compressed, base64>"}
 ```
 
-Written by `finish-prepare` after a close; `payload` holds the next round's plan and everything
+Written by `finish-prepare` after a close; `packed` holds the next round's plan and everything
 written for it: the sealed short questions and the sealed case (keys, results bank,
 verification lists, `present` blocks), the two feedback kits, the two evidence files from
 the check and, as the learner will read it, the Under the hood explanation (rule 17; `has` does not
 name it, and no file a round opens holds it before `save`), packed so that nobody reads
 them by accident: they are in the learner's own store. `{"v": 1, "empty": true}` means
-there is none, and the file always exists. With `claims_first`, `claims` packs the round's claims
+there is none, and the file always exists. `payload` is empty since `v` 3: an engine before it would mark an
+optional action as one that counts, and takes such a round for none; this one reads both forms. With `claims_first`, `claims` packs the round's claims
 and readings as written to `data/claims/` (`store.md` §1); an emptied round keeps it, so a
 preparation of the same round id keeps them (issue #522). This section is the one place that says when a
 prepared round is kept and when it is set aside; other files point here.

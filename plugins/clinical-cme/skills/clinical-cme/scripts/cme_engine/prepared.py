@@ -198,6 +198,23 @@ def unpack(text):
     return json.loads(zlib.decompress(base64.b64decode(text)).decode("utf-8"))
 
 
+# An engine before #936 would read a round of this one wrong: an optional action (`do [optional]: …`) is to it an
+# element like any other, and costs a mark. It reads no version, but it takes a round without a `payload` for none:
+# it says that there is no prepared round, writes the next one live and leaves the file alone until its own save
+# or preparation replaces it, as it would any round that no longer fits the ledger. So the round stands under
+# PACKED, and `payload` is there and empty: by that name the older engine still knows the file for what it is, and
+# carries its `claims` on. This engine reads both forms.
+PREPARED_V, PACKED = 3, "packed"
+
+
+def prepared_payload(doc):
+    """The packed round of a prepared document, in this form or the one before; None for any other, an empty one, or
+    one of a later form, which this engine would read wrong in its turn."""
+    if not isinstance(doc, dict) or (isinstance(doc.get("v"), int) and doc["v"] > PREPARED_V):
+        return None
+    return doc.get(PACKED) or doc.get("payload") or None
+
+
 def cmd_prepare(args):
     """After the close (or in a prepare-only job): plan the NEXT round as of tomorrow from the
     current ledger of the work folder, into <work>/next/plan.json, so that the whole round
@@ -355,13 +372,14 @@ def prepared_doc(st, plan, files, has, claims=None, own=None, concept=None):
     if concept:
         inner[CONCEPT_KEY] = concept
     doc = {
-        "v": 2,
+        "v": PREPARED_V,
         "gen": content_gen(st),
         "made": (plan.get("prepared") or {}).get("made"),
         "session_id": st.get("next_id"),
         "counts": plan.get("counts") or {},
         "has": has,
-        "payload": pack(inner),
+        "payload": "",
+        PACKED: pack(inner),
     }
     if claims:
         doc["claims"] = pack(claims)
@@ -1888,8 +1906,7 @@ def prepared_fits(path, st, today):
         return False
     made = parse_date(doc.get("made")) if isinstance(doc, dict) else None
     return bool(
-        isinstance(doc, dict)
-        and doc.get("payload")
+        prepared_payload(doc)
         and doc.get("gen") == content_gen(st)
         and doc.get("session_id") == st.get("next_id")
         and doc.get("counts") == plan_counts(st)
@@ -1915,7 +1932,7 @@ def take_prepared(args, st, today, path, work, plan_path):
             doc = json.load(fh)
     except (ValueError, OSError):
         return no("unreadable")
-    if not isinstance(doc, dict) or not doc.get("payload"):
+    if not prepared_payload(doc):
         return no("no prepared round")
     if plan_options_given(args):
         return no("one-off options were given for this round")
@@ -1927,7 +1944,7 @@ def take_prepared(args, st, today, path, work, plan_path):
     if not made or (today - made).days > PREPARED_MAX_AGE_DAYS or made > today:
         return no("too old")
     try:
-        inner = unpack(doc["payload"])
+        inner = unpack(prepared_payload(doc))
         plan = inner["plan"]
         files = inner.get("files") or {"sealed_questions.md": inner["sealed"]}
     except Exception:
@@ -1957,7 +1974,7 @@ def take_prepared(args, st, today, path, work, plan_path):
     plan.update(show_coding=st["config"]["show_coding"], **speed_settings(st))
     plan["prepared"] = dict(plan.get("prepared") or {}, used=True)
     plan["prepared"].pop("claims", None)
-    key = hashlib.sha256(doc["payload"].encode("utf-8")).hexdigest()
+    key = hashlib.sha256(prepared_payload(doc).encode("utf-8")).hexdigest()
     concept_take(work, plan, inner.get(CONCEPT_KEY), key)
     own = inner.get("claims")
     if isinstance(own, dict) and own.get("v") == 1 and isinstance(own.get("parts"), dict):

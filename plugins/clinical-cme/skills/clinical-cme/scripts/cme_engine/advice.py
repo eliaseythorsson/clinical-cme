@@ -9,7 +9,16 @@ import re
 
 from .card_readings import card_statement
 from .cards import parse_cards
-from .claims_limits import CARD_DOES, LIMIT_BARE, DemandNames, acts_of, announces_plan, text_advises
+from .claims_limits import (
+    CARD_DOES,
+    CARD_WHEN,
+    LIMIT_BARE,
+    DemandNames,
+    acts_of,
+    announces_plan,
+    for_others,
+    text_advises,
+)
 from .claims_search import item_blueprints
 from .keys import parse_key_headers
 from .lint import BLOCK_CONCEPT, BLOCK_HOOD, citation_ids, strip_citations
@@ -31,6 +40,9 @@ from .work import KIT_FOR
 # option or best answer, names; or it asks for an act on one that none of them asks for (`repeat torvin`, where
 # the rubric has `measure torvin`; acts_of). So neither a threshold, a mechanism nor the dose of a drug that the
 # item gives is on the list. An optional action counts for nothing here, as it is advised to nobody.
+#
+# Advice for other patients, or for a later turn (`B is right when he has no rash`), is more, whatever it names: he
+# judges it for those, and it has nothing to do with the item's action.
 #
 # Advice that says no more than the item is not listed a second time: **it stands or falls with the action**
 # (advice_fallen). One that was made optional takes its own teaching with it (#940); the model answer, another
@@ -89,6 +101,8 @@ def asks_for_more(said, demands, finder, sid):
     """Whether a text asks for more than `demands`, what the item asks for: for a thing that none of them names, or
     for an act on one that none of those asks for. `finder`: DemandNames; `sid`: the item's sub-topic."""
     things = things_in(said, finder, sid)
+    if for_others(said):
+        return bool(things)
     on = [d for d in demands if any(finder.found([x], d) for x in things)]
     new = [x for x in things if not any(finder.found([x], d) for d in on)]
     return bool(things) and bool(new or acts_of(said) - {act for d in on for act in acts_of(d)})
@@ -116,7 +130,7 @@ def _card_gives_advice(card, names):
     says, context = card_statement(card), " ".join(str(card.get("context") or "").split())
     if text_advises(context, names):
         return "%s (%s)" % (says, context)
-    by_key = CARD_DOES & set(str(card.get("fact") or "").split("/")[1:])
+    by_key = (CARD_DOES - CARD_WHEN) & set(str(card.get("fact") or "").split("/")[1:])
     return says if by_key or text_advises(says, names) else None
 
 
@@ -199,7 +213,7 @@ def advice_fallen(advice, stand, fell, finder):
     for x in advice:
         down = [d for d in fell if d["item"] == x["item"]]
         up = [d["asks"] for d in stand if d["item"] == x["item"]]
-        if not down or not asks_for_more(x["says"], up, finder, x["sid"]):
+        if for_others(x["says"]) or not down or not asks_for_more(x["says"], up, finder, x["sid"]):
             continue
         by = [d for d in down if not asks_for_more(x["says"], up + [d["asks"]], finder, x["sid"])]
         if by or not asks_for_more(x["says"], up + [d["asks"] for d in down], finder, x["sid"]):

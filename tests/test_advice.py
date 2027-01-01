@@ -22,6 +22,7 @@ from test_cards import card
 from test_claims_checks import claim, mended, read, write
 from test_claims_plan import bank_file
 from test_limits_while_grading import (
+    PLAYED,
     PROMPT,
     above,
     another,
@@ -115,6 +116,26 @@ ADVISES = (
     "Dranol is stopped after the fever.",
     "Torvin is used to follow it.",
     "He is referred to a surgeon.",
+    "Guidelines recommend torvin.",
+    "The guideline suggests torvin first.",
+    "He needs a torvin level.",
+    "Such a patient requires torvin.",
+    "First-line treatment is dranol.",
+    "Dranol is first-line.",
+    "The standard therapy is dranol.",
+    "Torvin is the investigation of choice.",
+    "Dranol is the drug of choice.",
+    "Get a torvin level.",
+    "Ensure that he rests.",
+    "Do not forget to repeat torvin.",
+    "Never let him go home without a new torvin.",
+    "In velkaritis look for a tick bite.",
+    "Dranol is the cornerstone.",
+    "Dranol is still recommended.",
+    "The work-up of velkaritis includes torvin.",
+    "Dranol can be added at night.",
+    "Torvin should be given only to those with a rash.",  # a limit, and advice all the same
+    "Dranol is started if there is no rash.",  # the no is the condition's
 )
 STATES = (
     "Torvin above 5 means velkaritis.",  # a threshold
@@ -134,6 +155,13 @@ STATES = (
     "Torvin is not needed when it is evident.",  # it limits
     "Torvin should not be repeated.",
     "Torvin is not recommended, and never repeated.",
+    "He has no need of torvin.",
+    "There is no need for torvin.",
+    "The need for dranol falls with age.",
+    "Torvin is rarely needed.",
+    "Torvin is optional.",
+    "Torvin is not needed before discharge.",
+    "Torvin peaks on day three.",
 )
 
 
@@ -146,6 +174,14 @@ def test_in_a_model_answer_or_under_a_plan_it_is_enough_that_a_test_or_a_drug_is
     said = "Ferritin and a chest X-ray."
     assert not cme.text_advises(said, NAMES) and cme.text_advises(said, NAMES, plan=True)
     assert not cme.text_advises("The rash makes it.", NAMES, plan=True)
+    # what it states of a test that it names is no advice, and what it names it for is
+    for said in (
+        "Ferritin peaks on day three.",
+        "Ferritin is raised.",
+        "A ferritin of 9 means rust.",
+    ):
+        assert not cme.text_advises(said, NAMES, plan=True), said
+    assert cme.text_advises("Ferritin confirms it.", NAMES, plan=True)
     plans = ("**Plan:**", "## Treatment", "The work-up:", "What to do", "At discharge:")
     assert all(map(cme.announces_plan, plans))
     assert not any(
@@ -423,7 +459,11 @@ def test_it_sends_nothing_back_wherever_it_stands_and_whatever_it_rests_on(tmp_p
         teaches(w, "It is a velkaritis [cc1].", AGAIN, block=block)
         begin(w)
         checked(w, {k: "wrong" for k in advice(w)})
-        assert stashed(turn(w))["checks"]["findings"].get("advice", 0) + 1 >= 1
+        assert block + " 2" in advice(w)
+        result = stashed(turn(w))
+        # taken out of it, or in the reveal, which is no teaching block, shown to the examiner
+        assert AGAIN not in body(w, block) or result["checks"]["findings"]["advice"] >= 1
+        assert result["revise"] is False and cost(w)["sent_back"] == {}
 
 
 def test_what_rests_on_a_claim_that_goes_back_is_sent_back_for_that_alone(tmp_path, drafted):
@@ -468,10 +508,7 @@ def test_one_written_anew_since_has_no_ruling_and_falls(tmp_path, drafted):
     teaches(w, REST, "Repeat torvin twice before discharge [%s]." % LISTED)
     o = turn(w)
     stashed(o)
-    assert (
-        body(w) == "%s Repeat torvin twice before discharge [%s]." % (REST, LISTED)
-        or body(w) == REST
-    )
+    assert body(w) in (REST, "%s Repeat torvin twice before discharge [%s]." % (REST, LISTED))
     assert any("the checker does not say that it stands" in x for x in flags(w))
 
 
@@ -927,3 +964,124 @@ def test_without_a_list_what_lost_its_support_takes_no_other_advice_with_it(tmp_
         os.remove(w.p("next", "demands_to_check_%s.jsonl" % part))
     w.finish()
     assert cme.is_optional(case_rubric(w)[MEASURED - 1]) and "Torvin should" in body(w)
+
+
+def test_a_card_on_when_something_happens_is_no_advice_by_its_key_alone(tmp_path, drafted):
+    w = a_round(tmp_path, drafted)
+    when = dict(READS, fact="velkaritis/torvin/timing", cloze="Torvin peaks on day {{c1::three}}.")
+    again = dict(
+        READS, fact="velkaritis/torvin/when", cloze="Repeat torvin on day {{c1::three}} of it."
+    )
+    with_cards(w, card("case", **when), card("case", **again))
+    begin(w)
+    got = [k.split(" card ")[1] for k in advice(w) if " card " in k]
+    assert got == ["velkaritis/torvin/when"]
+
+
+# ---------------------------------------------------------------- advice for other patients
+
+
+def test_advice_for_other_patients_is_judged_for_them_and_falls_with_no_action(tmp_path, drafted):
+    """A line on a wrong option says when it would be right. That the action does not stand for this patient says
+    nothing of it."""
+    w = a_round(tmp_path, drafted, AS_DEMAND)
+    said = "It is no scald. Order torvin if the rash is missing [%s]." % LISTED
+    teaches(w, said)
+    begin(w)
+    assert TEACH + " 2" in advice(w)  # he rules on it though the rubric has the same action
+    checked(w, {"case.2": "wrong"})
+    stashed(turn(w))
+    assert body(w) == said
+    with open(os.path.join(SKILL, "references", "item_check.md"), encoding="utf-8") as fh:
+        brief = " ".join(fh.read().split())
+    assert "what it says of other patients or a later event" in brief
+    assert "**for those**, not for this patient" in brief
+
+
+def test_whom_a_sentence_is_for():
+    for said in (
+        "Right when he has no rash",
+        "Give oil if he bleeds.",
+        "It is used in patients with gout.",
+    ):
+        assert cme.for_others(said), said
+    assert not any(map(cme.for_others, (AGAIN, SAME_THING, "Give him marzin.")))
+
+
+def test_what_the_list_had_no_room_for_is_counted_on_it(tmp_path, drafted):
+    w = a_round(tmp_path, drafted)
+    names = ["marzin", "quindol", "boltex", "dorvin", "falzin", "gerbol", "hextan", "jolvex"]
+    for n, name in enumerate(names):
+        holds(w, "%s should be given in velkaritis." % name.capitalize(), "cc%d" % (4 + n))
+    against(w, *names, n=5, more=", nor in a ward" * 25)
+    teaches(w, REST, *["Give him %s [cc%d]." % (x, 4 + n) for n, x in enumerate(names)])
+    begin(w)
+    shown = len([k for k in advice(w) if k.startswith(TEACH)])
+    notes = [
+        x["note"]
+        for x in cme.checks_lines(w.p("next", "demands_to_check_case.jsonl"))
+        if "note" in x
+    ]
+    assert 0 < shown < 8 and notes == [cme.ADVICE_UNSAID % (8 - shown)]
+
+
+# ---------------------------------------------------------------- an older install on the same store (#936)
+
+
+def start(w):
+    return json.loads(w.run("--today", PLAYED, "start", "--work", w.path).stdout)["prepared"]
+
+
+def reopened(tmp_path, w, name, change=None):
+    """The round stashed by `w`, its file put through `change`, opened by the learner's next session."""
+    if os.path.exists(w.p("work.json")):
+        w.publish()
+        w.forget_job()
+    path = w.store("data", "prepared.json")
+    if change:
+        doc = change(cme.load_json(path))
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+    nxt = another(tmp_path / name, w.store())
+    nxt.open(today=PLAYED)
+    return start(nxt)
+
+
+def test_an_older_engine_takes_a_round_prepared_here_for_none_and_this_one_reads_both_forms(
+    tmp_path, drafted
+):
+    """An engine before #936 reads `do [optional]: …` as an element that costs a mark. It never reads `v`, and asks for
+    a `payload`: without one it says that there is no prepared round, and leaves the file where it is."""
+    w = a_round(tmp_path, drafted)
+    begin(w)
+    checked(w)
+    stashed(turn(w))
+    doc = w.read_json("publish", "data", "prepared.json")
+    assert doc["v"] == 3 and doc["payload"] == "" and doc["packed"]
+    assert reopened(tmp_path, w, "new")["used"] is True
+
+    def older(doc):
+        return dict({k: v for k, v in doc.items() if k != "packed"}, v=2, payload=doc["packed"])
+
+    assert reopened(tmp_path, w, "older", older)["used"] is True
+    later_ = reopened(tmp_path, w, "later", lambda d: dict(d, v=4))
+    assert later_ == {"used": False, "why": "no prepared round"}
+
+
+def test_a_save_of_an_older_engine_in_between_is_noticed(tmp_path, drafted):
+    """It records a round of its own and puts the empty document in place of the file."""
+    w = a_round(tmp_path, drafted)
+    begin(w)
+    checked(w)
+    stashed(turn(w))
+    emptied = reopened(tmp_path, w, "a", lambda d: {"v": 1, "empty": True, "claims": d["claims"]})
+    assert emptied == {"used": False, "why": "no prepared round"}
+
+
+def test_a_round_whose_ledger_moved_on_is_not_used(tmp_path, drafted):
+    w = a_round(tmp_path, drafted)
+    begin(w)
+    checked(w)
+    stashed(turn(w))
+    got = reopened(tmp_path, w, "a", lambda d: dict(d, gen=d["gen"] - 1))
+    assert got == {"used": False, "why": "the ledger changed since it was prepared"}

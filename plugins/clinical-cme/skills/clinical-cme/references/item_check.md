@@ -96,7 +96,8 @@ On a `main` line `optional` and `wrong` send the round back to its author.
 
 A line with `says` in place of `asks` is **advice**: a sentence of a prepared block (`case.4 teach 2`: the second of
 that block) or a card that tells the learner to do more than its item asks for. Rule on it in the same way, by the
-claims it cites. One that makes of one among several the one to use does not stand. A sentence that falls is
+claims it cites; what it says of other patients or a later event (`right when …`, `if he bleeds …`) **for those**, not
+for this patient. One that makes of one among several the one to use does not stand. A sentence that falls is
 taken out, or the examiner leaves it out; give `narrowed` beside the ruling where it can be saved by saying less
 (below). A card that falls is held back.
 

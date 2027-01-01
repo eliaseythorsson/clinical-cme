@@ -2794,8 +2794,7 @@ def prep_stashed(E, work, plan):
         return False
     meta = plan.get("prepared") or {}
     return bool(
-        isinstance(doc, dict)
-        and doc.get("payload")
+        E.prepared_payload(doc)
         and doc.get("gen") == meta.get("gen")
         and doc.get("session_id") == meta.get("session_id")
         and doc.get("made") == meta.get("made")

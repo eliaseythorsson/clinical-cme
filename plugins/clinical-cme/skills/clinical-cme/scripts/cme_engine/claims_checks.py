@@ -1028,9 +1028,16 @@ def _asked_aside(folder, sealed, changed):
 def _items_text(items):
     """CHECKS_ITEMS: the items to check again, each whole, from both files of its part."""
     out = ["# The items to check again", ""]
+    alike = []  # items that could not be cut apart each own the whole part: it is given once (round_items.part_items)
     for kid, pieces in items.items():
+        same = next((x for x in alike if x[1] == pieces), None)
+        if same:
+            same[0].append(kid)
+        else:
+            alike.append(([kid], pieces))
+    for kids, pieces in alike:
         for name in dict.fromkeys(name for name, _, _ in pieces):
-            out += ["# %s, in `%s`" % (kid, name), ""]
+            out += ["# %s, in `%s`" % (", ".join(kids), name), ""]
             out += [text.strip("\n") + "\n" for n, _, text in pieces if n == name]
     return "\n".join(out)
 

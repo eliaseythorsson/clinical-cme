@@ -250,9 +250,9 @@ def test_unchecked_names_the_sealed_files_without_an_evidence_file(stores, tmp_p
     w = Work(tmp_path / "work")
     shutil.copytree(w0.store(), w.store())
     doc = w.read_json("store", "data", "prepared.json")
-    inner = cme.unpack(doc["payload"])
+    inner = cme.unpack(doc["packed"])
     del inner["files"]["evidence_case.md"]
-    doc["payload"] = cme.pack(inner)
+    doc["packed"] = cme.pack(inner)
     w.write(os.path.join("store", "data", "prepared.json"), doc)
     out = w.start(day)
     assert out["prepared"]["used"] is True and out["prepared"]["unchecked"] == ["sealed_case.md"]

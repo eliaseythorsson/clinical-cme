@@ -559,7 +559,7 @@ def test_the_handing_in_asks_no_author_again_for_what_he_left_unsaid(tmp_path, d
     assert "demands" not in json.dumps(w.read_json("publish", "data", "prepared.json")["has"])
     assert (
         "demands.json"
-        not in cme.unpack(w.read_json("publish", "data", "prepared.json")["payload"])["files"]
+        not in cme.unpack(w.read_json("publish", "data", "prepared.json")["packed"])["files"]
     )
 
 

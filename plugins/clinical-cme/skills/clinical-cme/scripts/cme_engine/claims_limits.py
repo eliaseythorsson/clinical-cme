@@ -1626,12 +1626,16 @@ _TELLS_TO_DO = _set_of(
     " obtaining checking monitoring giving starting adding"
 )
 _TO_DO_RE = re.compile(
-    r"\b(?:should|must|needs?\s+to|has\s+to|ought\s+to)\b"
+    r"\b(?:should|must|(?<!the )(?<!a )(?<!no )needs?(?!\s+(?:for|of)\b)|ha(?:s|ve)\s+to)\b"
+    r"|\b(?:ought\s+to|requires?|warrants?|look\s+for)\b"
+    r"|\b(?:recommends?|advises?|advocates?)\b|\bguidelines?\s+(?:suggest|call\s+for|favou?r|endorse|prefer)s?\b"
     r"|\b(?:is|are|be)\s+(?:\w+ly\s+)?(?:recommended|indicated|needed|required|warranted|advised|repeated"
     r"|ordered|requested|checked|obtained|given|started|done|performed|included"
     r"|measured(?!\s+(?:in|by|with|as|from)\b))\b"
-    r"|\b(?:first|next|best|preferred|recommended|initial)\s+(?:\w+\s+){0,2}?(?:test|step|investigation"
-    r"|treatment|drug|choice|action|measure)\b|\btest\s+of\s+choice\b|\bpart\s+of\s+(?:the|every|any)\b",
+    r"|\b(?:first|next|best|preferred|recommended|initial|standard)[\s-]+(?:[\w-]+\s+){0,2}?(?:tests?|steps?"
+    r"|investigations?|treatments?|therapy|therapies|drugs?|agents?|options?|choice|action|measure|imaging|scan"
+    r"|examination|approach|management|modality)\b|\bfirst-line\b|\bof\s+choice\b"
+    r"|\bpart\s+of\s+(?:the|every|any)\b",
     re.I,
 )
 _TOLD_CLAUSE_RE = re.compile(r"[.;:]\s+|,\s+(?=(?:and|or|then|but)\b)")
@@ -1755,7 +1759,7 @@ class DemandNames:
 #   is in a plan     under a lead-in that announces one (`Plan:`), or in a model answer, which says what to do:
 #                    there a test, a drug or a step that is named is enough (demand_asks)
 #
-# and never by a part that limits (cues_of): `it is not needed here` asks for nothing. To stop a drug is something to
+# and never by a part that says no (_ASKS_NOT_RE). To stop a drug is something to
 # do, though the bank's claims are read by it as a limit (_STOPS_RE). A threshold, a mechanism or a dose has none of
 # these. `acts_of` tells what is asked for beyond a first time: to repeat it, to stop it. So
 # `repeat torvin` is more than `measure torvin`, and `dranol is given twice a day` no more than `start dranol`.
@@ -1765,7 +1769,8 @@ _ORDER_VERBS = (
     "|resume|prescribe|arrange|refer|admit|insert|continue|add|treat|offer|send|take|transfuse|use|try|consider|stop"
     "|hold|withhold|withdraw|discontinue|switch|change|replace|reduce|increase|raise|halve|double|titrate|taper|correct"
     "|transfer|discharge|intubate|ask|keep|choose|involve|examine|look|exclude|confirm|assess|vaccinate|restrict"
-    "|infuse|inject"
+    "|infuse|inject|get|weigh|ensure|remember|include|prefer|seek|secure|establish|initiate|administer|evaluate|identify|apply"
+    "|maintain|adjust|combine|substitute|delay|postpone|immuni[sz]e|counsel|encourage|deliver|make\\s+sure"
 )
 # these are names as often (`Rest comes first`, `Lower doses`): an order only with what follows one
 _ORDER_NAMES = (
@@ -1778,11 +1783,30 @@ _ORDERS_RE = re.compile(
     % (_ORDER_VERBS, _ORDER_NAMES),
     re.I,
 )
-_IS_DONE = r"\b(?:is|are|be)\s+(?:then\s+|also\s+|\w+ly\s+)?(?:%s)\b"
+_IS_DONE = r"\b(?:is|are|be)\s+(?:(?:then|also|still|best|first|now|often|\w+ly)\s+)?(?:%s)\b"
 _IS_DONE_RE = re.compile(  # beside _TO_DO_RE; not `is raised`, `is reduced`, which may be a finding
     _IS_DONE
     % "continued|switched|titrated|added|used|treated|monitored|followed|referred|admitted|discharged|transfused"
-    "|scanned|screened|tested|drained|removed|replaced|taken|sent|called|asked|shown|told|taught",
+    "|scanned|screened|tested|drained|removed|replaced|taken|sent|called|asked|shown|told|taught"
+    "|managed|combined|investigated|suggested|recommended|restarted|initiated|administered|offered|considered|preferred"
+    "|placed|performed|done|given|evaluated|assessed|examined|excised|corrected|restricted|chosen|reasonable|justified"
+    + r"|\b(?:calls?\s+for|cornerstone|mainstay|gold\s+standard|(?:we|guidelines?)\s+use)\b"
+    r"|\bwork-?\s?up\b[^.;,]*\bincludes?\b|\bsuggested\s+(?:\w+\s+)?treatment\b",
+    re.I,
+)
+# a part with one of these asks for nothing: `it is not needed here`. Another word of a limit does not take the advice
+# away: `torvin should be given only to those with a rash` tells to give it
+_ASKS_NOT_RE = re.compile(
+    r"\b(?:not|no|nor|never|neither|cannot|avoid(?:ed|ing)?|without|against|contra-?indicated|unnecessary|needless"
+    r"|optional|rarely|seldom|little|nothing|unlikely)\b|n't\b",
+    re.I,
+)
+# a no in its condition is none to the advice: `is given if there is no rash`
+_ON_CONDITION_RE = re.compile(r"\b(?:if|when|where|who|whose|unless|until|even)\b.*", re.I)
+# and these say no and mean yes
+_NO_MEANS_YES_RE = re.compile(
+    r"\b(?:do\s+not|don't|never|must\s+not|should\s+not)\s+(?:forget|omit|miss|skip|delay|withhold)\b"
+    r"|\b(?:never|no\s+(?:one|patient)|do\s+not|don't)\b[^.;]*\b(?:without|until|before)\b",
     re.I,
 )
 _STOPS_RE = re.compile(
@@ -1809,7 +1833,9 @@ _ACTS = {  # what is asked for beyond a first time
 _ACTS = {act: re.compile(r"\b(?:%s)\b" % rx, re.I) for act, rx in _ACTS.items()}
 
 
-# the parts of a fact key that make its card one on whether or when a thing is done
+# the parts of a fact key that make its card one on whether or when a thing is done. Those of CARD_WHEN may as well be
+# on when something happens (`torvin/timing`: it peaks on day three): of advice the card's own words decide then
+CARD_WHEN = frozenset(("timing", "when", "interval", "frequency"))
 CARD_DOES = frozenset(
     (
         *("indication", "indications", "timing", "when", "repeat", "interval", "frequency"),
@@ -1817,6 +1843,26 @@ CARD_DOES = frozenset(
         *("workup", "work-up"),
     )
 )
+
+
+# advice for others than the patient of the item, or for a later turn of his illness: `right when the rash is absent`.
+# It neither stands nor falls with what his item asks for
+_FOR_OTHERS_RE = re.compile(
+    r"\b(?:right|correct|used|given|needed|indicated|kept)\s+(?:only\s+)?(?:when|if|for|in)\b|\b(?:if|unless|should\s+he)\b"
+    r"|\b(?:in|for)\s+(?:those|patients?|people|someone|anyone)\s+(?:who|with|without|on)\b",
+    re.I,
+)
+# what such a sentence of a model answer states is a fact, though it names a test or a drug
+_STATES_RE = re.compile(
+    r"\b(?:peaks?|rises?|falls?|lasts?|means?|reflects?|causes?|inhibits?|blocks?|binds?|lowers?|raises?|reaches"
+    r"|has|have|is\s+(?:raised|low|high|normal|positive|negative|a|an)|are\s+(?:raised|low|high|normal))\b",
+    re.I,
+)
+
+
+def for_others(text):
+    """Whether what a text advises is for other patients than its item's, or for when something else happens."""
+    return bool(_FOR_OTHERS_RE.search(text))
 
 
 def acts_of(text):
@@ -1828,11 +1874,12 @@ def text_advises(text, names, plan=False):
     """Whether a text tells its reader to do something (the comment above). `plan`: it stands in a model answer, or
     what brings it in announces a plan (`announces_plan`). `names`: LimitNames (demand_names)."""
     for said in re.split(r"[.;:,]\s+", text):
-        if _STOPS_RE.search(said):
+        if _STOPS_RE.search(said) or _NO_MEANS_YES_RE.search(said):
             return True
-        if not cues_of(plain_text(said)) and (
+        if not _ASKS_NOT_RE.search(_ON_CONDITION_RE.sub("", said)) and (
             any(rx.search(said) for rx in (_ORDERS_RE, _TO_DO_RE, _IS_DONE_RE, _GOING_HOME_RE))
             or plan
+            and not _STATES_RE.search(said)
             and demand_asks(said, names)
         ):
             return True

@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The work folder: one job's scratch folder, its files and the publish set."""
 
+import contextlib
 import hashlib
 import json
 import os
@@ -24,8 +25,8 @@ from .layout import (
 )
 from .ledger import make_current, newer_engine, newer_line
 from .misconceptions import BLUEPRINT_FILE, page_blueprint
-from .page import page_doc, page_lists, page_put_review, page_put_session
-from .utilities import WORK_FILE, die, load_json, save_json
+from .page import page_doc, page_lists, page_named_again, page_put_review, page_put_session
+from .utilities import WORK_FILE, CmeError, die, load_json, save_json
 
 # ---------------------------------------------------------------- the work folder
 #
@@ -363,6 +364,9 @@ def publish_page(work, info, st, session=None, review=None, fresh=False):
         None if fresh else store_file(work, info, PAGE_PATH),
         None if fresh else store_file(work, info, OLD_INDEX_PATH),
     )
+    path = store_file(work, info, CONCEPTS_PATH)
+    with contextlib.suppress(CmeError):
+        page_named_again(lists, (load_json(path) or {}).get("given") if path else None)
     if session:
         publish_json(work, session_path(session["id"]), session)
         page_put_session(lists, session)

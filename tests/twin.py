@@ -215,12 +215,12 @@ def with_its_note(w):
     """The stashed round as an engine before #930 left it: the note in the kit of its last part."""
     path = os.path.join("publish", "data", "prepared.json")
     doc = w.read_json(path)
-    inner = cme.unpack(doc["payload"])
+    inner = cme.unpack(doc["packed"])
     inner["files"]["kit_case.md"] += (
         "## Under the hood\n<!-- block: %s -->\n%s\n<!-- /block -->\n" % (OLDER, KIT[OLDER])
     )
     inner["plan"]["under_the_hood"] = True
-    w.write(path, dict(doc, payload=cme.pack(inner)))
+    w.write(path, dict(doc, packed=cme.pack(inner)))
 
 
 def written_twin(tmp_path, measured=AS_DEMAND, rubric=None, **config):

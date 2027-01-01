@@ -129,6 +129,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   you to do more than the question asks for, the model answer and the discharge plan among them. What is not shown to be
   needed in such a patient is taken out or not advised, and such a card never reaches your deck. A card you ask for in a
   round is looked at in the same way. Cards that you already have are left as they are.
+- **A round prepared by this version is read only by this version or a later one** (#936). An older install on the same
+  store says that no round is prepared and writes one while you wait; it would have marked you down for what may be left.
+  Update each device that you play on. Rounds prepared before the update are used as before.
 - **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the
   form of those notes (how many, their tags, how long, where, whether with a clock time) and never their words (#705).
   It is for whoever maintains the skill and stays in the round's work folder; nothing in the round is different.

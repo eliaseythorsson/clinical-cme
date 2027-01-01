@@ -194,6 +194,17 @@ def page_lists(path, old_index=None):
     return {"sessions": [], "reviews": [], "library": []}
 
 
+def page_named_again(lists, given):
+    """An install of before #931 that writes the page file leaves out of its library how long an explanation is and the
+    names of its concept: put back from `given`, the rows of the store's file of concepts, where this job has it."""
+    rows = {r.get("session"): r for r in given or [] if isinstance(r, dict)}
+    for e in lists["library"]:
+        r = rows.get(e["session"])
+        if r and e["kind"] in PAGE_LIBRARY_UNLINKED and not e.get("text") and not e.get("concept"):
+            e.update({k: r[k] for k in ("minutes", "concept", "also") if r.get(k)})
+    return lists
+
+
 def page_put_session(lists, doc):
     e = page_session(doc)
     old = next((x for x in lists["sessions"] if x.get("id") == e["id"]), None)

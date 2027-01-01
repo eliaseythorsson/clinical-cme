@@ -1117,7 +1117,7 @@ def test_a_claim_found_this_way_and_cited_is_checked_like_any_other(tmp_path):
     w, said, out, drawn = twin_round(tmp_path, "give a warm bath")
     assert out["checks"]["bank_claims"]["cited"] == out["checks"]["bank_claims"]["elsewhere"] == 1
     assert out["checks"]["bank_claims"]["confirmed"] == int(drawn)
-    files = cme.unpack(w.read_json("publish", "data", "prepared.json")["payload"])["files"]
+    files = cme.unpack(w.read_json("publish", "data", "prepared.json")["packed"])["files"]
     assert NOT_FOLLOWED in files["evidence_case.md"] and NOT_NEEDED not in json.dumps(files)
     # sealed until the save
     started = json.dumps(new_session(w))

@@ -269,6 +269,10 @@ def demands_listed(folder, files, names, today=None):
 
 CHECK_ROOM = LIMITS_MAX // 2  # as limits_with_room counts them, with the form's longer lines
 ADVICE_ROOM = LIMITS_MAX // 4
+ADVICE_UNSAID = (
+    "%d more sentence(s) of this part give just the advice of a claim they cite, which the bank limits somewhere; "
+    "there was no room for them here. Hold each against its claims, as every sentence"
+)
 
 
 def demands_to_check(folder, sealed, today=None):
@@ -309,6 +313,7 @@ def demands_to_check(folder, sealed, today=None):
     say, limited = _with_limits(folder, demands, today, CHECK_ROOM)
     told = [dict(a, what=a["says"]) for a in advice]
     told = _with_limits(folder, told, today, ADVICE_ROOM)[1] if told else []
+    unsaid = sum(bool(x[1].get("claims")) for x in told if x[0]["settled"] and not x[2])
     limited += [x for x in told if x[2] or not x[0]["settled"]]  # advice.py
     first, lines = {}, [] if say is None else [{"note": say["say"]}]
 
@@ -337,6 +342,7 @@ def demands_to_check(folder, sealed, today=None):
         if was.get("stands") and was.get("what") == d["what"]:
             line["author"] = "stands: " + was["stands"]
         lines.append({k: v for k, v in line.items() if v or k == "support"})
+    lines += [{"note": ADVICE_UNSAID % unsaid}] if unsaid else []
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines))
     return sum("id" in x for x in lines)

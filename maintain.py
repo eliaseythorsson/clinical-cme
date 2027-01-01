@@ -522,8 +522,8 @@ COMPOSED_LOAD = (
         # +500 (#930), and the two below: the explanation is a part of its own; +1,250 (#943): which wrong options
         # tempt, named blind and then held against the key; +2,000 (#940): what a rubric's action looks like, and
         # how he rules on what the round asks for
-        # +500 (#941), here and below: the advice that teaching and cards give beside that
-        33000,
+        # +500 (#941), here and below: the advice that teaching and cards give beside that; +250: whom it is for
+        33250,
     ),
     (
         "Round checker with a tag list",

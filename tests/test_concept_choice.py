@@ -266,7 +266,7 @@ def test_it_starts_from_the_notes_kept_and_each_round_is_in_it_once(tmp_path):
     doc = nxt.read_json(HISTORY)
     assert doc["given"] == [
         row("S0002", "2026-03-01", "How a bell rings"),
-        row("S0009", "2026-10-20", "Cam", "eccentric"),
+        dict(row("S0009", "2026-10-20", "Cam", "eccentric"), minutes=3),
     ]
     assert nxt.read_json("publish", "data", "state.json")["concepts_gen"] == doc["gen"] == 1
     assert "scapement" not in json.dumps(doc)  # what is prepared is not given
@@ -365,3 +365,31 @@ def test_the_checker_and_the_author_are_told_where_it_is():
         assert "concepts_past.jsonl" in read(here, name)
     for name in ("preparing.md", "prepare_only.md", "publishing.md", "store.md"):
         assert "data/concepts.json" in read(here, name)
+
+
+def test_what_an_older_install_strips_from_the_page_is_put_back_from_the_stores_file(tmp_path):
+    """An engine before #931 writes the page file without an explanation's length and its concept's names. A later
+    preparation of this one has the names in the store's file."""
+    history = [dict(row("S0005", "2026-10-20", "feedback loops", "servo"), minutes=4)]
+    bare = {"text": "", "title": "How a clock keeps time"}
+    notes = [
+        note("S0005", "2026-10-20", bare["title"], text=""),
+        note("S0004", "2026-10-10", "Cam"),
+        note("S0003", "2026-10-01", "Pawl", text=""),
+    ]
+    nxt = written(planned(tmp_path, history, notes, prepare_ahead=True))
+    st = nxt.read_ledger()
+    info = cme.work_info(nxt.path)
+    cme.publish_page(nxt.path, info, st)
+    got = {e["session"]: e for e in nxt.read_json("publish", "data", "page.json")["library"]}
+    five = got["S0005"]
+    assert (five["minutes"], five["concept"], five["also"]) == (4, "feedback loops", ["servo"])
+    assert five["title"] == bare["title"]
+    # an older round's note has its text here and no names; and one that the file does not have stays as it is
+    assert "concept" not in got["S0004"] and "concept" not in got["S0003"]
+
+
+def test_the_length_of_an_explanation_goes_into_the_stores_file():
+    e = note("S0005", "2026-10-20", "T", text="", minutes=5, concept="feedback loops")
+    assert cme.concept_row(e)["minutes"] == 5
+    assert "minutes" not in cme.concept_row(note("S0005", "2026-10-20", "T"))
