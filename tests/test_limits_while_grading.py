@@ -38,6 +38,7 @@ from twin import (
     NOT_NEEDED,
     OWN,
     TEST,
+    TOPIC,
     TREATED,
     Twin,
     prepared_twin,
@@ -47,13 +48,14 @@ from twin import (
 
 PLAYED = "2026-11-30"
 WHY = "the rash had settled it"
-ASIDE = {"mark": "missed", "quote": "", "asks": "action", "without": "nothing: " + WHY}
+ASIDE = {"mark": "missed", "quote": "", "asks": "action", "changes": "nothing", "without": WHY}
 PART = "repeat torvin before discharge: following it helps nobody"
 PROMPT = "**Quick reflection** (about a minute)\n1. **Comfort** with each area, 1\u20135: _\n"
 MISSED = {
     "mark": "missed",
     "quote": "",
     "asks": "action",
+    "changes": "something",
     "without": "days more of fever",
     "cause": "knowledge:missing",
 }
@@ -255,7 +257,9 @@ def test_without_a_bank_the_form_says_so_and_marking_goes_on(w, monkeypatch, ban
     item(f, "Q1")["rubric"][0].update(mark="missed", cause="knowledge:missing")
     w.write("round.json", f)
     assert "what Q1.1 asks for" in draft(w, "questions", ok=False)["error"]
-    item(f, "Q1")["rubric"][0].update(asks="action", without="the wrong drug for a week")
+    item(f, "Q1")["rubric"][0].update(
+        asks="action", changes="something", without="the wrong drug for a week"
+    )
     w.write("round.json", f)
     assert draft(w, "questions")["points"] == 1
 
@@ -390,6 +394,26 @@ def test_what_the_questions_took_is_not_given_again_to_the_case(w, monkeypatch):
         assert 0 < size_of_limits(w) <= 1400
 
 
+def test_a_claim_found_by_a_link_stands_first_and_needs_no_words_of_its_own():
+    """What #942 hands over: `linked`, and no `limits` where the claim limits another given one."""
+    c = {"statement": "s", "source_line": "l", "uses": {"teach": True}}
+    near = {"on": "torvin", "near": "this condition, own topic"}
+    found = [
+        {"claims": [dict(c, id="a", limits=near), dict(c, id="b", linked={"action": ["torvin"]})]},
+        {"claims": [dict(c, id="d", limits=near), dict(c, id="e")]},
+    ]
+    assert [[x["id"] for x in some] for some in cme._limits_with_room(found, 5000)] == [
+        ["b", "a"],
+        ["d", "e"],
+    ]
+    shown = cme._limits_with_room(found, 300)
+    assert [x["id"] for some in shown for x in some] == ["b"]
+    entry = cme._limit_entry(shown[0][0])
+    assert entry["linked"] == {"action": ["torvin"]} and "near" not in entry
+    got = cme._may_be_used([{"claims": [dict(c, id="a", point="CARD-01a.1", words="w")]}])
+    assert (got["a"]["point"], got["a"]["words"]) == ("CARD-01a.1", "w")
+
+
 def test_a_claim_that_may_carry_no_sentence_is_marked_so(w):
     rows = [
         say("doubt", "In velkaritis, torvin is not needed at night.", "contested", OWN),
@@ -407,7 +431,7 @@ def test_a_claim_that_may_carry_no_sentence_is_marked_so(w):
 # ---------------------------------------------------------------- in marking
 
 
-SAYS = {"asks": "action", "without": "days more of fever"}
+SAYS = {"asks": "action", "changes": "something", "without": "days more of fever"}
 
 
 @pytest.mark.parametrize(
@@ -419,17 +443,30 @@ SAYS = {"asks": "action", "without": "days more of fever"}
         # an element with limiting claims, whatever it is called
         (MEASURED, {"asks": "action"}, "what leaving out case.2 would have changed"),
         (MEASURED, {"asks": "reasoning"}, "what leaving out case.2 would have changed"),
+        (MEASURED, {"asks": "action", "without": "a day"}, "what leaving out case.2 would"),
+        (
+            MEASURED,
+            {"asks": "action", "changes": "yes", "without": "a day"},
+            "what leaving out case.2",
+        ),
         # nothing, without a reason to keep in the log
-        (MEASURED, {"asks": "action", "without": "Nothing."}, "`nothing: <why>`"),
+        (MEASURED, {"asks": "action", "changes": "nothing"}, "or why nothing"),
         # as the examiner of S0057 wrote beside the mark that was kept
         (
             MEASURED,
-            {"asks": "action", "without": "the result would not have changed treatment"},
-            "`without` of case.2, which reads as if nothing would have changed",
+            dict(SAYS, without="the result would not have changed treatment"),
+            "`changes` of case.2 is something, and `without` reads as if nothing would have changed",
+        ),
+        (
+            TREATED,
+            dict(
+                ASIDE, without="Nothing would have changed, but he would have had a stroke in weeks"
+            ),
+            "`changes` of case.3 is nothing, and `without` names what would have gone differently",
         ),
         (
             NAMED,
-            {"asks": "reasoning", "without": "nothing: he knew"},
+            {"asks": "reasoning", "changes": "nothing", "without": "he knew"},
             "though it asks for reasoning",
         ),
         (DISCHARGED, dict(SAYS, aside="torvin"), "`aside` of case.4 as `<the action>: <why"),
@@ -449,15 +486,7 @@ def test_the_draft_refuses_while_a_mark_down_does_not_say_what_it_has_to(w, numb
     assert draft(w)["ok"] is True
 
 
-NOTHING = (
-    "nothing: he was treated already",
-    "Nothing would have changed: he was treated already",
-    "nothing, he was treated already",
-    "Nothing, as he was treated already",
-    "nothing \u2014 he was treated already.",
-    "nothing would have been different because he was treated already",
-)
-UNCLEAR = (
+SAME = (
     "no difference",
     "it wouldn't have altered the plan",
     "Same treatment",
@@ -466,33 +495,44 @@ UNCLEAR = (
     "-",
     "the plan is unchanged",
     "It adds nothing",
-    "nothing else would have shown it",
+    "no effect on treatment",
+    "not needed for this patient",
+    "the plan stays the same",
+    "It was not really necessary here",
+    "treatment would not have changed, but the guideline lists it",
 )
 CHANGED = (
     "treatment would not have changed, but he would have stayed a day longer",
     "the bleed would have been found a day later",
     "he should have had nothing by mouth before the scan",
-    "the dose would not have been changed in time",
     "no anticoagulation for a week",
+    "a stroke within weeks",
+)
+WHY_NOTHING = (
+    "he was treated already",
+    "Nothing would have changed: he was treated already",
+    "the rash would have settled it anyway",
+    "listed in the guideline, but it would not have changed his treatment",
+)
+WHY_NOT_NOTHING = (
+    "Nothing would have changed, but he would have had a stroke within weeks",
+    "the plan is the same; he could have bled",
 )
 
 
-def test_nothing_is_read_as_such_and_what_only_reads_like_it_is_asked_again(rnd):  # noqa: F811
-    answered(rnd, "questions")
-    kits(rnd)
-    f = marked(rnd, q2=("hit", "missed"))
-    e = item(f, "Q2")["rubric"][1]
-    for said in NOTHING + UNCLEAR + CHANGED:
-        e.update(asks="action", without=said, cause="knowledge:missing")
-        rnd.write("round.json", f)
-        out = draft_of(rnd, "questions", ok=said not in UNCLEAR)
-        if said in UNCLEAR:
-            assert "reads as if nothing would have changed" in out["error"], said
-            continue
-        assert ("points" in out, "set_aside" in out) == (said in CHANGED, said in NOTHING), said
-        listed = "<!-- check: set aside: Q2.2: %s (he was treated already) -->" % e["element"]
-        with open(rnd.p("draft_questions.md"), encoding="utf-8") as fh:
-            assert (listed in fh.read()) == (said in NOTHING), said
+def test_the_choice_decides_and_words_that_say_the_opposite_are_asked_again():
+    def asked(changes, without):
+        e = {"mark": "missed", "asks": "action", "changes": changes, "without": without}
+        return e, cme.unsaid({"key": "Q1", "rubric": [e]})
+
+    for said in SAME + CHANGED:
+        e, left = asked("something", said)
+        assert cme.element_costs(e), said  # no words take a mark away
+        assert bool(left) == (said in SAME), said
+    for said in WHY_NOTHING + WHY_NOT_NOTHING:
+        e, left = asked("nothing", said)
+        assert not cme.element_costs(e), said
+        assert bool(left) == (said in WHY_NOT_NOTHING), said
 
 
 def test_what_would_have_changed_nothing_is_out_of_the_count(w):
@@ -514,7 +554,7 @@ def test_what_would_have_changed_nothing_is_out_of_the_count(w):
 
 
 def test_what_is_set_aside_and_what_is_not():
-    e = {"mark": "missed", "asks": "reasoning", "without": "nothing: he knew"}
+    e = {"mark": "missed", "asks": "reasoning", "changes": "nothing", "without": "he knew"}
     assert cme.element_costs(e)  # nothing limits it: reasoning is no action that could be left out
     for limited in ({"limits": [{"id": "x"}]}, {"limits_left_out": 2}):
         assert not cme.element_costs(dict(e, **limited))
@@ -535,11 +575,16 @@ def test_a_cause_left_on_what_was_set_aside_codes_no_error():
 
 
 def test_the_episodes_are_chosen_by_what_counts():
-    e = {"mark": "missed", "asks": "action", "without": "nothing: settled"}
+    e = {"mark": "missed", "asks": "action", "changes": "nothing", "without": "settled"}
     hit, it = {"mark": "hit"}, {"key": "Q2", "type": "focused"}
     assert cme.provisional_mastery(dict(it, rubric=[hit, e])) == 5.0
     assert cme.provisional_mastery(dict(it, rubric=[e])) == 5.0
-    assert cme.provisional_mastery(dict(it, rubric=[hit, dict(e, without="a lost day")])) == 2.5
+    assert (
+        cme.provisional_mastery(
+            dict(it, rubric=[hit, dict(e, changes="something", without="a lost day")])
+        )
+        == 2.5
+    )
 
 
 def test_of_two_actions_in_one_element_only_the_supported_one_is_marked(w):
@@ -552,7 +597,8 @@ def test_of_two_actions_in_one_element_only_the_supported_one_is_marked(w):
     assert "<!-- check: set aside: %s -->" % listed in said
     # credited for the rest, in a line written anew without the other action
     assert (
-        "- \u2713 [live: this step as an action, in at most 20 words, that does not ask for" in said
+        "- \u2713 [live: this step as an action, in at most 20 words, without what was set aside"
+        in said
     )
     assert "- \u2713 Rest for a week; repeat torvin" not in said
     # missed both: the mark is for the rest alone
@@ -562,7 +608,9 @@ def test_of_two_actions_in_one_element_only_the_supported_one_is_marked(w):
         errors=[ERROR],
     )
     assert draft(w)["points"] == 1 and "point \u2460 of case (case.4 missed)" in text(w)
-    assert "case.4 teach (" not in text(w) and "torvin (case.4)" in above(text(w), "case.4 teach")
+    assert "case.4 teach (" not in text(
+        w
+    ) and '(case.4: "repeat torvin before discharge")' in above(text(w), "case.4 teach")
 
 
 def test_a_limiting_claim_does_not_decide_and_a_mark_kept_costs_as_any_other(w):
@@ -627,11 +675,11 @@ def test_prepared_text_that_names_what_was_set_aside_is_flagged_in_the_same_pati
     assert out["checks"] == 3
     for block in NAMING:
         line = above(said, block)
-        assert "names what was set aside, torvin (case.2)" in line, block
-        assert "now or later" in line and "drop the block" in line
+        assert '(case.2: "measure torvin to confirm the velkaritis")' in line, block
+        assert "now or later" in line and "another use of the same thing stays" in line
     assert "set aside" not in above(said, "case differential")
     assert "Velkaritis, a new topic, and torvin" in said  # where the topic came from: no advice
-    assert "this block names" not in above(said, "case reveal")
+    assert "this text names" not in above(said, "case reveal")
     draft(w, "all")
     said = text(w)
     assert "Torvin settles it here" in said and "set aside" not in above(said, "Q1 model")
@@ -653,12 +701,36 @@ def test_other_text_is_found_by_what_the_demand_names():
     assert found("listen to the heart", "The heart is large.") == []
 
 
+def test_the_reading_notes_are_looked_through_too(w):
+    kit = text(w, "kit_case.md")
+    at = kit.index("\n", kit.index("## Reading")) + 1
+    w.write("kit_case.md", kit[:at] + "The chapter on torvin, for when to repeat it.\n" + kit[at:])
+    answer(w, "questions", "case", "final")
+    for marks, there in (({MEASURED: ASIDE}, True), ({}, False)):
+        grade(w, marks)
+        draft(w)
+        before = text(w).split("<!-- notes: Reading -->")[0].rstrip().splitlines()[-1]
+        assert ("names something in what was set aside" in before) == there
+
+
+def test_an_action_the_list_has_no_name_for_is_found_by_its_words_or_said_not_to_be():
+    asides = asides_of("follow-up chest X-ray at six weeks")
+    a = asides.of["case"][0]
+    assert a["known"] is True
+    assert asides.named("case", "A chest X-ray at six weeks shows that it has cleared.") == [a]
+    assert asides.named("case", "The chest is clear.") == []
+    nothing = asides_of("do it early")
+    assert nothing.of["case"][0]["known"] is False and nothing.named("case", "Do it early.") == []
+    assert "no prepared text could be searched for it" in cme._not_advised(nothing.of["case"])[1]
+    assert "searched" not in cme._not_advised(asides.of["case"])[1]
+
+
 def test_the_pieces_of_the_questions_feedback_each_open_with_their_own_list(rnd):  # noqa: F811
     answered(rnd, "questions")
     kits(rnd)
     f = marked(rnd, q2=("hit", "missed"))
     e = item(f, "Q2")["rubric"][1]
-    e.update(asks="action", without="nothing: -- a dash --> and more", cause=None)
+    e.update(asks="action", changes="nothing", without="-- a dash --> and more", cause=None)
     rnd.write("round.json", f)
     for key, there in (("Q1", False), ("Q2", True)):
         rnd.run("draft", "--work", rnd.path, "--part", "questions", "--item", key)
@@ -741,7 +813,7 @@ def test_the_twin_loses_no_mark_and_the_test_is_neither_advised_nor_repeated(tmp
     plain = to_send(said)
     for block in cme.parse_blocks(said, "draft.md")[0].items():
         if TEST in block[1].lower():
-            assert "names what was set aside, torvin" in above(said, block[0]), block[0]
+            assert "names something in what was set aside" in above(said, block[0]), block[0]
             plain = plain.replace(block[1], "")
     assert TEST not in plain.lower() and "dranol treats it" not in plain
     assert "case.2: measure torvin" in said and "case.4: repeat torvin" in said
@@ -820,6 +892,10 @@ def test_the_save_warns_when_what_was_set_aside_still_costs_something(w):
     assert "a gap is written on its topic" in said[2]
     # beside another miss a score, an error and a gap are that one's
     grade(w, {MEASURED: ASIDE, TREATED: MISSED}, errors=[ERROR], mastery=3, gaps=[gap])
+    said = [x for x in save(w)["warnings"] if x.startswith("case:")]
+    assert len(said) == 1 and "a gap names what was set aside (case.2" in said[0]
+    gap["gap"] = "dranol ends the fever, and was left out"
+    grade(w, {MEASURED: ASIDE, TREATED: MISSED}, errors=[ERROR], mastery=3, gaps=[gap])
     assert not [x for x in save(w)["warnings"] if x.startswith("case:")]
 
 
@@ -855,6 +931,109 @@ def test_an_action_added_live_is_searched_for_in_the_call_of_the_other_searches(
     assert set(ids_given(out, 1)) == {NOT_NEEDED, NOT_FOLLOWED}
 
 
+# ---------------------------------------------------------------- what the save passes on: the page, the deck
+
+
+def asides_of(what, *counted, key="case"):
+    """Asides of one item in which `what` was set aside beside the elements `counted`."""
+    rubric = [dict(ASIDE, element=what)] + [dict(mark="hit", element=x) for x in counted]
+    return cme.Asides([{"key": key, "topic": TOPIC, "subtopic": OWN, "rubric": rubric}])
+
+
+def a_card(cloze, fact="torvin/velkaritis/threshold"):
+    return {"item": "case", "fact": fact, "cloze": cloze}
+
+
+TELLS = (
+    "Before discharge, repeat {{c1::torvin}}.",
+    "In velkaritis, the first test to order is {{c1::torvin}}.",
+    "{{c1::Torvin}} should be measured again before he goes home.",
+    "Torvin is {{c1::indicated}} in every velkaritis.",
+)
+READS = (
+    "A torvin above {{c1::SECRET}} speaks for velkaritis.",
+    "When torvin is high, give {{c1::dranol}}.",
+    "A level of torvin drawn late reads {{c1::low}}.",
+    "Torvin is {{c1::not needed}} when velkaritis is evident.",
+    "Give {{c1::dranol}} for the fever.",
+    "Give {{c1::dranol}} when torvin is high.",
+    "Do not repeat {{c1::torvin}} before discharge.",
+)
+
+
+def test_a_card_that_tells_to_do_what_was_set_aside_is_told_from_one_that_reads_it():
+    asides = asides_of("repeat torvin before discharge")
+    for cloze in TELLS:
+        assert asides.told_by(a_card(cloze)), cloze
+    for cloze in READS:
+        assert asides.told_by(a_card(cloze)) is None, cloze
+    # the fact key says what a card is on where its words do not
+    assert asides.told_by(a_card("Torvin: {{c1::at discharge}}.", "torvin/velkaritis/timing"))
+    assert asides.told_by(dict(a_card(TELLS[0]), item="Q1")) is None  # another patient's
+
+
+def test_a_card_on_the_use_that_counts_goes_out():
+    asides = asides_of(
+        "repeat the echocardiogram before discharge", "order an echocardiogram on admission"
+    )
+    fact = "echocardiography/heart/%s"
+    first = a_card("On admission, order an {{c1::echocardiogram}}.", fact % "timing")
+    again = a_card("Before discharge, repeat the {{c1::echocardiogram}}.", fact % "repeat")
+    assert asides.told_by(first) is None and asides.told_by(again)["id"] == "case.1"
+    # the element that joined both is no other use of it
+    rubric = [{"element": "a week of rest, and repeat torvin before discharge", "mark": "hit"}]
+    rubric[0]["aside"] = "repeat torvin before discharge: helps nobody"
+    joined = cme.Asides([{"key": "case", "subtopic": OWN, "rubric": rubric}])
+    assert joined.told_by(a_card("After a week of rest, repeat {{c1::torvin}}."))
+    # near neither: held, as nobody reads it before the deck
+    assert asides.told_by(a_card("Request an {{c1::echocardiogram}}.", fact % "choice"))
+
+
+def test_the_save_holds_such_a_card_and_names_it(rnd):  # noqa: F811
+    from test_cards import card, kit_q, verdicts
+
+    told, reads = "torvin/velkaritis/repeat", "torvin/velkaritis/threshold"
+    kit = kit_q(
+        card("Q2", told, topic="NEURO-04", cloze=TELLS[0]),
+        card("Q2", reads, topic="NEURO-04", cloze=READS[0]),
+    )
+    answered(rnd, "questions")
+    rnd.write("kit_questions.md", kit)
+    rnd.write("evidence_questions.md", verdicts(told, reads))
+    f = marked(rnd)
+    item(f, "Q2")["rubric"][1].update(mark="hit", quote="x", cause=None, aside=PART)
+    f["gaps"] = [{"topic": item(f, "Q2")["topic"], "gap": "something else", "source": "graded"}]
+    for it in f["items"]:
+        it["mastery"] = 4
+    rnd.write("round.json", f)
+    rnd.write("feedback.md", "Feedback.")
+    out = json.loads(rnd.run("save", "--work", rnd.path).stdout)
+    doc = session(rnd, out)
+    assert [c["fact"] for c in doc["cards"]] == [reads]
+    held = [x for x in out["warnings"] if "is held back" in x]
+    assert len(held) == 1 and told in held[0] and "repeat torvin before discharge" in held[0]
+
+
+def test_the_page_shows_no_note_the_examiner_changed(w):
+    answer(w, "questions", "case", "final")
+    grade(w, {MEASURED: ASIDE})
+    draft(w)
+    note = cme.parse_blocks(text(w), "draft.md")[0]["case hood"]
+    out = save(w, feedback="Feedback.\n\n" + note)
+    assert session(w, out)["under_the_hood"]["text"].endswith("a level drawn late reads low.")
+    assert any("sent as prepared though it names" in x for x in out["warnings"])
+    # a few words changed are enough: most of it is as prepared, and the advice is not
+    out = save(w, feedback="Feedback.\n\n" + note.replace("drawn late", "taken late"))
+    assert "under_the_hood" not in session(w, out)
+    assert any("left out of the page's list" in x for x in out["warnings"])
+    assert not any("sent as prepared though it names" in x for x in out["warnings"])
+    # with nothing set aside and no `check` line, as before
+    grade(w, {})
+    draft(w)
+    out = save(w, feedback="Feedback.\n\n" + note.replace("drawn late", "taken late"))
+    assert "under_the_hood" in session(w, out)
+
+
 # ---------------------------------------------------------------- rounds and records from before
 
 
@@ -866,7 +1045,7 @@ def test_a_round_prepared_the_older_way_is_marked_and_drafted_alike(rnd):  # noq
     assert "is not here" in q2["given"]["limits"]["say"]
     f = marked(rnd, q2=("partial", "missed"))
     e = item(f, "Q2")["rubric"][1]
-    e.update(asks="action", without="nothing: seen on the scan", cause=None)
+    e.update(asks="action", changes="nothing", without="seen on the scan", cause=None)
     rnd.write("round.json", f)
     out = draft_of(rnd, "questions")
     assert out["points"] == 1 and out["set_aside"] == 1
@@ -894,7 +1073,7 @@ def reference(name):
 
 def test_the_examiners_brief_holds_the_rules_once_each():
     every = " ".join(reference(n) for n in ("grading.md", "feedback_live.md", "feedback_guide.md"))
-    for rule in ("`nothing: <why>`", "`--demand`", "`aside`"):
+    for rule in ("`changes`", "`--demand`", "`aside`"):
         assert every.count(rule) == 1, rule
     grading, live = reference("grading.md"), reference("feedback_live.md")
     assert "`asks`" in grading and "`without`" in grading and "decides nothing" in grading

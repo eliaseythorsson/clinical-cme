@@ -200,6 +200,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     init, blueprint export, validate -> init, blueprint-export, validate
 #   backfill.py
 #     cards from past rounds (#110) -> backfill, finish-backfill
+#   asides.py
+#     what was set aside, in the round's other texts
 #   forms.py
 #     the grading and reflection forms
 #     the learner's record (issue #715)

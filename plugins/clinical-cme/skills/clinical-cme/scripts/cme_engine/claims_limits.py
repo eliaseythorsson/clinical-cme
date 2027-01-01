@@ -506,7 +506,9 @@ class DemandPart:
 
     def __init__(self, words, labels, action, verb):
         self.words, self.labels, self.action = words, labels, action
+        self.enough = len(words)  # how many of its words name it, where it has no label
         self.name = " / ".join(labels) or " ".join(w.raw for w in words)
+        self.verb = verb
         self.stops, self.tests = verb in _STOP_VERBS, verb in _TEST_VERBS
         self.under, self.condition, self.last = [], False, -1
         self.general = bool(labels) and all(x in LIMIT_GENERAL for x in labels)
@@ -1440,6 +1442,53 @@ class LimitSearch:
 # condition of its case, and the text as strictly as a claim. A name says nothing of what the text does with
 # the thing, so what is found is flagged for a reader and never taken out; rather one too many, so only
 # `test`, `treatment` and the like need what the demand says beside them. No bank is needed.
+#
+# A card is held back by it, so there a name is not enough (`asks_for`): the card has to ask for the thing,
+# by a verb that governs it or by saying that it is indicated. One on how the result is read, on a dose, or
+# that says what the limiting claim says, asks for nothing.
+
+
+# plain words that say what is done or to whom, and are no thing to find
+_NAMES_NOTHING = _set_of(
+    "him her them patient patients man woman person relatives family explain restrict limit advise inform"
+    " discuss encourage offending"
+)
+
+
+def _words_together(demand, own):
+    """A demand that names no subject as one part: its words, two thirds of which name it. `own`: the stems
+    of the plain words of its case."""
+    words = [w for w in limit_words(_ROLE_RE.sub("", demand)) if not _idle(w) and w.stem not in own]
+    if not words:
+        return []
+    part = DemandPart(words, [], True, None)
+    part.enough = max(1, -(-2 * len(words) // 3))
+    return [part]
+
+
+def _idle(w):
+    low = w.low
+    if low in SEARCH_STOP or low in _EMPTY or low in _CIRCUMSTANCE or low in _NAMES_NOTHING:
+        return True
+    return low.isdigit() or len(low) < 2 or low in ("up", "follow") or bool(_verb(low))
+
+
+# the verbs that, in front of a thing, tell the reader to do it
+_DOING = _set_of(
+    "order measure repeat request obtain perform check screen monitor give start begin prescribe arrange refer"
+    " admit insert continue add treat offer send transfuse follow use consider stop hold withhold avoid switch"
+    " change reduce increase transfer discharge intubate ordering measuring repeating requesting obtaining"
+    " checking monitoring giving starting adding"
+)
+_TO_DO_RE = re.compile(
+    r"\b(?:should|must|needs?\s+to|has\s+to|ought\s+to)\b"
+    r"|\b(?:is|are|be)\s+(?:\w+ly\s+)?(?:recommended|indicated|needed|required|warranted|advised|repeated"
+    r"|ordered|requested|checked|obtained|given|started|done|performed)\b"
+    r"|\b(?:first|next|best|preferred|recommended|initial)\s+(?:\w+\s+){0,2}?(?:test|step|investigation"
+    r"|treatment|drug|choice|action|measure)\b|\btest\s+of\s+choice\b|\bpart\s+of\s+(?:the|every|any)\b",
+    re.I,
+)
+_CLAUSE_RE = re.compile(r"[.;:]\s+|,\s+(?=(?:and|or|then|but)\b)")
 
 
 class DemandNames:
@@ -1450,7 +1499,9 @@ class DemandNames:
 
     def asked(self, demand, sid):
         """[(a part of what `demand` asks for, of an item on `sid`; the parts beside it)]: each thing it
-        names; the general word or the plain one where it names no other."""
+        names; the general word or the plain one where it names no other. Where it is read as no action
+        (`follow-up chest X-ray at six weeks`, to the list a name of a disease), the things that it
+        names all the same, else its words together. [] when it says nothing to look for."""
         _, own, _, words, _ = _case_names(sid, self.names, self.blueprints)
         parts = [
             p for p in demand_parts(demand, self.names) if not _is_own(p, frozenset(own), words)
@@ -1460,6 +1511,11 @@ class DemandNames:
         some = [p for p in some if not set(p.labels) & LIMIT_MANNER]
         named = {p.group for p in some if (p.labels or p.under) and not p.general}
         some = [p for p in some if (p.labels or p.under) and not p.general or p.group not in named]
+        some = [p for p in some if p.labels or {w.low for w in p.words} - _NAMES_NOTHING]
+        if not some:
+            some = [p for p in parts if p.labels and not p.condition and not p.general]
+        if not some:
+            return [(p, []) for p in _words_together(demand, words)]
         return [(p, [q for q in parts if q is not p]) for p in some]
 
     def found(self, asked, text):
@@ -1471,9 +1527,8 @@ class DemandNames:
             if part.labels:
                 return bool(self._labels(part) & spots)
             runs = [part.words] + part.alike
-            return any(_places(run, words) for run in runs) or all(
-                any(_same_word(w, x) for x in words) for w in part.words
-            )
+            held = sum(any(_same_word(w, x) for x in words) for w in part.words)
+            return any(_places(run, words) for run in runs) or held >= part.enough
 
         def bare(part):
             return bool(part.labels) and set(part.labels) <= LIMIT_BARE
@@ -1493,3 +1548,48 @@ class DemandNames:
             and not (x in LIMIT_WIDE or x in _NO_CLASS or x in LIMIT_GENERAL or limit_condition(x))
         }
         return set(part.labels) | set(self.names.under(part.labels)) | over
+
+    def asks_for(self, asked, text, does=False):
+        """Whether `text` tells the reader to do one of `asked`: in one clause with it, a verb of doing before
+        it with no circumstance between (`give dranol when torvin is high` asks for dranol), or words that
+        say it is to be done. Never where the text limits it. `does`: the text is known to be on whether or
+        when it is done."""
+        if cues_of(plain_text(text)):
+            return False
+        if does:
+            return True
+        for clause in _CLAUSE_RE.split(text):
+            for part, beside in asked:
+                if self.found([(part, beside)], clause) and self._told(part, clause):
+                    return True
+        return False
+
+    def _told(self, part, clause):
+        words = limit_words(clause)
+        first = [k for k, w in enumerate(words) if self._in_name(part, words, k)]
+        if not first:
+            return bool(_TO_DO_RE.search(clause))
+        for k in range(first[0]):
+            verb = words[k].low if words[k].low in _DOING else None
+            between = {w.low for w in words[k + 1 : first[0]]}
+            if verb and not (between & _CIRCUMSTANCE and verb not in _VERBS_TO):
+                return True
+        return bool(_TO_DO_RE.search(clause))
+
+    def _in_name(self, part, words, k):
+        if not part.labels:
+            return any(_same_word(w, words[k]) for w in part.words)
+        n, labels = self.names.at(words, k)
+        return bool(n and set(labels) & self._labels(part))
+
+    def nearer(self, asked, text, aside, counted):
+        """Whether `text`, on a thing that both name, is on one of the actions `counted` rather than on
+        the one set aside: it shares more of its other words (`on admission`, `before discharge`)."""
+        names = {w.stem for part, _ in asked for w in part.words}
+
+        def stems(x):
+            return {w.stem for w in limit_words(x) if w.low not in SEARCH_STOP} - names
+
+        mine = stems(text)
+        with_aside = len(mine & stems(aside))
+        return any(len(mine & stems(x)) > with_aside for x in counted if self.found(asked, x))

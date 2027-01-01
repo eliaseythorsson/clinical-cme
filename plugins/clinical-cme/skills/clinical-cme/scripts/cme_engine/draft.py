@@ -7,11 +7,10 @@ import json
 import os
 import re
 
+from .asides import Asides, quoted
 from .card_readings import card_has_figure
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
 from .claims_checks import CHECKS_HEADER, EXPERT_MARK, checks_experts, checks_flags
-from .claims_limits import DemandNames
-from .claims_search import item_blueprints
 from .clock import answer_blocks, read_times, stamp, stamp_time
 from .constants import CAUSES
 from .forms import FORM_GIVEN
@@ -45,7 +44,6 @@ from .rubric import (
     elements_counted,
     unsaid,
 )
-from .subjects import SubjectIndex, subject_list
 from .utilities import CmeError, die, load_json, read_text
 from .work import (
     ANSWERS_FILE,
@@ -563,14 +561,16 @@ NOT_ADVISED_LINE = (
     "follow-up, or counts it as missed -->"
 )
 ASIDE_LINE = "<!-- check: set aside: %s -->"
-ASIDE_BLOCK_LINE = (
-    "<!-- check: this block names what was set aside, %s: take out what asks for it, now or later, or "
-    "drop the block -->"
+ASIDE_UNKNOWN = "; no prepared text could be searched for it: read each block of the item for it"
+ASIDE_BLOCK_START = "<!-- check: this text names something in what was set aside"
+ASIDE_BLOCK_LINE = ASIDE_BLOCK_START + (
+    " (%s). Take out what asks for that, now or later, or leave the text out; another use of the same "
+    "thing stays -->"
 )
 STEPS_NAMED = "steps_named"  # in the draft's own copy of an item: {element: what its step names}
 STEP_WITHOUT_LIVE = (
-    "this step as an action, in at most %d words, that does not ask for what was set aside (%s): "
-    '"%s"'
+    "this step as an action, in at most %d words, without what was set aside (%s), if it asks for "
+    'that; another use of the same thing stays: "%s"'
 )
 ALL_ASIDE_LIVE = (
     "every element of %s was set aside, so it asked for nothing that counts: say so in one line, "
@@ -623,52 +623,34 @@ def _draft_context(work, part):
 
 
 def _name_asides(work, rnd, items, blocks, flags):
-    """What the examiner set aside in the round so far (#938): {key id: elements_aside(item)}. Where the
-    prepared text of the same item still names it, a block gets a `check` line in `flags`, as one of a
-    corrected key does, and a step of `items` is to be written anew (its STEPS_NAMED). Another item's
-    text is on another patient."""
+    """What the examiner set aside in the round so far (#938), as Asides. Where the prepared text of the
+    same item still names it, a block gets a `check` line in `flags`, as one of a corrected key does, and
+    a step of `items` is to be written anew (its STEPS_NAMED). Another item's text is on another patient."""
     graded = _draft_items(work, rnd, "all")
-    asides = {it["key"]: elements_aside(it) for it in graded}
-    if not any(asides.values()):
-        return asides
     try:
         st = current_ledger(work, work_info(work))[0]
     except CmeError:
         st = {}
-    finder = DemandNames(SubjectIndex(subject_list()), *item_blueprints(st))
+    asides = Asides(graded, st)
     for it in graded:
-        sid = it.get("subtopic") or it.get("topic")
-        asked = [(a["id"], finder.asked(a["what"], sid)) for a in asides[it["key"]]]
-        if not asked:
+        if not asides.of[it["key"]]:
             continue
         for bid, text in blocks.items():
             if _block_item(bid) != it["key"] or bid.endswith(" reveal"):  # which advises nothing
                 continue
-            named = _asides_named(finder, asked, text)
+            named = asides.named(it["key"], text)
             if named:
-                said = "; ".join("%s (%s)" % (x, ", ".join(ids)) for x, ids in named.items())
-                flags.setdefault(bid, []).append(ASIDE_BLOCK_LINE % said)
+                flags.setdefault(bid, []).append(ASIDE_BLOCK_LINE % quoted(named))
         steps = {}
         for n, e in elements_counted(it.get("rubric")):
             part = element_part_aside(e)
-            text = e.get("step") or e.get("element")
-            named = part[:1] if part else _asides_named(finder, asked, text)
-            if named:
-                steps[n] = ", ".join(named)
+            named = asides.named(it["key"], e.get("step") or e.get("element"))
+            if part or named:
+                steps[n] = '"%s"' % part[0] if part else quoted(named)
         for mine in items:
             if mine["key"] == it["key"]:
                 mine[STEPS_NAMED] = steps
     return asides
-
-
-def _asides_named(finder, asked, text):
-    """{what was set aside, by the name `text` has for it: [the elements it was asked for in]}."""
-    out = {}
-    for eid, things in asked:
-        for name in finder.found(things, text or ""):
-            if eid not in out.setdefault(name, []):
-                out[name].append(eid)
-    return out
 
 
 def _not_advised(asides):
@@ -676,7 +658,13 @@ def _not_advised(asides):
     if not asides:
         return []
     clean = [
-        "%s: %s (%s)" % (a["id"], a["what"], a["why"] or "nothing would have changed")
+        "%s: %s (%s)%s"
+        % (
+            a["id"],
+            a["what"],
+            a["why"] or "nothing would have changed",
+            "" if a["known"] else ASIDE_UNKNOWN,
+        )
         for a in asides
     ]
     return [NOT_ADVISED_LINE] + [ASIDE_LINE % re.sub(r"-{2,}>?", "\u2013", x) for x in clean]
@@ -696,7 +684,7 @@ def write_draft(work, part, at=None):
     used, lines = [], [DRAFT_HEAD]
     if c["contradicted"]:
         lines.append(CONTRADICTED_LINE % c["contradicted"])
-    lines += _not_advised([a for some in c["asides"].values() for a in some])
+    lines += _not_advised([a for some in c["asides"].of.values() for a in some])
     glossary = len(lines)
     lines.append("")
     # stopped after the questions' feedback: the closing parts of the final feedback only; stopped
@@ -732,6 +720,7 @@ def write_draft(work, part, at=None):
             used,
             c["cites"],
             carried,
+            asides=c["asides"],
         )
     lines.insert(glossary, _glossary_line(blocks, used))
     with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
@@ -776,7 +765,7 @@ def write_item_draft(work, key, at=None):
     used, lines = [], [DRAFT_HEAD]
     if c["contradicted"]:
         lines.append(CONTRADICTED_LINE % c["contradicted"])
-    lines += _not_advised(c["asides"][key])
+    lines += _not_advised(c["asides"].of[key])
     if first:  # one glossary line for the message, so every abbreviation of the part's blocks
         lines.append(_glossary_line(blocks, [b for b in blocks if _block_item(b) in keys]))
         lines += [""] + _draft_reveals(order, blocks, used)
@@ -1093,7 +1082,18 @@ SUMMARY_LIVE = (
 
 
 def _draft_closing(
-    work, rnd, plan, has_case, set_aside, answered, blocks, flags, used, cites=None, carried=None
+    work,
+    rnd,
+    plan,
+    has_case,
+    set_aside,
+    answered,
+    blocks,
+    flags,
+    used,
+    cites=None,
+    carried=None,
+    asides=None,
 ):
     """The closing parts of the final feedback: the case set aside, the round summary, reading,
     listening, the Under the hood note and the reflection prompt. Returns their lines."""
@@ -1109,6 +1109,8 @@ def _draft_closing(
     kp = in_work(work, reading_kit)
     body = CARD_RE.sub("", kit_section(read_text(kp), KIT_READING) or "") if kp else None
     if body and body.strip():
+        named = [a for key in (asides.of if asides else ()) for a in asides.named(key, body)]
+        lines += [ASIDE_BLOCK_LINE % quoted(named)] if named else []
         lines += [
             "<!-- notes: Reading -->",
             VERIFY_MARK_RE.sub("", body.strip()),

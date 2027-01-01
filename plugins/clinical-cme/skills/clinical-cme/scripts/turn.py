@@ -1513,7 +1513,7 @@ def grading_form(work, part="questions", item=None, by_item=False):
     what = (
         "every MCQ's `correct` and every rubric element hit, partial or missed with the learner's words, "
         "and of each miss the `cause` (coding_cause.md), what it `asks` for and what leaving it out would "
-        "have changed (`without`), before any prepared text is used (grading.md §2.1)"
+        "have changed (`changes`, `without`), before any prepared text is used (grading.md §2.1)"
     )
     if part != "questions":
         what += "; the case's rubric by stage"

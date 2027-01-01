@@ -64,11 +64,11 @@ the checked evidence:
   (`coding_cause.md`), which the feedback on it follows (`feedback_live.md` §4). Mark from the
   answer; the record (`given.record`) is used only for the cause.
 - **Every element marked partial or missed** says what it `asks` for, an action or reasoning. An
-  action, and any element with `limits` beside it, also says in `without` what leaving it out
-  would have changed **for this patient**, in a few words. `nothing: <why>` sets it aside: no loss
-  of score, no cause, error, gap or point. A claim in `limits` decides nothing by itself, and no
-  claim there is no support: an action this patient needed is marked down as strictly as ever. Of
-  two actions joined in one element mark the one needed; the other goes in `aside`, with why.
+  action, and any element with `limits` beside it, also says whether leaving it out would have
+  changed something **for this patient** (`changes`), and in `without` what, or why nothing.
+  Nothing sets it aside: no loss of score, no cause, error, gap or point. A claim in `limits`
+  decides nothing by itself, and no claim is no support: an action this patient needed is marked
+  down as strictly as ever. Of two joined actions mark the one needed; the other goes in `aside`.
 - An answer that follows one of the learner's position notes (`given.positions`; rule 12 of
   `standards.md`, `disputes.md` §2) is not a miss on that point: mark it hit, with no gap and no error.
 

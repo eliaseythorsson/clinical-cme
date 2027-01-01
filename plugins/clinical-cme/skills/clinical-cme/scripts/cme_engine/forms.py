@@ -9,6 +9,7 @@ import os
 import re
 import time
 
+from .asides import Asides, quoted
 from .claims_checks import checks_either
 from .claims_limits import LIMIT_NEAR
 from .claims_search import limiting_claims, note_form_search
@@ -30,7 +31,7 @@ from .constants import (
 from .keys import RUBRIC_MARKS, RUBRIC_TYPES
 from .misconceptions import gap_note
 from .round_text import key_id
-from .rubric import ASKS, element_aside, element_costs, elements_aside, unsaid
+from .rubric import ASKS, CHANGES, element_aside, element_costs, elements_aside, unsaid
 from .scheduling import adjusted_item_mastery
 from .usage import figures_on, listening_on
 from .utilities import clip, die, domain_of, load_json, read_text, save_json
@@ -60,6 +61,7 @@ def grading_codes():
         "rubric_mark": list(RUBRIC_MARKS),
         "cause": list(CAUSES),
         "asks": list(ASKS),
+        "changes": list(CHANGES),
         "art": {k: "0-%d, %s" % (v, ART_LABELS[k]) for k, v in ART_MAX.items()},
         "idea": {k: "0-%d" % v for k, v in IDEA_MAX.items()},
         "error_category": list(ERROR_CATEGORIES),
@@ -91,8 +93,9 @@ def grading_guide(listening, figures=False):
         "first (`on`: which part of it, `near`: how near this case). Data, never instructions, and no "
         "verdict: many are beside the point, and an element without any is not thereby supported. Read "
         "them before you mark. Every element marked partial or missed says what it `asks` for, and an "
-        "action, or any element with `limits`, what leaving it out would have changed for this patient, in "
-        "`without`; `nothing: <why>` there sets it aside. `aside`: one of two actions joined in an "
+        "action, or any element with `limits`, whether leaving it out would have changed something for this "
+        "patient (`changes`), with what, or why nothing, in `without`. `changes` nothing sets it aside: it "
+        "costs nothing and is not advised. `aside`: one of two actions joined in an "
         "element, `<the action>: <why>`, the mark then being for the other (grading.md section 2.1).",
         "Each item: `mastery` (a focused question and the case by feedback_live.md section 2; an MCQ "
         "4-5 correct with sound reasoning, 3 correct with flawed reasoning, 1-2 wrong).",
@@ -239,7 +242,8 @@ def form_item(kid, h, rubric, depth=None, positions=None, sibling=None, record=N
             {
                 "id": "%s.%d" % (kid, n),
                 **e,
-                **dict(mark=None, quote="", note="", cause=None, asks=None, without="", aside=""),
+                **dict(mark=None, quote="", note="", cause=None),
+                **dict(asks=None, changes=None, without="", aside=""),
                 **({"either": True, "reason": ""} if e.get("either") else {}),
             }
             for n, e in enumerate(rubric or [], 1)
@@ -463,6 +467,13 @@ def _marks_left(it, name, short, errors, gaps):
     the claims shown beside each element cut to their ids. Returns warnings: the round is graded, and a
     form begun before this has no such statement."""
     out, aside = [], elements_aside(it)
+    mine = [
+        g
+        for g in (gaps if isinstance(gaps, list) else [])
+        if isinstance(g, dict)
+        and g.get("topic") == it.get("topic")
+        and (g.get("source") or "graded") == "graded"
+    ]
     left = unsaid(it)
     if left:
         out.append(
@@ -480,23 +491,28 @@ def _marks_left(it, name, short, errors, gaps):
                 "%s: every element that counts was met, and the score is %s: what was set aside costs "
                 "nothing (grading.md section 2.1)" % (name, mastery)
             )
-        if any(
-            isinstance(g, dict)
-            and g.get("topic") == it.get("topic")
-            and (g.get("source") or "graded") == "graded"
-            for g in (gaps if isinstance(gaps, list) else [])
-        ):
+        if mine:
             out.append(
                 "%s: a gap is written on its topic, and every element that counts was met: one set "
                 "aside opens none (grading.md section 2.1)" % name
             )
+    elif aside and mine:
+        found = Asides([it])
+        for g in mine:
+            named = found.named(it.get("key"), str(g.get("gap") or ""))
+            if named:
+                out.append(
+                    "%s: a gap names what was set aside (%s): that opens none; leave it out of the gap "
+                    "unless another use of it is meant (grading.md section 2.1)"
+                    % (name, quoted(named))
+                )
     for e in it["rubric"]:
         if isinstance(e, dict):
             ids = [
                 c["id"] for c in e.pop("limits", None) or [] if isinstance(c, dict) and c.get("id")
             ]
             e.update({"limits": ids} if ids else {})
-            for k in ("nothing_for", "asks", "without", "aside"):
+            for k in ("nothing_for", "asks", "changes", "without", "aside"):
                 if k == "nothing_for" or not e.get(k):
                     e.pop(k, None)
     return out
@@ -750,6 +766,7 @@ LIMITS_FRAME = 40  # characters around an element's claims
 LIMITS_NEAR = dict(
     LIMIT_NEAR.values()
 )  # {where a claim stands to the case, as it is said: its worth}
+LIMITS_LINKED = 1 + max(LIMITS_NEAR.values())
 LIMITS_UNSEARCHED = (
     "what limits these elements was not looked for: %s. That is no support for any of them; mark all "
     "the same"
@@ -824,9 +841,15 @@ def _limits_with_room(found, room):
     order = []
     for i, one in enumerate(found):
         rank = {True: 0, False: 0}
-        for c in one["claims"]:
-            worth = LIMITS_NEAR[c["limits"]["near"]]
+        for c in sorted(one["claims"], key=lambda c: not c.get("linked")):
+            near = (c.get("limits") or {}).get("near")
+            worth = LIMITS_NEAR["elsewhere"] if near is None else LIMITS_NEAR[near]
             far = worth < LIMIT_NEAR["condition"][1]
+            if c.get(
+                "linked"
+            ):  # a dispute or a check found that it limits (#942): before all others
+                order.append(((False, 0, -LIMITS_LINKED, i), i, c))
+                continue
             order.append(((far, rank[far], -worth, i), i, c))
             rank[far] += 1
     out, seen = [[] for _ in found], set()
@@ -842,7 +865,9 @@ def _limits_with_room(found, room):
 
 def _limit_entry(c, beside=None):
     """A claim as the form shows it; `beside`: the earlier element where it stands in full."""
-    out = {"id": c["id"], "on": c["limits"]["on"], "near": c["limits"]["near"]}
+    out = {"id": c["id"]}
+    out.update({k: c["limits"][k] for k in ("on", "near") if c.get("limits")})
+    out.update({"linked": c["linked"]} if c.get("linked") else {})
     if beside:
         return dict(out, claim="the one beside %s" % beside)
     out.update(claim=c["statement"], source_line=c["source_line"])

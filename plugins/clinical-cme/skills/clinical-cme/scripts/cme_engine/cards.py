@@ -1357,7 +1357,9 @@ def cards_line(name, counts):
     )
 
 
-def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_given=0, waiting=None):
+def release_cards(
+    work, rnd, graded, sid, today, warnings, st=None, figures_given=0, waiting=None, told=None
+):
     """The cards `save` releases into the session document: those of the items graded
     (`graded`: their key ids) that the checker verified (issue #103: its evidence file's verdict,
     evidence_check.md §8, is the only route to `verified`), each in CARD_SHAPE with the source and
@@ -1380,7 +1382,8 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     `figures_given` the feedback gave (card_figure_room): gap cards first, the rest are released
     without theirs (a warning). A card of an item graded whose verdict is `waiting` (#711) is not
     released: it goes into `waiting` when a list is given, with its claims (counted in `counts`'s
-    `waiting` when any)."""
+    `waiting` when any). `told(card)`: the action set aside while marking that the card tells the learner to
+    do, or None (#938): such a card is held back, a requested one too, and named in a warning (`set_aside`)."""
     files = card_files(work)
     caps = card_caps(st)
     if caps_off(caps):
@@ -1431,6 +1434,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
             "mark_kept",
             "moved",
             "asked_waiting",
+            "set_aside",
         ),
         0,
     )
@@ -1470,6 +1474,11 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                     waiting.append(again)
             continue
         if not _card_may_go(c, twin, graded, caps, taken, n):
+            continue
+        aside = told(c) if told else None
+        if aside:
+            n["set_aside"] += 1
+            warnings.append(CARD_TELLS_ASIDE % (c["fact"], c["item"], aside["id"], aside["what"]))
             continue
         verdict = card_verdict(evidence.get(c["kit"]), c["fact"], c)
         if verdict["verdict"] == "dropped":
@@ -1542,6 +1551,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
                 ("repeated", n["repeated"]),
                 ("updated", updated),
                 ("waiting", n["waiting"]),
+                ("set_aside", n["set_aside"]),
             )
             if v
         }
@@ -1549,6 +1559,12 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_give
     if n["asked"]:
         counts["requested"] = sum(1 for c in released if c["requested"])
     return released, counts
+
+
+CARD_TELLS_ASIDE = (
+    "the card %s (%s) is held back: it tells the learner to do what was set aside while marking (%s: %s). "
+    "If it is on another use of the same thing, make it again with `request-card`, in words that say which"
+)
 
 
 # ---- release_cards' steps; `n` holds its counts

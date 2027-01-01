@@ -95,7 +95,8 @@ def marked(rnd, q1=(True, "unsure"), q2=("hit", "missed")):
         e["mark"], e["quote"] = m, "LP now" if m != "missed" else ""
         e["cause"] = None if m == "hit" else "knowledge:missing"  # issue #716
         if m != "hit":  # what it asks for, and what leaving it out would have changed (#938)
-            e["asks"], e["without"] = "action", "the bleed found a day later"
+            e["asks"], e["changes"] = "action", "something"
+            e["without"] = "the bleed found a day later"
     if i1["correct"] is False:
         i1["cause"] = "knowledge:missing"
     rnd.write("round.json", f)
@@ -281,7 +282,11 @@ def test_the_case_draft_is_the_final_message(rnd):
     kits(rnd)
     f = fill(form(rnd))
     item(f, "case")["rubric"][1].update(
-        mark="partial", cause="knowledge:missing", asks="action", without="a day lost"
+        mark="partial",
+        cause="knowledge:missing",
+        asks="action",
+        changes="something",
+        without="a day lost",
     )
     rnd.write("round.json", f)
     out = draft(rnd, "case")

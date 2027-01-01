@@ -85,10 +85,10 @@ no step asked what speaks against an action or whether it would have changed any
 patient (#936 describes a round where marks were lost for a test that nothing called for).
 
 - An element marked partial or missed says whether it asks for an action or for reasoning, and an
-  action what leaving it out would have changed for this patient. The draft refuses while that is
-  missing, as for a mark or a cause. "Nothing", with why, **sets the element aside**: it costs
-  nothing, and the draft opens with the list of what not to advise. A statement that reads as
-  "nothing" in other words is asked again rather than guessed at.
+  action whether leaving it out would have changed something or nothing for this patient, and what, or
+  why nothing. The draft refuses while that is missing, as for a mark or a cause. "Nothing" **sets the
+  element aside**: it costs nothing, and the draft opens with the list of what not to advise. The choice
+  is closed, so that no wording decides it; where the words beside it say the opposite, the draft asks again.
 - When the form is written, the engine puts beside each element the claims of the learner's bank that
   limit what it asks for (ADR 0045), inside the call that files the answers. They are **no verdict**:
   about one demand in four gets no fitting claim, and well supported ones get claims too, many
@@ -100,3 +100,8 @@ patient (#936 describes a round where marks were lost for a test that nothing ca
 - The added text is held to 12,000 characters a round. The save only warns: the round is graded, and
   a form begun before this has no statement. Counts, and what was set aside with why, are in the
   session document alone (`demands`).
+- What the save passes on without a reader is held to the same: a card that tells the learner to do what was
+  set aside is held back and named (one on how its result is read goes out, and one nearer to an action
+  that counted), and an Under the hood note that the examiner changed is left out of the page's list, since the
+  page would show the prepared text. Blocks, steps, reading notes and gaps are only pointed out: they are
+  found by name, and another use of the same thing may be right.

@@ -9,37 +9,37 @@ import re
 # ---------------------------------------------------------------- what an element asks for, and whether it counts
 #
 # An element is marked down (partial, missed) only by saying what it asks for, `asks`: an action, or
-# reasoning; and for an action what leaving it out would have changed for this patient, `without`. One
-# that the bank holds something against (`limits`, forms.py) is asked the same, whatever it is called.
-# `nothing: <why>` there **sets it aside**: it costs no score, has no cause, error, gap, point or step, and
-# nothing in the feedback advises it. The words are the examiner's; what they do is decided here alone,
-# and the draft, the save and the choice of episodes ask `element_costs`. Of two actions joined in one
-# element the supported one is marked, and the other stands in `aside`: `<the action>: <why>`.
+# reasoning; and for an action whether leaving it out would have changed `something` or `nothing` for this
+# patient, `changes`, with what, or why nothing, in `without`. One that the bank holds something against
+# (`limits`, forms.py) is asked the same, whatever it is called. `nothing` **sets it aside**: it costs no
+# score, has no cause, error, gap, point or step, and nothing in the feedback advises it. What the words do
+# is decided here alone: the draft, the save and the choice of episodes ask `element_costs`. Of two actions
+# joined in one element the supported one is marked, and the other stands in `aside`: `<the action>: <why>`.
 #
-# A statement that says in other words that nothing would have changed is neither: the draft asks again
-# (`would not have changed treatment` stood beside a mark that was kept, in the round of #936).
+# The choice is closed, so no wording decides it. The words beside it are only held against it: the draft
+# asks again where they say the opposite (`would not have changed treatment` stood beside a mark that was
+# kept, in the round of #936; a stroke named after a `but` belongs to no `nothing`).
 
 ASKS = ("action", "reasoning")
+NOTHING = "nothing"
+CHANGES = ("something", NOTHING)
 SHORT_MARKS = ("partial", "missed")  # the marks that cost
-_SEP = r"[\s:;,.(\u2013\u2014-]*"
-# `nothing`, alone or as a whole sentence, then the reason
-_NOTHING_RE = re.compile(
-    r"^\W*nothing(?:\s+(?:here|would\s+(?:have\s+)?(?:change[ds]?|been\s+different|differ(?:ed)?|"
-    r"gone\s+differently)|change[ds]?|lost|is\s+lost|was\s+lost))?"
-    r"(?:\s*$|\s*[:;,.(\u2013\u2014-]|(?=\s+(?:because|as|since)\b))"
-    + _SEP
-    + r"(?:(?:because|as|since)\b\s*)?(.*)$",
-    re.I | re.S,
-)
 _NO_CHANGE_RE = re.compile(
-    r"\bnothing\b(?!\s+by\s+mouth)|\bunchanged\b|\bno\s+(?:\w+\s+){0,2}?(?:change|difference)\b"
+    r"\bnothing\b(?!\s+by\s+mouth)|\bunchanged\b"
+    r"|\bno\s+(?:\w+\s+){0,2}?(?:changes?|difference|effect|impact|influence|consequences?|bearing"
+    r"|benefit|gain|harm|need|reason|indication|role|value)\b"
     r"|\b(?:would|will|could|did|does|do)(?:\s+not|n['\u2019]t)\s+(?:have\s+)?(?:\w+ly\s+|much\s+)?"
-    r"(?:chang|alter|affect|influenc|matter|differ)\w*"
-    r"|\bsame\s+(?:treatment|management|plan|outcome|course|decision|diagnosis)\b"
+    r"(?:chang|alter|affect|influenc|matter|differ|help|benefit|add)\w*"
+    r"|\b(?:not|never)\s+(?:\w+\s+){0,2}?(?:needed|necessary|required|indicated|useful|helpful|warranted"
+    r"|affected|altered|changed|different|relevant)\b"
+    r"|\b(?:unnecessary|irrelevant|redundant|superfluous|pointless|needless|optional)\b"
+    r"|\b(?:the\s+)?same\s+(?:treatment|management|plan|outcome|course|decision|diagnosis|result)\b"
+    r"|\b(?:stay|stays|stayed|remain|remains|remained|is|was|be|been)\s+(?:exactly\s+|just\s+)?the\s+same\b"
     r"|^\W*(?:no|none|nil|n/?a|not\s+applicable)?\W*$",
     re.I,
 )
 _YET_RE = re.compile(r";|\b(?:but|however|although|though|yet|except|only|while|whereas)\b", re.I)
+_WOULD_RE = re.compile(r"\b(?:would|could|might)\b", re.I)
 _PART_RE = re.compile(r"^\s*([^:]*[^\s:])\s*:\s*(\S.*)$", re.S)
 
 
@@ -57,23 +57,19 @@ def element_limited(e):
     return bool(e.get("limits") or e.get("limits_left_out"))
 
 
-def _nothing(text):
-    """(whether a statement says that nothing would have changed, the reason it gives). None: it reads
-    so, and is neither that nor a change."""
-    m = _NOTHING_RE.match(text)
-    if m:
-        return True, m.group(1).strip(" .)")
-    if _NO_CHANGE_RE.search(text) and not _YET_RE.search(text):
-        return None, ""
-    return False, ""
+def _told_apart(text):
+    """(whether a statement says that nothing would have changed, whether after a `but` it says what
+    would have)."""
+    first, *rest = _YET_RE.split(text)
+    change = any(_WOULD_RE.search(x) and not _NO_CHANGE_RE.search(x) for x in rest)
+    return bool(_NO_CHANGE_RE.search(first)), change
 
 
 def element_aside(e):
     """Why an element marked down is set aside, or None when it counts (or is no miss)."""
     if not _short(e) or (e.get("asks") == "reasoning" and not element_limited(e)):
         return None
-    nothing, why = _nothing(_said_in(e, "without"))
-    return why if nothing else None
+    return _said_in(e, "without") if e.get("changes") == NOTHING else None
 
 
 def element_costs(e):
@@ -135,7 +131,7 @@ def demand_counts(items):
 
 def unsaid(it):
     """What the marks of an item still have to say, as the draft asks for it: [] when nothing."""
-    asks, without, unclear, reasoning, part = [], [], [], [], []
+    asks, without, same, other, reasoning, part = [], [], [], [], [], []
     for n, e in enumerate(it.get("rubric") or [], 1):
         if not isinstance(e, dict):
             continue
@@ -144,34 +140,41 @@ def unsaid(it):
             part.append(name)
         if not _short(e):
             continue
-        nothing, _ = _nothing(_said_in(e, "without")) if _said_in(e, "without") else (False, "")
+        changes, said = e.get("changes"), _said_in(e, "without")
         if e.get("asks") not in ASKS:
             asks.append(name)
         elif e["asks"] == "reasoning" and not element_limited(e):
-            reasoning += [name] if nothing else []
-            continue
-        elif not _said_in(e, "without") or (nothing and not element_aside(e)):
+            reasoning += [name] if changes == NOTHING else []
+        elif changes not in CHANGES or not said:
             without.append(name)
-        unclear += [name] if nothing is None else []
+        else:
+            none, change = _told_apart(said)
+            same += [name] if changes != NOTHING and none and not change else []
+            other += [name] if changes == NOTHING and change else []
     lines = (
         (
-            "what %s asks for (`asks`: action or reasoning), and for an action what leaving it out would "
-            "have changed for this patient (`without`: a few words, or `nothing: <why>`, which sets it "
-            "aside)",
+            "what %s asks for (`asks`: action or reasoning), and for an action whether leaving it out would "
+            "have changed something for this patient (`changes`: something or nothing, which sets it aside; "
+            "`without`: what, or why nothing)",
             asks,
         ),
         (
-            "what leaving out %s would have changed for this patient (`without`: a few words, or "
-            "`nothing: <why>`, which sets it aside)",
+            "what leaving out %s would have changed for this patient (`changes`: something or nothing, which "
+            "sets it aside; `without`: what, or why nothing)",
             without,
         ),
         (
-            "`without` of %s, which reads as if nothing would have changed: `nothing: <why>` sets it "
-            "aside; else say what would have gone differently",
-            unclear,
+            "`changes` of %s is something, and `without` reads as if nothing would have changed: choose "
+            "nothing, or say what would have gone differently",
+            same,
         ),
         (
-            "%s, set aside though it asks for reasoning and no claim limits it: leave `without` blank, "
+            "`changes` of %s is nothing, and `without` names what would have gone differently: choose "
+            "something, or leave it out of the reason",
+            other,
+        ),
+        (
+            "%s, set aside though it asks for reasoning and no claim limits it: leave `changes` blank, "
             "or call it an action",
             reasoning,
         ),

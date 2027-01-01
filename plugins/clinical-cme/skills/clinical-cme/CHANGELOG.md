@@ -47,7 +47,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **You lose marks for an action only if leaving it out would have changed something for the patient in front of you**
   (#938). Before a missing test or treatment is marked down, the examiner now sees what your claims bank holds against
   it, and has to say what would have gone differently. If nothing would, it does not count: no lost score, no gap and
-  nothing to work on, and the feedback does not advise it, now or at follow-up. A supported action that you missed
+  nothing to work on, no card that tells you to do it, and the feedback does not advise it, now or at follow-up. A supported action that you missed
   counts as before. It also holds for rounds that are already prepared, and adds no step while you wait. The session
   log keeps what was set aside and why.
 - **When a message of yours had to be typed again because the app had put several notes round it**, the round keeps the

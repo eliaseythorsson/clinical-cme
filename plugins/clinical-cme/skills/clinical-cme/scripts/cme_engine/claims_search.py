@@ -811,6 +811,8 @@ def _may_be_used(ones):
         c["id"]: {
             "may": [k for k in ("teach", "key") if c["uses"].get(k)],
             "source_line": c["source_line"],
+            # for a dispute that rests on it (#942): where it lies, and what it says
+            **{k: c[k] for k in ("point", "words") if c.get(k)},
         }
         for one in ones
         for c in one["claims"]

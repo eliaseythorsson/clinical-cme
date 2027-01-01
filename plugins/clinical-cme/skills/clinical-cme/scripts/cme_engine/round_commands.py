@@ -10,6 +10,7 @@ import os
 import re
 import sys
 
+from .asides import Asides
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .bank_own import bank_leave, bank_send, bank_settle
 from .bank_place import BANK_OUT, own_bank
@@ -83,7 +84,7 @@ from .constants import (
     PAPER_KINDS_LEADING,
     STOP_SCORE,
 )
-from .draft import DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE, case_seen
+from .draft import ASIDE_BLOCK_START, DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE, case_seen
 from .evidence import (
     PAPER_FIELDS,
     leading_journal,
@@ -142,7 +143,7 @@ from .round_text import (
     reading_pointers,
     session_doc_a,
 )
-from .rubric import demand_counts
+from .rubric import demand_counts, elements_aside
 from .scheduling import subtopic_problems
 from .signatures import (
     SIGNING_SETTLED,
@@ -290,7 +291,46 @@ def prepared_words(work, adapted):
     return out or None
 
 
-def under_the_hood_note(work, rnd):
+def flagged_blocks(draft):
+    """The ids of the blocks of a draft that stand under a `check` line, and of those the ones that name
+    what was set aside (#938)."""
+    flagged, aside, above = set(), set(), []
+    for line in (draft or "").splitlines():
+        if line.startswith("<!-- block: "):
+            bid = line[len("<!-- block: ") :].split(" -->")[0]
+            flagged |= {bid} if any(x.startswith("<!-- check:") for x in above) else set()
+            aside |= {bid} if any(x.startswith(ASIDE_BLOCK_START) for x in above) else set()
+        if not line.startswith(("<!-- check", "<!-- repeat", "[live:")) and line.strip():
+            above = []
+        else:
+            above.append(line)
+    return flagged, aside
+
+
+def sent_whole(block, sent):
+    """Whether a prepared block is in the feedback as sent word for word."""
+    return " ".join(VERIFY_MARK_RE.sub("", block).split()) in " ".join((sent or "").split())
+
+
+def _flagged_sent(work, warnings):
+    """Warn of a block that names what was set aside and went out as prepared (#938)."""
+    for name, sent_name in DRAFT_SENT.items():
+        dp, sp = in_work(work, name), in_work(work, sent_name)
+        if not dp or not sp:
+            continue
+        draft, sent = read_text(dp), read_text(sp)
+        aside = flagged_blocks(draft)[1]
+        out = [
+            b for b, t in parse_blocks(draft, name)[0].items() if b in aside and sent_whole(t, sent)
+        ]
+        if out:
+            warnings.append(
+                "%s: sent as prepared though it names what was set aside (%s): if it asks for that, say so "
+                "to the learner in a line of correction" % (sent_name, ", ".join(out))
+            )
+
+
+def under_the_hood_note(work, rnd, warnings=None):
     """What `save` keeps in the session document of the round's Under the hood note (ADR 0017):
     {"item", "topic", "title", "text"}, the prepared and source-checked text, when the final
     draft offered it and the final feedback as sent carries it (not left out). None otherwise:
@@ -310,6 +350,16 @@ def under_the_hood_note(work, rnd):
         return None
     bid, text = hood[0]
     kid = bid.split(" ")[0]
+    # the page shows the text that was prepared: one that the examiner changed because of a `check` line, or
+    # where something of its item was set aside, may hold what the learner was not to be told (#938)
+    changed = not sent_whole(text, read_text(sp))
+    if changed and (bid in flagged_blocks(read_text(dp))[0] or elements_aside(answered[kid])):
+        if warnings is not None:
+            warnings.append(
+                "the Under the hood note was changed before it was sent, and is left out of the page's list: "
+                "the feedback as sent has it"
+            )
+        return None
     topic = next(
         (
             it.get("topic")
@@ -677,6 +727,7 @@ def cmd_save(args):
         st,
         len(figures or []),
         waiting,
+        Asides([it for it in rnd.get("items") or [] if isinstance(it, dict)], st).told_by,
     )
     plan = load_json(plan_path) if plan_path else None
     cards = cards_second_reading(work, st, sid, today, cards, plan, warnings)  # #773
@@ -707,7 +758,8 @@ def cmd_save(args):
     _sent_text_warnings(feedback_questions, feedback, stage2, warnings)
     sent_words = sent_feedback_words(feedback_questions, feedback)
     adapted = prepared_feedback(work, warnings)
-    hood = under_the_hood_note(work, rnd)
+    _flagged_sent(work, warnings)
+    hood = under_the_hood_note(work, rnd, warnings)
     res = record_round(st, copy.deepcopy(rnd), today, again)
     # the episodes given, each with its focus, for the learner's verdicts to come (#751)
     note_cases(st, sid, listening, matched)

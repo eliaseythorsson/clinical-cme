@@ -14,6 +14,7 @@ import shutil
 import sys
 
 from . import (
+    asides,
     backfill,
     bank_merge,
     bank_move,
@@ -508,6 +509,7 @@ MODULES = (
     settings,
     init,
     backfill,
+    asides,
     forms,
     draft,
     testing,
