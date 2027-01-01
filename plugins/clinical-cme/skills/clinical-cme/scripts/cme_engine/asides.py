@@ -6,9 +6,10 @@
 import re
 
 from .card_readings import card_statement
+from .cards import cloze_blanks
 from .claims_limits import DemandNames
 from .claims_search import item_blueprints
-from .rubric import elements_aside, elements_counted
+from .rubric import element_costs, elements_aside, elements_counted
 from .subjects import SubjectIndex, subject_list
 
 # ---------------------------------------------------------------- what was set aside, in the round's other texts
@@ -17,7 +18,8 @@ from .subjects import SubjectIndex, subject_list
 # are found by name and shown to the examiner, never changed. A card is different: nobody reads it
 # between the save and the deck, so one that tells the learner to do what was set aside is held back and
 # named. The same thing may be asked for twice in an item, once with reason; the examiner is therefore
-# quoted the action, never the thing alone, and a card that is nearer to the action that counts goes out.
+# quoted the action, never the thing alone, and a card that is nearer to the action that counts goes out; one
+# as near to an action that the learner missed goes out with a warning.
 
 # the parts of a fact key that make its card one on whether or when a thing is done
 _CARD_DOES = frozenset(
@@ -36,7 +38,10 @@ class Asides:
     def __init__(self, items, st=None):
         self.of = {it["key"]: elements_aside(it) for it in items if it.get("key")}
         self.counted = {
-            it["key"]: [str(e.get("element") or "") for _, e in elements_counted(it.get("rubric"))]
+            it["key"]: [
+                (str(e.get("element") or ""), element_costs(e))
+                for _, e in elements_counted(it.get("rubric"))
+            ]
             for it in items
             if self.of.get(it.get("key"))
         }
@@ -57,17 +62,31 @@ class Asides:
         ]
 
     def told_by(self, card):
-        """The first action set aside that a card of the kit tells the learner to do, or None."""
-        says, fact = card_statement(card), str(card.get("fact") or "")
-        does = bool(_CARD_DOES & set(fact.split("/")[1:]))
-        for a in self.named(card.get("item"), "%s. %s" % (says, re.sub(r"[/-]", " ", fact))):
+        """The action set aside that a card of the kit tells the learner to do, or None. The card has to be on
+        its thing: the subject of its fact key, or what the learner fills in; a thing only mentioned (`give
+        dranol when torvin is high`) is no ground. With `doubt` when the card fits as well an action on the same
+        thing that was marked down: what the learner missed is taught."""
+        says, fact = card_statement(card), str(card.get("fact") or "").split("/")
+        filled = " ; ".join(answer for _, answer in cloze_blanks(str(card.get("cloze") or "")))
+        on = {a["id"] for a in self.named(card.get("item"), fact[0].replace("-", " "))}
+        doubt = None
+        for a in self.of.get(card.get("item")) or ():
             asked = self.asked[a["id"]]
+            if a["id"] not in on and not self.finder.found(asked, filled):
+                continue
+            does = a["id"] in on and bool(_CARD_DOES & set(fact[1:]))
             if not self.finder.asks_for(asked, says, does):
                 continue
-            counted = [x for x in self.counted[card["item"]] if a["what"] not in x]
-            if not self.finder.nearer(asked, says, a["what"], counted):
+            counted = [(x, down) for x, down in self.counted[card["item"]] if a["what"] not in x]
+            nearer = self.finder.nearer(asked, says, a["what"], [x for x, _ in counted])
+            if nearer is None or nearer < 0:
                 return a
-        return None
+            missed = self.finder.nearer(asked, says, a["what"], [x for x, down in counted if down])
+            if nearer == 0 and missed != 0:
+                return a
+            if nearer == 0:
+                doubt = doubt or dict(a, doubt=True)
+        return doubt
 
 
 def quoted(asides):

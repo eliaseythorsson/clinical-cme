@@ -139,6 +139,7 @@ from .prepared import (
 from .record import (
     dispute_fault,
     dispute_won,
+    keep_gaps_of_held,
     learner_changes_md,
     record_round,
     reflect_round,
@@ -165,6 +166,7 @@ from .signatures import (
     signing_settled,
     signing_state,
 )
+from .spacing import spacing_policy
 from .store import ROUND, commit
 from .testing import testing_cards, testing_listening
 from .themed_blocks import block_end, time_hint
@@ -732,6 +734,7 @@ def cmd_save(args):
     if deck is None and store_kind(info) == "page" and deck_home(st) == "page":
         deck = deck_input("{}")  # the cards go with this publish, whether or not a summary was read
     note_deck_deleted(st, (deck or {}).get("summary"))  # #758: before any card is released
+    held_topics = set()  # of the cards that tell to do what was set aside (#938)
     cards = release_cards(
         work,
         rnd,
@@ -742,8 +745,10 @@ def cmd_save(args):
         st,
         len(figures or []),
         waiting,
-        Asides([it for it in rnd.get("items") or [] if isinstance(it, dict)], st).told_by,
+        _asides_of(rnd, st).told_by,
+        held_topics,
     )
+    keep_gaps_of_held(rnd, held_topics, spacing_policy(st), warnings)
     plan = load_json(plan_path) if plan_path else None
     cards = cards_second_reading(work, st, sid, today, cards, plan, warnings)  # #773
     # the round's waiting cards into the ledger, and earlier ones signed since released with it
@@ -1348,7 +1353,9 @@ def cmd_close(args):
             signing_reminded(st, today)
     if store_kind(info) == "page":  # #758: before any card is released
         note_deck_deleted(st, (deck or {}).get("summary"))
-    asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
+    asked = requested_at_close(
+        work, doc, sid, today, res.setdefault("warnings", []), st, _told_at_close(work, sid, st)
+    )
     if not res["warnings"]:
         res.pop("warnings")
     given = [c for c in doc.get("cards") or [] if c.get("fact") not in aside]
@@ -1452,6 +1459,22 @@ def _item_keys(work, sid):
     if not isinstance(rnd, dict) or rnd.get("log_id") != sid:
         return []
     return [key_id(it.get("key")) for it in rnd.get("items") or []]
+
+
+def _asides_of(rnd, st):
+    return Asides([it for it in rnd.get("items") or [] if isinstance(it, dict)], st)
+
+
+def _told_at_close(work, sid, st):
+    """What tells a card on an action set aside (`told` of release_cards), from this job's round record;
+    None without it."""
+    path = in_work(work, RECORD_FILE)
+    try:
+        rnd = load_json(path) if path else None
+    except CmeError:
+        rnd = None
+    here = isinstance(rnd, dict) and rnd.get("log_id") == sid
+    return _asides_of(rnd, st).told_by if here else None
 
 
 def _names_here(work):

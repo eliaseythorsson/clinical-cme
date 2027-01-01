@@ -101,7 +101,10 @@ patient (#936 describes a round where marks were lost for a test that nothing ca
   a form begun before this has no statement. Counts, and what was set aside with why, are in the
   session document alone (`demands`).
 - What the save passes on without a reader is held to the same: a card that tells the learner to do what was
-  set aside is held back and named (one on how its result is read goes out, and one nearer to an action
-  that counted), and an Under the hood note that the examiner changed is left out of the page's list, since the
-  page would show the prepared text. Blocks, steps, reading notes and gaps are only pointed out: they are
+  set aside is held back and named. It has to be on that thing (the subject of its fact key, or the blank);
+  one that only mentions it, one on how its result is read and one nearer to an action that counted go out,
+  and one as near to an action that was missed goes out with a warning. Where a card is held, a gap that would
+  have gone to the cards is kept, so that the learner never ends with neither. An
+  Under the hood note that the examiner changed is left out of the page's list, since the page would show the
+  prepared text. Blocks, steps, reading notes and gaps are only pointed out: they are
   found by name, and another use of the same thing may be right.

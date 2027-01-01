@@ -949,11 +949,14 @@ TELLS = (
     "In velkaritis, the first test to order is {{c1::torvin}}.",
     "{{c1::Torvin}} should be measured again before he goes home.",
     "Torvin is {{c1::indicated}} in every velkaritis.",
+    "In velkaritis, torvin is measured {{c1::at discharge}}.",
+    "The first blood tests include {{c1::torvin}}.",
 )
 READS = (
     "A torvin above {{c1::SECRET}} speaks for velkaritis.",
     "When torvin is high, give {{c1::dranol}}.",
     "A level of torvin drawn late reads {{c1::low}}.",
+    "Torvin is measured in {{c1::units}}.",
     "Torvin is {{c1::not needed}} when velkaritis is evident.",
     "Give {{c1::dranol}} for the fever.",
     "Give {{c1::dranol}} when torvin is high.",
@@ -969,6 +972,10 @@ def test_a_card_that_tells_to_do_what_was_set_aside_is_told_from_one_that_reads_
         assert asides.told_by(a_card(cloze)) is None, cloze
     # the fact key says what a card is on where its words do not
     assert asides.told_by(a_card("Torvin: {{c1::at discharge}}.", "torvin/velkaritis/timing"))
+    filled = (
+        "In velkaritis {{c1::torvin}} is high."  # a key on another thing says nothing of this one
+    )
+    assert asides.told_by(a_card(filled, "velkaritis/fever/timing")) is None
     assert asides.told_by(dict(a_card(TELLS[0]), item="Q1")) is None  # another patient's
 
 
@@ -1012,6 +1019,139 @@ def test_the_save_holds_such_a_card_and_names_it(rnd):  # noqa: F811
     assert [c["fact"] for c in doc["cards"]] == [reads]
     held = [x for x in out["warnings"] if "is held back" in x]
     assert len(held) == 1 and told in held[0] and "repeat torvin before discharge" in held[0]
+
+
+# an embolism: two actions set aside, two supported ones missed, each with its card. No source says this.
+DIMER, AGAIN = "measure D-dimer to confirm the embolism", "repeat CT angiography before discharge"
+APIXABAN, FIRST = "start apixaban", "order CT angiography as the first test"
+EMBOLISM = {
+    "apixaban/embolism/first-line": "When D-dimer is high and CT angiography shows it, the first drug to "
+    "give is {{c1::apixaban}}.",
+    "apixaban/d-dimer/timing": "Start apixaban {{c1::at once}}, and do CT angiography after it.",
+    "embolism/likely/first-test": "The first test to order is {{c1::CT angiography}}.",
+    "ct-angiography/embolism/repeat": "Before discharge, repeat {{c1::CT angiography}}.",
+    "embolism/evident/workup": "To confirm it, order {{c1::D-dimer}}.",
+}
+HELD = ["ct-angiography/embolism/repeat", "embolism/evident/workup"]
+
+
+def embolism(rnd, *facts):  # noqa: F811
+    """The round graded with both supported actions missed as facts, and the cards `facts` in its kit."""
+    from test_cards import card, kit_q, verdicts
+
+    answered(rnd, "questions")
+    cards = [card("Q2", f, topic="NEURO-04", cloze=EMBOLISM[f]) for f in facts]
+    rnd.write("kit_questions.md", kit_q(*cards))
+    rnd.write("evidence_questions.md", verdicts(*facts))
+    f = marked(rnd)
+    q2 = item(f, "Q2")
+    blank = dict(q2["rubric"][1], cause=None)
+    asides = [dict(blank, **dict(ASIDE, element=x)) for x in (DIMER, AGAIN)]
+    q2["rubric"] = asides + [dict(blank, **dict(MISSED, element=x)) for x in (APIXABAN, FIRST)]
+    error = {"element": "x", "category": "knowledge", "knowledge_type": "missing"}
+    error.update(art_domain="MGMT", severity="important")
+    q2["coding"]["errors"] = [dict(error), dict(error)]
+    for it in f["items"]:
+        it["mastery"] = 4 if it is not q2 else 2
+    f["gaps"] = [
+        {"topic": q2["topic"], "gap": "apixaban first, and CT angiography", "source": "graded"}
+    ]
+    rnd.write("round.json", f)
+    rnd.write("feedback.md", "Feedback.")
+    return q2["topic"]
+
+
+def saved(rnd):  # noqa: F811
+    out = json.loads(rnd.run("save", "--work", rnd.path).stdout)
+    gaps = rnd.read_json("publish", "data", "state.json")["gaps"]
+    return (
+        out,
+        [c["fact"] for c in session(rnd, out).get("cards") or []],
+        [g["topic"] for g in gaps],
+    )
+
+
+def test_the_cards_on_what_was_missed_go_out_beside_what_was_set_aside(rnd):  # noqa: F811
+    topic = embolism(rnd, *EMBOLISM)
+    out, facts, gaps = saved(rnd)
+    assert sorted(facts) == sorted(set(EMBOLISM) - set(HELD))
+    held = [x for x in out["warnings"] if "is held back" in x]
+    assert len(held) == 2 and all(any(f in x for x in held) for f in HELD)
+    # a card of the topic was held, so its gap is kept, and nothing says that the facts go to cards
+    assert gaps == [topic] and not [x for x in out["warnings"] if "the facts go" in x]
+    # also when the close applies the round again
+    rnd.run("answer", "--work", rnd.path, "--part", "reflection", "--text", "skip")
+    rnd.write("reflection.json", {"skipped": True})
+    rnd.run("close", "--work", rnd.path)
+    assert [g["topic"] for g in rnd.read_json("publish", "data", "state.json")["gaps"]] == [topic]
+
+
+def test_a_gap_goes_to_the_cards_as_before_where_none_was_held(rnd):  # noqa: F811
+    embolism(rnd, *sorted(set(EMBOLISM) - set(HELD)))
+    out, facts, gaps = saved(rnd)
+    assert len(facts) == 3 and gaps == [] and [x for x in out["warnings"] if "the facts go" in x]
+
+
+def test_a_held_card_without_a_gap_is_said_to_leave_the_learner_with_neither(rnd):  # noqa: F811
+    embolism(rnd, *EMBOLISM)
+    f = dict(rnd.read_json("round.json"), gaps=[])
+    rnd.write("round.json", f)
+    assert [x for x in saved(rnd)[0]["warnings"] if "held back and it has no gap" in x]
+
+
+def test_a_card_as_near_to_what_was_missed_goes_out_with_a_warning(rnd):  # noqa: F811
+    fact = "ct-angiography/embolism/choice"
+    EMBOLISM_TOO = dict(EMBOLISM, **{fact: "In an embolism, order {{c1::CT angiography}}."})
+    rubric = [
+        dict(ASIDE, element="CT angiography at discharge"),
+        dict(MISSED, element="CT angiography"),
+    ]
+    said = {"item": "case", "fact": fact, "cloze": EMBOLISM_TOO[fact]}
+
+    def told(mark):
+        rows = [rubric[0], dict(rubric[1], **mark)]
+        return cme.Asides([{"key": "case", "topic": "RESP-01", "rubric": rows}]).told_by(said)
+
+    assert told({})["doubt"] is True and "doubt" not in told({"mark": "hit"})
+    from test_cards import card, kit_q, verdicts
+
+    topic = embolism(rnd, *EMBOLISM)
+    f = rnd.read_json("round.json")
+    item(f, "Q2")["rubric"] = [dict(r, id="Q2.%d" % n) for n, r in enumerate(rubric, 1)]
+    item(f, "Q2")["coding"]["errors"].pop()
+    rnd.write("round.json", f)
+    rnd.write("kit_questions.md", kit_q(card("Q2", fact, topic=topic, cloze=said["cloze"])))
+    rnd.write("evidence_questions.md", verdicts(fact))
+    out, facts, _ = saved(rnd)
+    assert facts == [fact] and [x for x in out["warnings"] if "is released, as it fits" in x]
+
+
+def test_a_requested_card_takes_the_place_of_one_held_under_the_same_fact_key(rnd):  # noqa: F811
+    from test_cards import card, verdicts
+
+    held = HELD[0]
+    embolism(rnd, held)
+    assert saved(rnd)[1] == []
+    words = "On admission, order {{c1::CT angiography}} as the first test."
+    for cloze, there in ((EMBOLISM[held], []), (words, [held])):
+        rnd.write(cme.REQUEST_FILE, card("Q2", held, topic="NEURO-04", cloze=cloze))
+        rnd.write(cme.REQUEST_EVIDENCE, verdicts(held))
+        said, facts, _ = saved(rnd)
+        assert facts == there
+        assert bool([x for x in said["warnings"] if "the requested card" in x]) == (not there)
+    # and after the save, at the close
+    os.remove(rnd.p(cme.REQUEST_FILE))
+    assert saved(rnd)[1] == []
+    rnd.run("answer", "--work", rnd.path, "--part", "reflection", "--text", "skip")
+    rnd.write("reflection.json", {"skipped": True})
+    rnd.write(cme.REQUEST_FILE, card("Q2", held, topic="NEURO-04", cloze=EMBOLISM[held]))
+    out = json.loads(rnd.run("close", "--work", rnd.path).stdout)
+    assert [x for x in out["warnings"] if "the requested card" in x and held in x]
+    assert not session(rnd, out).get("cards")
+    rnd.write(cme.REQUEST_FILE, card("Q2", held, topic="NEURO-04", cloze=words))
+    out = json.loads(rnd.run("close", "--work", rnd.path).stdout)
+    cards = session(rnd, out)["cards"]
+    assert [(c["fact"], c["cloze"]) for c in cards] == [(held, words)]
 
 
 def test_the_page_shows_no_note_the_examiner_changed(w):
